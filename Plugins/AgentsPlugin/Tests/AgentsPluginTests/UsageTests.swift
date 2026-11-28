@@ -24,6 +24,61 @@ struct UsageTests {
         #expect(throws: (any Error).self) { try StatusLineUpdate.decode(Data("[]".utf8)) }
     }
 
+    @Test func decodesTheUsageClaudeCodeCaches() throws {
+        let json = #"{"numStartups":3,"cachedUsageUtilization":{"fetchedAtMs":1795871645938,"accountUuid":"a","utilization":{"five_hour":{"utilization":7,"resets_at":"2026-11-28T15:39:59.846272+00:00"},"seven_day":{"utilization":80.5,"resets_at":null},"seven_day_opus":null}}}"#
+        let cached = try #require(ClaudeUsage.cached(in: Data(json.utf8)))
+        #expect(cached.fetchedAt == Date(timeIntervalSince1970: 1_795_871_645.938))
+        #expect(cached.usage.fiveHour?.utilization == 7)
+        let resetsAt = try #require(cached.usage.fiveHour?.resetsAt)
+        #expect(abs(resetsAt.timeIntervalSince1970 - 1_795_880_399.846) < 0.001)
+        #expect(cached.usage.sevenDay == UsageWindow(utilization: 80.5, resetsAt: nil))
+
+        #expect(ClaudeUsage.cached(in: Data(#"{"numStartups":3}"#.utf8)) == nil)
+        #expect(ClaudeUsage.cached(in: Data(#"{"cachedUsageUtilization":{"fetchedAtMs":1,"utilization":{"five_hour":null,"seven_day":null}}}"#.utf8)) == nil)
+        #expect(ClaudeUsage.cached(in: Data("[]".utf8)) == nil)
+    }
+
+    @MainActor
+    @Test func theMonitorKeepsTheTimeOfTheNewestReport() {
+        let clock = Date(timeIntervalSince1970: 1_000_000)
+        let monitor = UsageMonitor(isEnabled: true, now: { clock })
+        let weekly = UsageWindow(utilization: 40, resetsAt: clock.addingTimeInterval(86_400))
+        monitor.receive(ClaudeUsage(fiveHour: nil, sevenDay: weekly), asOf: clock.addingTimeInterval(-3600))
+        #expect(monitor.updatedAt == clock.addingTimeInterval(-3600))
+
+        monitor.receive(ClaudeUsage(fiveHour: nil, sevenDay: weekly))
+        #expect(monitor.updatedAt == clock)
+
+        monitor.receive(ClaudeUsage(fiveHour: nil, sevenDay: UsageWindow(utilization: 45, resetsAt: weekly.resetsAt)), asOf: clock.addingTimeInterval(-60))
+        #expect(monitor.updatedAt == clock)
+        #expect(monitor.usage?.sevenDay?.utilization == 45)
+    }
+
+    @MainActor
+    @Test func theMonitorReadsClaudeCodesCacheOnlyWhileEnabled() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "UsageTests." + UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: ".claude.json")
+        try Data(#"{"cachedUsageUtilization":{"fetchedAtMs":1000000000,"utilization":{"seven_day":{"utilization":12,"resets_at":null}}}}"#.utf8).write(to: file)
+
+        let disabled = UsageMonitor(isEnabled: false)
+        disabled.startReadingCache(at: file)
+        defer { disabled.stopReadingCache() }
+        let monitor = UsageMonitor(isEnabled: true)
+        monitor.startReadingCache(at: file)
+        defer { monitor.stopReadingCache() }
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while monitor.usage == nil {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(monitor.usage == ClaudeUsage(fiveHour: .unused, sevenDay: UsageWindow(utilization: 12, resetsAt: nil)))
+        #expect(monitor.updatedAt == Date(timeIntervalSince1970: 1_000_000))
+        #expect(disabled.usage == nil)
+    }
+
     @Test func hiddenLimitsAreDroppedAndTheBarDisappearsWithoutAny() {
         let usage = ClaudeUsage(fiveHour: UsageWindow(utilization: 10, resetsAt: nil), sevenDay: UsageWindow(utilization: 50, resetsAt: nil))
         var display = DisplaySettings()
