@@ -199,6 +199,7 @@ final class AgentsController {
         questions.start()
         questions.track(store.sessions)
         processes.start()
+        usage.startReadingCache(at: home.appending(path: ".claude.json"))
     }
 
     func isAvailable(_ agent: AgentSession.Agent) -> Bool {
@@ -258,6 +259,7 @@ final class AgentsController {
         interruptions.stop()
         questions.stop()
         processes.stop()
+        usage.stopReadingCache()
     }
 
     func refreshInstallState() {

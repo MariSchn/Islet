@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UsageBar: View {
     let usage: ClaudeUsage
+    let updatedAt: Date?
     let showsResetTimes: Bool
     let dailyCost: Double
 
@@ -18,6 +19,14 @@ struct UsageBar: View {
             }
             if let window = usage.sevenDay {
                 UsageWindowView(label: "7d", window: window, showsResetTime: showsResetTimes)
+            }
+            if let updatedAt {
+                TimelineView(.everyMinute) { context in
+                    if context.date.timeIntervalSince(updatedAt) >= UsageMonitor.staleAge {
+                        Text("updated \(updatedAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
             Spacer(minLength: 0)
             if dailyCost > 0 {
