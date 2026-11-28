@@ -167,7 +167,7 @@ struct SettingsIcon: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.55, weight: .medium))
+            .font(.system(size: size * 0.45, weight: .medium))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).fill(tint.gradient))
