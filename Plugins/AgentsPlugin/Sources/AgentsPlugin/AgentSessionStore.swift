@@ -27,6 +27,7 @@ final class AgentSessionStore {
     }
 
     private(set) var sessions: [AgentSession] = []
+    var answersCodexPermissionsInTerminal = false
     var onAlert: ((Alert) -> Void)?
     var isScreenVisible = false {
         didSet {
@@ -193,7 +194,8 @@ final class AgentSessionStore {
             _ = Self.removeRequestInTerminal(matching: event, from: &session)
             Self.record(event, in: &session, at: timestamp)
         case .permissionRequest:
-            let request = event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
+            let isAnsweredInTerminal = event.agent == .codex && answersCodexPermissionsInTerminal
+            let request = isAnsweredInTerminal ? nil : event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
             if let request, event.isInAutoMode, case .permission = request.kind {
                 session.activity = event.activityDescription
                 if !waitsForAnswerInTerminal || event.agentID == nil {

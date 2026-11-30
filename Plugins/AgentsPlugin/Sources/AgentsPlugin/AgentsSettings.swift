@@ -17,6 +17,9 @@ struct AgentsSettings: View {
                     try controller.toggleHooks(for: agent)
                 }
             }
+            if controller.isAvailable(.codex) {
+                Toggle("Answer Codex permission prompts in the terminal", isOn: $controller.answersCodexPermissionsInTerminal)
+            }
             if let serverError = controller.serverError {
                 Label(serverError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -31,7 +34,7 @@ struct AgentsSettings: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Connecting adds a small hook script to the agent's settings folder, so the agent reports its sessions to Islet. Restart sessions that are already running. Nothing leaves your Mac.")
                 if controller.isAvailable(.codex) {
-                    Text("Codex also needs its hooks feature turned on in ~/.codex/config.toml, and the hooks trusted once with /hooks.")
+                    Text("Codex also needs its hooks feature turned on in ~/.codex/config.toml, and the hooks trusted once with /hooks. Codex shows a permission prompt either in Islet or in its terminal or editor, never both. When you answer them there, Islet still tells you when Codex needs you.")
                 }
                 if controller.isAvailable(.antigravity) {
                     Text("Antigravity can't ask for permission through hooks, so answer its prompts in the terminal.")
