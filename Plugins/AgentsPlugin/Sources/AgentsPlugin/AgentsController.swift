@@ -24,6 +24,10 @@ final class AgentsController {
         return display.visibleUsage(current)
     }
     var showsUsageBar: Bool { visibleUsage != nil }
+    var answersCodexPermissionsInTerminal: Bool {
+        get { store.answersCodexPermissionsInTerminal }
+        set { store.answersCodexPermissionsInTerminal = newValue }
+    }
     var visibleAntigravityQuota: AntigravityQuota? {
         usage.isEnabled ? usage.antigravityQuota : nil
     }

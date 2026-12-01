@@ -35,7 +35,8 @@ struct DisplaySettingsControllerTests {
         first.controller.display.pillContent = .summary
         first.controller.display.showsResetTimes = false
         first.controller.alerts.finishedSound = false
-        try await waitUntil { defaults.integer(forKey: "plugin.\(AgentsPlugin.manifest.id).historyLength") == 3 && defaults.object(forKey: "plugin.\(AgentsPlugin.manifest.id).finishedSound") as? Bool == false }
+        first.controller.answersCodexPermissionsInTerminal = true
+        try await waitUntil { defaults.integer(forKey: "plugin.\(AgentsPlugin.manifest.id).historyLength") == 3 && defaults.object(forKey: "plugin.\(AgentsPlugin.manifest.id).finishedSound") as? Bool == false && defaults.bool(forKey: "plugin.\(AgentsPlugin.manifest.id).codexPermissionsInTerminal") }
 
         let restored = try await makePlugin()
         #expect(restored.controller.display.historyLength == 3)
@@ -43,6 +44,7 @@ struct DisplaySettingsControllerTests {
         #expect(!restored.controller.display.showsResetTimes)
         #expect(!restored.controller.alerts.finishedSound)
         #expect(restored.controller.alerts.attentionSound)
+        #expect(restored.controller.answersCodexPermissionsInTerminal)
     }
 
     @Test func aWindowMissingFromAReportCountsAsUnused() {

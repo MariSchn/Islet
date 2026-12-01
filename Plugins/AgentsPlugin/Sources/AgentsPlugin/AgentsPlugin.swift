@@ -75,6 +75,7 @@ public final class AgentsPlugin: IsletPlugin {
     private static let tokenKey = "hookToken"
     private static let remoteTokenKey = "remoteHookToken"
     private static let usageKey = "showUsage"
+    private static let codexPermissionsInTerminalKey = "codexPermissionsInTerminal"
     private static let pillContentKey = "pillContent"
     private static let historyLengthKey = "historyLength"
     private static let alertKeys: [(key: String, value: WritableKeyPath<AlertSettings, Bool>)] = [
@@ -114,10 +115,12 @@ public final class AgentsPlugin: IsletPlugin {
             storageDirectory: context.storageDirectory,
             logger: context.logger
         )
+        controller.answersCodexPermissionsInTerminal = settings.value(forKey: Self.codexPermissionsInTerminalKey) ?? false
         self.controller = controller
 
         context.observe({ controller.remoteToken }) { settings.set($0, forKey: Self.remoteTokenKey) }
         context.observe({ controller.showsUsage }) { settings.set($0, forKey: Self.usageKey) }
+        context.observe({ controller.answersCodexPermissionsInTerminal }) { settings.set($0, forKey: Self.codexPermissionsInTerminalKey) }
         context.observe({ controller.alerts }) { Self.save($0, Self.alertKeys, to: settings) }
         context.observe({ controller.display }) { display in
             Self.save(display, Self.displayKeys, to: settings)

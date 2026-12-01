@@ -127,6 +127,21 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state.isFailed)
     }
 
+    @Test func codexPermissionRequestsCanBeLeftToTheTerminal() async {
+        let store = AgentSessionStore()
+        store.answersCodexPermissionsInTerminal = true
+        let input = JSONValue.object(["command": .string("ls")])
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", prompt: "go", agent: .codex))
+        let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "c", toolName: "Bash", toolInput: input, agent: .codex))
+        #expect(reply == .empty)
+        #expect(store.sessions[0].pendingRequests.isEmpty)
+        #expect(store.sessions[0].state == .needsAttention("Wants to $ ls"))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "c", toolName: "Bash", toolInput: input, agent: .codex))
+        #expect(store.sessions[0].state == .working)
+        store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: input))
+        #expect(store.sessions.first { $0.id == "a" }?.pendingRequests.count == 1)
+    }
+
     @Test func answeredSynchronousCodexQuestionsAreWithdrawn() {
         let store = AgentSessionStore()
         let input = JSONValue.object(["questions": .array([.object(["id": .string("q"), "header": .string("Lang"), "question": .string("Which?"), "options": .array([.object(["label": .string("Swift")])])])])])
