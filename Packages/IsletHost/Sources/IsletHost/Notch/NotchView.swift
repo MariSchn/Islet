@@ -38,8 +38,13 @@ public struct NotchView<Content: View>: View {
             height: controller.geometry.notchSize.height,
             diameter: controller.geometry.secondaryPillDiameter,
             gap: NotchGeometry.secondaryPillGap,
-            bottomRadius: shape.bottomRadius
+            bottomRadius: shape.bottomRadius,
+            edge: controller.settings.pillSplit.edge ?? .trailing
         )
+    }
+
+    private var pillEdge: CGFloat {
+        secondaryPillMetrics.edge == .trailing ? pillOffset + pillRowSize.width / 2 : pillOffset - pillRowSize.width / 2
     }
 
     private var hoverRegionShape: HoverRegionShape {
@@ -61,7 +66,7 @@ public struct NotchView<Content: View>: View {
         .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: metrics))
         .animation(isSplit ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: isSplit)
         .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
-        .offset(x: metrics.reach + pillOffset + pillRowSize.width / 2 - shapeOffset - shapeSize.width / 2)
+        .offset(x: metrics.offset(fromPillEdge: pillEdge))
         .allowsHitTesting(false)
         .onChange(of: controller.visibleSecondaryPill, initial: true) { _, pill in
             guard let pill else { return }
@@ -109,62 +114,9 @@ public struct NotchView<Content: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                shape.fill(.black)
-                    .opacity(fillOpacity)
-                    .animation(nil, value: fillOpacity)
-                    .task(id: controller.hidesIdleShape) {
-                        await updateShapeVisibility()
-                    }
-                if controller.isExpanded {
-                    content()
-                        .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
-                        .transition(.opacity)
-                } else if controller.pill != nil || controller.announcement != nil {
-                    VStack(spacing: 0) {
-                        if let pill = controller.pill {
-                            PillView(pill: pill, geometry: controller.geometry, contentSize: controller.contentSize)
-                                .frame(width: pillRowSize.width)
-                                .offset(x: pillOffset - shapeOffset)
-                                .frame(width: shapeSize.width, height: pillRowSize.height)
-                        } else {
-                            Color.clear.frame(height: pillRowSize.height)
-                        }
-                        if let announcement = controller.announcement {
-                            AnnouncementView(announcement: announcement)
-                                .frame(width: shapeSize.width, height: NotchGeometry.announcementHeight, alignment: .top)
-                                .transition(.opacity)
-                        }
-                    }
-                    .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
-                    .transition(.opacity)
-                }
-            }
-            .frame(width: shapeSize.width, height: shapeSize.height)
-            .clipShape(shape)
-            .background(alignment: .topTrailing) {
                 secondaryPillLayer
+                notch
             }
-            .overlay {
-                if controller.highlightsHoveredShape {
-                    shape.stroke(.white.opacity(0.25), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(hitShape)
-            .onHover { isInside in
-                if isInside {
-                    controller.pointerEnteredShape()
-                }
-            }
-            .frame(width: hoverRegionSize.width, height: hoverRegionSize.height, alignment: .top)
-            .background(
-                shape.fill(.black)
-                    .opacity(controller.hoverHoldSize == nil ? 0 : hitTestableInvisibleOpacity)
-            )
-            .contentShape(hoverRegionShape)
-            .offset(x: shapeOffset)
-            .onHover { controller.isHovering = $0 }
-            .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)
             .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill)
             .animation(controller.animation.animation(expanding: controller.announcement != nil), value: controller.announcement)
@@ -172,6 +124,63 @@ public struct NotchView<Content: View>: View {
             Spacer(minLength: 0)
         }
         .frame(width: controller.geometry.panelSize.width, height: controller.geometry.panelSize.height, alignment: .top)
+    }
+
+    private var notch: some View {
+        ZStack(alignment: .top) {
+            shape.fill(.black)
+                .opacity(fillOpacity)
+                .animation(nil, value: fillOpacity)
+                .task(id: controller.hidesIdleShape) {
+                    await updateShapeVisibility()
+                }
+            if controller.isExpanded {
+                content()
+                    .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
+                    .transition(.opacity)
+            } else if controller.pill != nil || controller.announcement != nil {
+                VStack(spacing: 0) {
+                    if let pill = controller.pill {
+                        PillView(pill: pill, geometry: controller.geometry, contentSize: controller.contentSize)
+                            .frame(width: pillRowSize.width)
+                            .offset(x: pillOffset - shapeOffset)
+                            .frame(width: shapeSize.width, height: pillRowSize.height)
+                    } else {
+                        Color.clear.frame(height: pillRowSize.height)
+                    }
+                    if let announcement = controller.announcement {
+                        AnnouncementView(announcement: announcement)
+                            .frame(width: shapeSize.width, height: NotchGeometry.announcementHeight, alignment: .top)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
+                .transition(.opacity)
+            }
+        }
+        .frame(width: shapeSize.width, height: shapeSize.height)
+        .clipShape(shape)
+        .overlay {
+            if controller.highlightsHoveredShape {
+                shape.stroke(.white.opacity(0.25), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(hitShape)
+        .onHover { isInside in
+            if isInside {
+                controller.pointerEnteredShape()
+            }
+        }
+        .frame(width: hoverRegionSize.width, height: hoverRegionSize.height, alignment: .top)
+        .background(
+            shape.fill(.black)
+                .opacity(controller.hoverHoldSize == nil ? 0 : hitTestableInvisibleOpacity)
+        )
+        .contentShape(hoverRegionShape)
+        .offset(x: shapeOffset)
+        .onHover { controller.isHovering = $0 }
+        .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
     }
 }
 

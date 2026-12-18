@@ -1,5 +1,6 @@
 import AppKit
 import IsletCore
+import SwiftUI
 
 public struct NotchGeometry: Sendable, Equatable {
     public static let fallbackNotchWidth: CGFloat = 200
@@ -144,14 +145,14 @@ public struct NotchGeometry: Sendable, Equatable {
         max(notchSize.height - 8, 20)
     }
 
-    public func secondaryPillCenterOffset(besides pill: PillStatus, contentSize: CGSize? = nil) -> CGFloat {
-        notchSize.width / 2 + pillTrailingWidth(for: pill, contentSize: contentSize) + Self.secondaryPillGap + secondaryPillDiameter / 2
-    }
-
-    public func secondaryPillFrame(besides pill: PillStatus, contentSize: CGSize? = nil) -> CGRect {
+    public func secondaryPillFrame(besides pill: PillStatus, on edge: HorizontalEdge, contentSize: CGSize? = nil) -> CGRect {
         let diameter = secondaryPillDiameter
+        let pillEdge = edge == .trailing
+            ? notchSize.width / 2 + pillTrailingWidth(for: pill, contentSize: contentSize)
+            : -notchSize.width / 2 - Self.pillLeadingWidth
+        let centerOffset = pillEdge + (edge == .trailing ? 1 : -1) * (Self.secondaryPillGap + diameter / 2)
         return CGRect(
-            x: screenFrame.midX + secondaryPillCenterOffset(besides: pill, contentSize: contentSize) - diameter / 2,
+            x: screenFrame.midX + centerOffset - diameter / 2,
             y: screenFrame.maxY - (notchSize.height + diameter) / 2,
             width: diameter,
             height: diameter

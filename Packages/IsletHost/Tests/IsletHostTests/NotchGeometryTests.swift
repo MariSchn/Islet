@@ -86,12 +86,16 @@ struct NotchGeometryTests {
 
         for pill in [PillStatus(text: "Hi"), PillStatus(text: String(repeating: "Playing a very long track title ", count: 4))] {
             let size = geometry.pillShapeSize(for: pill)
-            let pillMaxX = geometry.panelFrame.midX + geometry.pillShapeOffset(for: pill) + size.width / 2
-            let frame = geometry.secondaryPillFrame(besides: pill)
-            #expect(frame.minX == pillMaxX + NotchGeometry.secondaryPillGap)
-            #expect(frame.size == CGSize(width: 24, height: 24))
-            #expect(frame.midY == screen.maxY - 16)
-            #expect(geometry.panelFrame.contains(frame))
+            let pillMidX = geometry.panelFrame.midX + geometry.pillShapeOffset(for: pill)
+            let trailing = geometry.secondaryPillFrame(besides: pill, on: .trailing)
+            let leading = geometry.secondaryPillFrame(besides: pill, on: .leading)
+            #expect(trailing.minX == pillMidX + size.width / 2 + NotchGeometry.secondaryPillGap)
+            #expect(leading.maxX == pillMidX - size.width / 2 - NotchGeometry.secondaryPillGap)
+            for frame in [trailing, leading] {
+                #expect(frame.size == CGSize(width: 24, height: 24))
+                #expect(frame.midY == screen.maxY - 16)
+                #expect(geometry.panelFrame.contains(frame))
+            }
         }
     }
 

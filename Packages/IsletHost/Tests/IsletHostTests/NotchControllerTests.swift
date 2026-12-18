@@ -366,6 +366,11 @@ struct NotchControllerTests {
         try await waitUntil { controller.announcement == nil }
         #expect(controller.visibleSecondaryPill?.text == "working")
 
+        controller.settings.pillSplit = .off
+        #expect(controller.visibleSecondaryPill == nil)
+        controller.settings.pillSplit = .left
+        #expect(controller.visibleSecondaryPill?.text == "working")
+
         stub.context.pillStatus = nil
         await Task.yield()
         #expect(controller.pill?.text == "working")
@@ -386,7 +391,7 @@ struct NotchControllerTests {
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         await Task.yield()
         let pill = try #require(controller.pill)
-        let frame = controller.geometry.secondaryPillFrame(besides: pill, contentSize: controller.contentSize)
+        let frame = controller.geometry.secondaryPillFrame(besides: pill, on: .trailing, contentSize: controller.contentSize)
 
         controller.expand()
         #expect(registry.selectedID == "test.stub")

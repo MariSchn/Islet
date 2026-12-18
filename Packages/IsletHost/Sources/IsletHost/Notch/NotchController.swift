@@ -85,7 +85,7 @@ public final class NotchController {
     public private(set) var secondaryPillOwnerID: String?
 
     public var visibleSecondaryPill: PillStatus? {
-        isExpanded || announcement != nil || pill == nil ? nil : secondaryPill
+        isExpanded || announcement != nil || pill == nil || settings.pillSplit == .off ? nil : secondaryPill
     }
 
     public var contentSize: CGSize? {
@@ -212,8 +212,8 @@ public final class NotchController {
     }
 
     private var secondaryPillUnderPointer: (id: String, frame: CGRect)? {
-        guard announcement == nil, let pill, secondaryPill != nil, let secondaryPillOwnerID else { return nil }
-        let frame = geometry.secondaryPillFrame(besides: pill, contentSize: contentSize)
+        guard announcement == nil, let pill, secondaryPill != nil, let secondaryPillOwnerID, let edge = settings.pillSplit.edge else { return nil }
+        let frame = geometry.secondaryPillFrame(besides: pill, on: edge, contentSize: contentSize)
         return frame.contains(pointerLocation()) ? (secondaryPillOwnerID, frame) : nil
     }
 

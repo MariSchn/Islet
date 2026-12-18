@@ -9,6 +9,7 @@ struct SecondaryPillMetrics: Equatable {
     let diameter: CGFloat
     let gap: CGFloat
     let bottomRadius: CGFloat
+    let edge: HorizontalEdge
 
     var inset: CGFloat { diameter + 12 }
     var reach: CGFloat { gap + diameter + 12 }
@@ -20,11 +21,24 @@ struct SecondaryPillMetrics: Equatable {
         let end = inset + gap + diameter / 2
         let travel = pow(max(progress, 0), 1.4)
         let center = CGPoint(x: start + (end - start) * travel, y: height / 2)
-        return CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
+        return mirrored(CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+    }
+
+    var pillEnd: CGRect {
+        mirrored(CGRect(x: 0, y: 0, width: inset, height: height))
+    }
+
+    func offset(fromPillEdge pillEdge: CGFloat) -> CGFloat {
+        pillEdge + (edge == .trailing ? 1 : -1) * (reach - inset) / 2
     }
 
     func hitRect(besides shapeWidth: CGFloat) -> CGRect {
-        CGRect(x: shapeWidth / 2 + gap, y: (height - diameter) / 2, width: diameter, height: diameter)
+        let x = edge == .trailing ? shapeWidth / 2 + gap : -shapeWidth / 2 - gap - diameter
+        return CGRect(x: x, y: (height - diameter) / 2, width: diameter, height: diameter)
+    }
+
+    private func mirrored(_ rect: CGRect) -> CGRect {
+        edge == .trailing ? rect : CGRect(x: size.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
 }
 
@@ -78,8 +92,11 @@ private struct SecondaryPillNeck: View {
             context.addFilter(.blur(radius: SecondaryPillMetrics.neckSoftness))
             context.drawLayer { layer in
                 layer.translateBy(x: padding, y: padding)
-                let pillEnd = CGRect(x: -padding, y: -padding, width: metrics.inset + padding, height: metrics.height + padding)
-                layer.fill(Path(roundedRect: pillEnd, cornerRadii: RectangleCornerRadii(bottomTrailing: metrics.bottomRadius)), with: .color(.black))
+                let isTrailing = metrics.edge == .trailing
+                let end = metrics.pillEnd
+                let pillEnd = CGRect(x: isTrailing ? end.minX - padding : end.minX, y: -padding, width: end.width + padding, height: end.height + padding)
+                let corners = isTrailing ? RectangleCornerRadii(bottomTrailing: metrics.bottomRadius) : RectangleCornerRadii(bottomLeading: metrics.bottomRadius)
+                layer.fill(Path(roundedRect: pillEnd, cornerRadii: corners), with: .color(.black))
                 layer.fill(Path(ellipseIn: bubble), with: .color(.black))
             }
         }

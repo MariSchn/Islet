@@ -525,10 +525,16 @@ struct NotchSettings: View {
                     Text(selection.displayName).tag(selection)
                 }
             }
+            Picker("Other activities", selection: $settings.pillSplit) {
+                ForEach(PillSplit.allCases) { split in
+                    Text(split.displayName).tag(split)
+                }
+            }
+            .pickerStyle(.segmented)
         } header: {
             Text("Collapsed Notch")
         } footer: {
-            Text("\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown.")
+            Text("\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown. The most important of the other activities splits off into a circle on the side you choose.")
         }
         Section {
             Picker("Show on", selection: $settings.displayPlacement) {
