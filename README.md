@@ -133,7 +133,7 @@ islet announce "Deploy finished" --symbol checkmark
 
 <img src="docs/assets/pill.png" alt="The collapsed notch showing an orange terminal icon, a status ring and the announcement 'Flaky retry test · Wants to run a command'">
 
-While collapsed, the notch shows a small pill next to the camera with whatever matters most right now. It opens on hover, click or a keyboard shortcut, works on every display (with a virtual notch where there is none), and hides while your Mac is locked.
+While collapsed, the notch shows a small pill next to the camera with whatever matters most right now, and splits off a second one when two things are going on. It opens on hover, click or a keyboard shortcut, works on every display (with a virtual notch where there is none), and hides while your Mac is locked.
 
 <br>
 

@@ -1,6 +1,6 @@
 # Collapsed pill and announcements
 
-While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. Only one plugin's pill is visible at a time. Below the pill, a plugin can briefly show an announcement.
+While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When another plugin has a pill too, it splits off into a small circle to the right of the pill. Below the pill, a plugin can briefly show an announcement.
 
 ## Publishing a pill
 
@@ -82,6 +82,12 @@ A plugin's activity is the last time its pill went from `nil` to a value, its pr
 - When an activity ends with a result the user should look at, lower the priority instead of clearing the pill, and clear it once the user has seen it (`context.isScreenVisible` became `true`) rather than after a fixed time, as `AgentsPlugin` does for finished agents.
 
 When the user opens the notch, the host selects the plugin whose pill was shown, so the expanded notch continues where the pill left off. While an announcement is showing, it selects the plugin that made the announcement instead, unless the pill has a higher priority than the announcement or the user turned this off in the settings.
+
+## The second pill
+
+When more than one plugin has a pill, the most important of the others (by the same order: priority, then activity) splits off from the pill into a small circle to its right, and merges back when it is gone or becomes the main pill. The circle shows `ring` if set, otherwise `artwork`, otherwise `systemImage` (or a dot when it is `nil`), in the same color as the pill. Hovering over or clicking the circle opens its plugin.
+
+The circle is hidden while the notch is open and while an announcement is showing.
 
 ## Announcements
 

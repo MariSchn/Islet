@@ -20,8 +20,14 @@ public final class NotchController {
                 hoverHoldSize = nil
                 isPinned = false
             } else {
-                if !oldValue, let id = announcerID ?? pillOwnerID {
-                    registry?.select(id)
+                if !oldValue {
+                    let secondary = secondaryPillUnderPointer
+                    if let id = secondary?.id ?? announcerID ?? pillOwnerID {
+                        registry?.select(id)
+                    }
+                    if let frame = secondary?.frame {
+                        holdHoverRegion(covering: frame)
+                    }
                 }
                 dismissAnnouncement()
             }
@@ -75,6 +81,13 @@ public final class NotchController {
 
     public let settings: AppSettings
     public var pill: PillStatus?
+    public private(set) var secondaryPill: PillStatus?
+    public private(set) var secondaryPillOwnerID: String?
+
+    public var visibleSecondaryPill: PillStatus? {
+        isExpanded || announcement != nil || pill == nil ? nil : secondaryPill
+    }
+
     public var contentSize: CGSize? {
         registry?.selectedContentSize
     }
@@ -159,6 +172,8 @@ public final class NotchController {
             pill = registry.activePill(settings.pillSelection, keeping: heldID)
             pillHolderID = registry.pillHolder(settings.pillSelection, keeping: heldID)
             pillOwnerID = isExpanded ? nil : registry.pillOwner(settings.pillSelection, keeping: heldID)
+            secondaryPillOwnerID = isExpanded ? nil : registry.secondaryPillOwner(settings.pillSelection, keeping: heldID)
+            secondaryPill = secondaryPillOwnerID.flatMap { registry.entry(for: $0)?.context.pillStatus }
             trackedExpandedShapeSize = expandedShapeSize
             announcements = registry.announcements
         } onChange: { [weak self] in
@@ -194,6 +209,18 @@ public final class NotchController {
     private var announcerID: String? {
         guard settings.opensAnnouncingPlugin, let announcement, announcement.priority >= pill?.priority ?? .ambient else { return nil }
         return registry?.announcer(of: announcement)
+    }
+
+    private var secondaryPillUnderPointer: (id: String, frame: CGRect)? {
+        guard announcement == nil, let pill, secondaryPill != nil, let secondaryPillOwnerID else { return nil }
+        let frame = geometry.secondaryPillFrame(besides: pill, contentSize: contentSize)
+        return frame.contains(pointerLocation()) ? (secondaryPillOwnerID, frame) : nil
+    }
+
+    private func holdHoverRegion(covering frame: CGRect) {
+        let width = 2 * (frame.maxX - geometry.screenFrame.midX)
+        guard width > expandedShapeSize.width else { return }
+        hoverHoldSize = CGSize(width: width, height: geometry.notchSize.height)
     }
 
     private func holdHoverRegionIfShapeLeftPointer(previousSize: CGSize) {

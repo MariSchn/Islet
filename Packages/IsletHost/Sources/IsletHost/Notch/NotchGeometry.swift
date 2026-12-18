@@ -17,6 +17,7 @@ public struct NotchGeometry: Sendable, Equatable {
     public static var pillFont: NSFont { .systemFont(ofSize: 12, weight: .medium) }
     public static let pillRingDiameter: CGFloat = 18
     public static let pillArtworkSide: CGFloat = 20
+    public static let secondaryPillGap: CGFloat = 6
     public static let announcementHeight: CGFloat = 26
     public static let announcementPadding: CGFloat = 14
     public static let announcementIconWidth: CGFloat = 20
@@ -137,6 +138,24 @@ public struct NotchGeometry: Sendable, Equatable {
 
     public func pillShapeOffset(for pill: PillStatus, contentSize: CGSize? = nil) -> CGFloat {
         (pillTrailingWidth(for: pill, contentSize: contentSize) - Self.pillLeadingWidth) / 2
+    }
+
+    public var secondaryPillDiameter: CGFloat {
+        max(notchSize.height - 8, 20)
+    }
+
+    public func secondaryPillCenterOffset(besides pill: PillStatus, contentSize: CGSize? = nil) -> CGFloat {
+        notchSize.width / 2 + pillTrailingWidth(for: pill, contentSize: contentSize) + Self.secondaryPillGap + secondaryPillDiameter / 2
+    }
+
+    public func secondaryPillFrame(besides pill: PillStatus, contentSize: CGSize? = nil) -> CGRect {
+        let diameter = secondaryPillDiameter
+        return CGRect(
+            x: screenFrame.midX + secondaryPillCenterOffset(besides: pill, contentSize: contentSize) - diameter / 2,
+            y: screenFrame.maxY - (notchSize.height + diameter) / 2,
+            width: diameter,
+            height: diameter
+        )
     }
 
     public func announcementShapeSize(for announcement: PillAnnouncement, pill: PillStatus?, contentSize: CGSize? = nil) -> CGSize {

@@ -1,0 +1,124 @@
+import IsletCore
+import SwiftUI
+
+struct SecondaryPillMetrics: Equatable {
+    static let startScale: CGFloat = 0.5
+    static let neckSoftness: CGFloat = 3.5
+
+    let height: CGFloat
+    let diameter: CGFloat
+    let gap: CGFloat
+    let bottomRadius: CGFloat
+
+    var inset: CGFloat { diameter + 12 }
+    var reach: CGFloat { gap + diameter + 12 }
+    var size: CGSize { CGSize(width: inset + reach, height: height) }
+
+    func bubble(at progress: Double) -> CGRect {
+        let radius = diameter / 2 * (Self.startScale + (1 - Self.startScale) * progress)
+        let start = inset - diameter / 2 * Self.startScale - 2 * Self.neckSoftness
+        let end = inset + gap + diameter / 2
+        let travel = pow(max(progress, 0), 1.4)
+        let center = CGPoint(x: start + (end - start) * travel, y: height / 2)
+        return CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
+    }
+
+    func hitRect(besides shapeWidth: CGFloat) -> CGRect {
+        CGRect(x: shapeWidth / 2 + gap, y: (height - diameter) / 2, width: diameter, height: diameter)
+    }
+}
+
+struct SecondaryPillSplit: ViewModifier, Animatable {
+    static let split = Animation.spring(duration: 0.55, bounce: 0.4)
+    static let merge = Animation.spring(duration: 0.4, bounce: 0.15)
+    static let neckEnd = 0.98
+
+    var progress: Double
+    let metrics: SecondaryPillMetrics
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private var reveal: Double {
+        let linear = min(max((progress - 0.7) / 0.25, 0), 1)
+        return linear * linear * (3 - 2 * linear)
+    }
+
+    func body(content: Content) -> some View {
+        let bubble = metrics.bubble(at: progress)
+        ZStack(alignment: .topLeading) {
+            SecondaryPillNeck(metrics: metrics, bubble: progress > 0 && progress < Self.neckEnd ? bubble : nil)
+            Circle()
+                .fill(.black)
+                .frame(width: bubble.width, height: bubble.height)
+                .position(x: bubble.midX, y: bubble.midY)
+                .opacity(progress > 0 ? 1 : 0)
+            content
+                .scaleEffect(0.5 + 0.5 * reveal)
+                .blur(radius: (1 - reveal) * 3)
+                .opacity(reveal)
+                .position(x: bubble.midX, y: bubble.midY)
+        }
+        .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+    }
+}
+
+private struct SecondaryPillNeck: View {
+    let metrics: SecondaryPillMetrics
+    let bubble: CGRect?
+
+    private var padding: CGFloat { 4 * SecondaryPillMetrics.neckSoftness }
+
+    var body: some View {
+        Canvas { context, _ in
+            guard let bubble else { return }
+            context.addFilter(.alphaThreshold(min: 0.5, color: .black))
+            context.addFilter(.blur(radius: SecondaryPillMetrics.neckSoftness))
+            context.drawLayer { layer in
+                layer.translateBy(x: padding, y: padding)
+                let pillEnd = CGRect(x: -padding, y: -padding, width: metrics.inset + padding, height: metrics.height + padding)
+                layer.fill(Path(roundedRect: pillEnd, cornerRadii: RectangleCornerRadii(bottomTrailing: metrics.bottomRadius)), with: .color(.black))
+                layer.fill(Path(ellipseIn: bubble), with: .color(.black))
+            }
+        }
+        .frame(width: metrics.size.width + 2 * padding, height: metrics.size.height + 2 * padding)
+        .offset(x: -padding, y: -padding)
+    }
+}
+
+struct SecondaryPillContent: View {
+    let pill: PillStatus
+    let diameter: CGFloat
+    let isHighlighted: Bool
+
+    var body: some View {
+        Group {
+            if let ring = pill.ring {
+                PillRingView(ring: ring)
+                    .frame(width: diameter * 0.6, height: diameter * 0.6)
+            } else if let artwork = pill.artwork {
+                Image(decorative: artwork, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: diameter * 0.66, height: diameter * 0.66)
+                    .clipShape(Circle())
+            } else if let symbol = pill.systemImage {
+                Image(systemName: symbol)
+            } else {
+                Circle().frame(width: 8, height: 8)
+            }
+        }
+        .font(Font(NotchGeometry.pillFont))
+        .foregroundStyle(pill.foregroundColor)
+        .frame(width: diameter, height: diameter)
+        .overlay {
+            if isHighlighted {
+                Circle().stroke(.white.opacity(0.25), lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pill.text)
+    }
+}
