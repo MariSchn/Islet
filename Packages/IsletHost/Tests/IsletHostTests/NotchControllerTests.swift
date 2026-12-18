@@ -412,6 +412,26 @@ struct NotchControllerTests {
         #expect(!controller.isExpanded)
     }
 
+    @Test func anAttentionPillSwapsPlacesWithTheMainPill() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let controller = NotchController(settings: AppSettings())
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        let second = try await harness.registerSecond(in: registry)
+        stub.context.pillStatus = PillStatus(text: "music", priority: .ambient)
+        second.context.pillStatus = PillStatus(text: "working", priority: .info)
+        await Task.yield()
+        #expect(controller.pillOwnerID == "test.stub")
+        #expect(controller.secondaryPillOwnerID == "test.second")
+
+        second.context.pillStatus = PillStatus(text: "needs you", priority: .attention)
+        await Task.yield()
+        #expect(controller.pillOwnerID == "test.second")
+        #expect(controller.secondaryPillOwnerID == "test.stub")
+        #expect(controller.visibleSecondaryPill?.text == "music")
+    }
+
     @Test func expandingWithoutAPillKeepsTheSelection() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()

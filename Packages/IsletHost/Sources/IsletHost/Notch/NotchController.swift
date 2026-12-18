@@ -78,6 +78,7 @@ public final class NotchController {
 
     public let settings: AppSettings
     public var pill: PillStatus?
+    public private(set) var pillOwnerID: String?
     public private(set) var secondaryPill: PillStatus?
     public private(set) var secondaryPillOwnerID: String?
 
@@ -124,7 +125,6 @@ public final class NotchController {
     @ObservationIgnored private var seenAnnouncementIDs: Set<UUID> = []
     @ObservationIgnored private var registry: PluginRegistry?
     @ObservationIgnored private var pillHolderID: String?
-    @ObservationIgnored private var pillOwnerID: String?
     @ObservationIgnored private var pendingSelectionID: String?
     @ObservationIgnored private var trackedExpandedShapeSize: CGSize = .zero
     @ObservationIgnored private let pointerLocation: @MainActor () -> CGPoint
