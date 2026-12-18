@@ -81,24 +81,6 @@ struct NotchGeometryTests {
         }
     }
 
-    @Test func secondaryPillSitsBesideThePillInsideThePanel() {
-        let geometry = NotchGeometry(screenFrame: screen, notchSize: CGSize(width: 196, height: 32), hasHardwareNotch: true)
-
-        for pill in [PillStatus(text: "Hi"), PillStatus(text: String(repeating: "Playing a very long track title ", count: 4))] {
-            let size = geometry.pillShapeSize(for: pill)
-            let pillMidX = geometry.panelFrame.midX + geometry.pillShapeOffset(for: pill)
-            let trailing = geometry.secondaryPillFrame(besides: pill, on: .trailing)
-            let leading = geometry.secondaryPillFrame(besides: pill, on: .leading)
-            #expect(trailing.minX == pillMidX + size.width / 2 + NotchGeometry.secondaryPillGap)
-            #expect(leading.maxX == pillMidX - size.width / 2 - NotchGeometry.secondaryPillGap)
-            for frame in [trailing, leading] {
-                #expect(frame.size == CGSize(width: 24, height: 24))
-                #expect(frame.midY == screen.maxY - 16)
-                #expect(geometry.panelFrame.contains(frame))
-            }
-        }
-    }
-
     @Test func pillStaysInsidePanelForVeryWideNotch() {
         let geometry = NotchGeometry(screenFrame: screen, notchSize: CGSize(width: 800, height: 32), hasHardwareNotch: true)
         let pill = PillStatus(text: String(repeating: "wide ", count: 20))

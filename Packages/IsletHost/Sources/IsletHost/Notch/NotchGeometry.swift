@@ -145,20 +145,6 @@ public struct NotchGeometry: Sendable, Equatable {
         max(notchSize.height - 8, 20)
     }
 
-    public func secondaryPillFrame(besides pill: PillStatus, on edge: HorizontalEdge, contentSize: CGSize? = nil) -> CGRect {
-        let diameter = secondaryPillDiameter
-        let pillEdge = edge == .trailing
-            ? notchSize.width / 2 + pillTrailingWidth(for: pill, contentSize: contentSize)
-            : -notchSize.width / 2 - Self.pillLeadingWidth
-        let centerOffset = pillEdge + (edge == .trailing ? 1 : -1) * (Self.secondaryPillGap + diameter / 2)
-        return CGRect(
-            x: screenFrame.midX + centerOffset - diameter / 2,
-            y: screenFrame.maxY - (notchSize.height + diameter) / 2,
-            width: diameter,
-            height: diameter
-        )
-    }
-
     public func announcementShapeSize(for announcement: PillAnnouncement, pill: PillStatus?, contentSize: CGSize? = nil) -> CGSize {
         let pillWidth = pill.map { pillShapeSize(for: $0, contentSize: contentSize).width + 2 * abs(pillShapeOffset(for: $0, contentSize: contentSize)) } ?? notchSize.width
         let textWidth = ceil((announcement.text as NSString).size(withAttributes: [.font: Self.announcementFont]).width)

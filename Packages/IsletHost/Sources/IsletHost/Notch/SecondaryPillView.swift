@@ -32,11 +32,6 @@ struct SecondaryPillMetrics: Equatable {
         pillEdge + (edge == .trailing ? 1 : -1) * (reach - inset) / 2
     }
 
-    func hitRect(besides shapeWidth: CGFloat) -> CGRect {
-        let x = edge == .trailing ? shapeWidth / 2 + gap : -shapeWidth / 2 - gap - diameter
-        return CGRect(x: x, y: (height - diameter) / 2, width: diameter, height: diameter)
-    }
-
     private func mirrored(_ rect: CGRect) -> CGRect {
         edge == .trailing ? rect : CGRect(x: size.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
@@ -111,7 +106,6 @@ struct SecondaryPillContent: View {
 
     let pill: PillStatus
     let diameter: CGFloat
-    let isHighlighted: Bool
     @Environment(\.self) private var environment
 
     var body: some View {
@@ -136,11 +130,6 @@ struct SecondaryPillContent: View {
         }
         .foregroundStyle(pill.foregroundColor)
         .frame(width: diameter, height: diameter)
-        .overlay {
-            if isHighlighted {
-                Circle().stroke(.white.opacity(0.25), lineWidth: 1)
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pill.text)
     }
