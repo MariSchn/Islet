@@ -1,6 +1,6 @@
 # Collapsed pill and announcements
 
-While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When another plugin has a pill too, it splits off into a small circle to the right of the pill. Below the pill, a plugin can briefly show an announcement.
+While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When another plugin has a pill too, it splits off into a small circle beside the pill. Below the pill, a plugin can briefly show an announcement.
 
 ## Publishing a pill
 
@@ -85,7 +85,16 @@ When the user opens the notch, the host selects the plugin whose pill was shown,
 
 ## The second pill
 
-When more than one plugin has a pill, the most important of the others (by the same order: priority, then activity) splits off from the pill into a small circle to its right, and merges back when it is gone or becomes the main pill. The circle shows `ring` if set, otherwise `artwork`, otherwise `systemImage` (or a dot when it is `nil`), in the same color as the pill. Hovering over or clicking the circle opens its plugin.
+When more than one plugin has a pill, the most important of the others (by the same order: priority, then activity) splits off from the pill into a small circle beside it, and merges back when it is gone or becomes the main pill. The user chooses the side, or turns the circle off, under Settings › Notch › Collapsed Notch (`PillSplit`).
+
+The circle has no room for text, so it shows:
+
+- `ring` around `systemImage`, if set.
+- Otherwise `gauge` around `systemImage`, if set: a value from 0 to 1 drawn as a ring in the pill's color, for example the battery level or the time left until an event. Only the circle shows `gauge`.
+- Otherwise `artwork`, filling the circle.
+- Otherwise `systemImage` alone, in the pill's color.
+
+Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Hovering over or clicking the circle opens its plugin.
 
 The circle is hidden while the notch is open and while an announcement is showing.
 

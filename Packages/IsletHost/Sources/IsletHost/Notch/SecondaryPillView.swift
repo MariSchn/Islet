@@ -106,28 +106,34 @@ private struct SecondaryPillNeck: View {
 }
 
 struct SecondaryPillContent: View {
+    static let compactDiameter: CGFloat = 26
+    private static let gaugeTrack = Color.Resolved(red: 0.45, green: 0.45, blue: 0.48)
+
     let pill: PillStatus
     let diameter: CGFloat
     let isHighlighted: Bool
+    @Environment(\.self) private var environment
 
     var body: some View {
         Group {
-            if let ring = pill.ring {
-                PillRingView(ring: ring)
-                    .frame(width: diameter * 0.6, height: diameter * 0.6)
+            if let ring {
+                ZStack {
+                    PillRingView(ring: ring)
+                        .frame(width: diameter - ringInset, height: diameter - ringInset)
+                    symbol
+                        .font(.system(size: isCompact ? 8 : 10, weight: .semibold))
+                }
             } else if let artwork = pill.artwork {
                 Image(decorative: artwork, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: diameter * 0.66, height: diameter * 0.66)
+                    .frame(width: diameter - 2, height: diameter - 2)
                     .clipShape(Circle())
-            } else if let symbol = pill.systemImage {
-                Image(systemName: symbol)
             } else {
-                Circle().frame(width: 8, height: 8)
+                symbol
+                    .font(Font(NotchGeometry.pillFont))
             }
         }
-        .font(Font(NotchGeometry.pillFont))
         .foregroundStyle(pill.foregroundColor)
         .frame(width: diameter, height: diameter)
         .overlay {
@@ -137,5 +143,31 @@ struct SecondaryPillContent: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pill.text)
+    }
+
+    private var ring: PillStatus.Ring? {
+        guard pill.ring == nil, let gauge = pill.gauge else { return pill.ring }
+        let value = min(max(gauge, 0), 1)
+        return PillStatus.Ring(segments: [
+            .init(value: value, tint: pill.foregroundColor.resolve(in: environment)),
+            .init(value: 1 - value, tint: Self.gaugeTrack),
+        ])
+    }
+
+    private var isCompact: Bool {
+        diameter < Self.compactDiameter
+    }
+
+    private var ringInset: CGFloat {
+        isCompact ? 2 : 6
+    }
+
+    @ViewBuilder
+    private var symbol: some View {
+        if let systemImage = pill.systemImage {
+            Image(systemName: systemImage)
+        } else {
+            Circle().frame(width: 8, height: 8)
+        }
     }
 }

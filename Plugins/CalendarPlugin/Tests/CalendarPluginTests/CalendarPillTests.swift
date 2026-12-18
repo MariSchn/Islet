@@ -56,10 +56,11 @@ struct CalendarPillTests {
         let clock = TestClock(Self.date(9, 50))
         let source = StubCalendarSource(calendars: [Self.work], events: [Self.event("Standup", from: Self.date(10, 0))])
         let controller = Self.makeController(source, clock: clock)
-        #expect(controller.pillStatus == PillStatus(text: "Standup in 10 min", systemImage: "calendar", priority: .info, tint: Self.blue))
+        #expect(controller.pillStatus == PillStatus(text: "Standup in 10 min", systemImage: "calendar", priority: .info, tint: Self.blue, gauge: 1))
 
         clock.now = Self.date(9, 52, 30)
         #expect(controller.pillStatus?.text == "Standup in 8 min")
+        #expect(controller.pillStatus?.gauge == 0.75)
         clock.now = Self.date(9, 59, 30)
         #expect(controller.pillStatus?.text == "Standup in 1 min")
     }

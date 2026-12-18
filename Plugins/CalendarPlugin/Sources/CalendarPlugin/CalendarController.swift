@@ -152,7 +152,8 @@ final class CalendarController {
             return PillStatus(text: "\(title) now", systemImage: "calendar", priority: .attention, tint: event.color)
         }
         guard isWithinLeadTime(event, at: now) else { return nil }
-        return PillStatus(text: "\(title) in \(minutesUntil(event, from: now)) min", systemImage: "calendar", priority: .info, tint: event.color)
+        let remaining = event.start.timeIntervalSince(now) / TimeInterval(leadMinutes * 60)
+        return PillStatus(text: "\(title) in \(minutesUntil(event, from: now)) min", systemImage: "calendar", priority: .info, tint: event.color, gauge: remaining)
     }
 
     var announcementCandidate: CalendarEvent? {
