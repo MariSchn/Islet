@@ -14,6 +14,7 @@ struct AppSettingsTests {
         #expect(settings.displayPlacement == .builtIn)
         #expect(settings.showsMenuBarIcon)
         #expect(settings.pillSelection == .lastViewed)
+        #expect(settings.pillSplit == .right)
         #expect(settings.openTrigger == .hover)
         #expect(settings.opensAnnouncingPlugin)
     }
@@ -48,7 +49,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).openShortcut == .off)
     }
 
-    @Test func persistsNotchSizeDisplayMenuBarIconAndPillSelection() {
+    @Test func persistsNotchSizeDisplayMenuBarIconAndPillChoices() {
         let suite = "AppSettingsTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: FileManager.default.temporaryDirectory.appending(path: "\(suite)/defaults").path)!
         defer { try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: suite)) }
@@ -58,12 +59,14 @@ struct AppSettingsTests {
         first.displayPlacement = .display(id: "37D8832A-2D66-02CA-B9F7-8F30A301B230", name: "Studio Display")
         first.showsMenuBarIcon = false
         first.pillSelection = .latestActivity
+        first.pillSplit = .left
 
         let second = AppSettings(defaults: defaults)
         #expect(second.notchSize == .large)
         #expect(second.displayPlacement == .display(id: "37D8832A-2D66-02CA-B9F7-8F30A301B230", name: "Studio Display"))
         #expect(!second.showsMenuBarIcon)
         #expect(second.pillSelection == .latestActivity)
+        #expect(second.pillSplit == .left)
 
         second.resetAll()
         let third = AppSettings(defaults: defaults)
@@ -71,6 +74,7 @@ struct AppSettingsTests {
         #expect(third.displayPlacement == .builtIn)
         #expect(third.showsMenuBarIcon)
         #expect(third.pillSelection == .lastViewed)
+        #expect(third.pillSplit == .right)
     }
 
     @Test func notchSizeScalesTheControllerGeometry() {

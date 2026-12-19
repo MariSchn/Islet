@@ -36,9 +36,10 @@ struct SystemCondition: Equatable, Sendable {
     var kind: Kind
     var text: String
     var priority: PillStatus.Priority
+    var gauge: Double?
 
     var pillStatus: PillStatus {
-        PillStatus(text: text, systemImage: kind.systemImage, priority: priority)
+        PillStatus(text: text, systemImage: kind.systemImage, priority: priority, gauge: gauge)
     }
 
     var announcement: PillAnnouncement {
@@ -97,16 +98,17 @@ struct ConditionEvaluator {
     private func activeConditions(in sample: SystemSample, at now: ContinuousClock.Instant) -> [SystemCondition] {
         var conditions: [SystemCondition] = []
         if let since = cpuHighSince, now - since >= .seconds(thresholds.cpuSeconds) {
-            conditions.append(SystemCondition(kind: .cpu, text: "CPU \(SystemFormat.percent(sample.cpuPercent))", priority: .info))
+            conditions.append(SystemCondition(kind: .cpu, text: "CPU \(SystemFormat.percent(sample.cpuPercent))", priority: .info, gauge: sample.cpuPercent / 100))
         }
+        let memoryUsed = sample.memoryTotal > 0 ? Double(sample.memoryUsed) / Double(sample.memoryTotal) : nil
         switch sample.memoryPressure {
         case .normal: break
-        case .warning: conditions.append(SystemCondition(kind: .memory, text: "Memory pressure high", priority: .info))
-        case .critical: conditions.append(SystemCondition(kind: .memory, text: "Memory almost full", priority: .attention))
+        case .warning: conditions.append(SystemCondition(kind: .memory, text: "Memory pressure high", priority: .info, gauge: memoryUsed))
+        case .critical: conditions.append(SystemCondition(kind: .memory, text: "Memory almost full", priority: .attention, gauge: memoryUsed))
         }
         if let battery = sample.battery, !battery.isCharging, !battery.isPluggedIn, battery.percent <= thresholds.batteryPercent {
             let priority: PillStatus.Priority = battery.percent <= thresholds.batteryAttentionPercent ? .attention : .info
-            conditions.append(SystemCondition(kind: .battery, text: "Battery \(battery.percent)%", priority: priority))
+            conditions.append(SystemCondition(kind: .battery, text: "Battery \(battery.percent)%", priority: priority, gauge: Double(battery.percent) / 100))
         }
         switch sample.thermalState {
         case .serious: conditions.append(SystemCondition(kind: .thermal, text: "Mac is hot", priority: .info))
@@ -114,7 +116,7 @@ struct ConditionEvaluator {
         default: break
         }
         if let disk = sample.disk, disk.free < Int64(thresholds.diskFreeGigabytes) * Self.gigabyte {
-            conditions.append(SystemCondition(kind: .disk, text: "Disk almost full", priority: .info))
+            conditions.append(SystemCondition(kind: .disk, text: "Disk almost full", priority: .info, gauge: disk.usedFraction))
         }
         return conditions
     }

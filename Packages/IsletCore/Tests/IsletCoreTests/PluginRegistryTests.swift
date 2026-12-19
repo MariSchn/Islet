@@ -175,6 +175,24 @@ struct PluginRegistryTests {
         #expect(registry.activePill(.mostImportant)?.text == "song")
     }
 
+    @Test func secondaryPillIsTheMostImportantOfTheOtherPills() async throws {
+        let registry = harness.makeRegistry()
+        let stub = try await harness.registerStub(in: registry)
+        let second = try await harness.registerSecond(in: registry)
+
+        stub.context.pillStatus = PillStatus(text: "song", priority: .ambient)
+        #expect(registry.secondaryPillOwner(.mostImportant) == nil)
+
+        second.context.pillStatus = PillStatus(text: "working", priority: .info)
+        #expect(registry.pillOwner(.mostImportant) == "test.second")
+        #expect(registry.secondaryPillOwner(.mostImportant) == "test.stub")
+        #expect(registry.pillOwner(.lastViewed) == "test.stub")
+        #expect(registry.secondaryPillOwner(.lastViewed) == "test.second")
+
+        await registry.setEnabled(false, for: "test.stub")
+        #expect(registry.secondaryPillOwner(.mostImportant) == nil)
+    }
+
     @Test func selectNeighborWalksEnabledPlugins() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()

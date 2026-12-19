@@ -1,6 +1,6 @@
 # Collapsed pill and announcements
 
-While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. Only one plugin's pill is visible at a time. Below the pill, a plugin can briefly show an announcement.
+While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When another plugin has a pill too, it splits off into a small circle beside the pill. Below the pill, a plugin can briefly show an announcement.
 
 ## Publishing a pill
 
@@ -69,7 +69,7 @@ Use `.attention` and `.urgent` sparingly: they override the user's choice of whi
 The host considers every enabled plugin with a non-nil `pillStatus`:
 
 1. If any pill has priority `.attention` or higher, the most important one is shown.
-2. Otherwise the user's choice under Settings › Notch › Collapsed Pill (`PillSelection`) decides:
+2. Otherwise the user's choice under Settings › Notch › Collapsed Notch (`PillSelection`) decides:
    - **Last viewed plugin** (`lastViewed`, the default): the plugin that was open when the notch collapsed. If it has no pill, the most important pill is shown instead, and the notch keeps showing that plugin until its pill becomes `nil` or the notch is opened again.
    - **Latest activity** (`latestActivity`): the plugin with the most recent activity.
    - **Most important** (`mostImportant`): the most important pill.
@@ -82,6 +82,21 @@ A plugin's activity is the last time its pill went from `nil` to a value, its pr
 - When an activity ends with a result the user should look at, lower the priority instead of clearing the pill, and clear it once the user has seen it (`context.isScreenVisible` became `true`) rather than after a fixed time, as `AgentsPlugin` does for finished agents.
 
 When the user opens the notch, the host selects the plugin whose pill was shown, so the expanded notch continues where the pill left off. While an announcement is showing, it selects the plugin that made the announcement instead, unless the pill has a higher priority than the announcement or the user turned this off in the settings.
+
+## The second pill
+
+When more than one plugin has a pill, the most important of the others (by the same order: priority, then activity) splits off from the pill into a small circle beside it, and merges back when it is gone or becomes the main pill. The user chooses the side, or turns the circle off, under Settings › Notch › Collapsed Notch (`PillSplit`).
+
+The circle has no room for text, so it shows:
+
+- `ring` around `systemImage`, if set.
+- Otherwise `gauge` around `systemImage`, if set: a value from 0 to 1 drawn as a ring in the pill's color, for example the battery level or the time left until an event. Only the circle shows `gauge`.
+- Otherwise `artwork`, filling the circle.
+- Otherwise `systemImage` alone, or a dot without one, in the pill's color.
+
+Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Hovering over or clicking the circle opens its plugin.
+
+The circle is hidden while the notch is open and while an announcement is showing.
 
 ## Announcements
 

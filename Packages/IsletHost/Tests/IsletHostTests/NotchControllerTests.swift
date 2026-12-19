@@ -336,6 +336,75 @@ struct NotchControllerTests {
         #expect(controller.pill?.text == "timer")
     }
 
+    @Test func secondPillSplitsOffOnlyWhileCollapsedWithoutAnAnnouncement() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let controller = makeController()
+        controller.announcementDuration = .milliseconds(150)
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        let second = try await harness.registerSecond(in: registry)
+        stub.context.pillStatus = PillStatus(text: "song", priority: .ambient)
+        await Task.yield()
+        #expect(controller.visibleSecondaryPill == nil)
+
+        second.context.pillStatus = PillStatus(text: "working", priority: .info)
+        await Task.yield()
+        #expect(controller.pill?.text == "song")
+        #expect(controller.secondaryPillOwnerID == "test.second")
+        #expect(controller.visibleSecondaryPill?.text == "working")
+
+        controller.expand()
+        #expect(controller.visibleSecondaryPill == nil)
+        controller.collapse()
+        await Task.yield()
+        #expect(controller.visibleSecondaryPill?.text == "working")
+
+        second.context.announce(PillAnnouncement(text: "Agent finished"))
+        await Task.yield()
+        #expect(controller.visibleSecondaryPill == nil)
+        try await waitUntil { controller.announcement == nil }
+        #expect(controller.visibleSecondaryPill?.text == "working")
+
+        controller.settings.pillSplit = .off
+        #expect(controller.visibleSecondaryPill == nil)
+        controller.settings.pillSplit = .left
+        #expect(controller.visibleSecondaryPill?.text == "working")
+
+        stub.context.pillStatus = nil
+        await Task.yield()
+        #expect(controller.pill?.text == "working")
+        #expect(controller.visibleSecondaryPill == nil)
+    }
+
+    @Test func openingOverTheSecondPillOpensItsPluginAndKeepsItHovered() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let pointer = PointerLocation(CGPoint(x: 10_000, y: 10_000))
+        let controller = NotchController(settings: AppSettings()) { pointer.value }
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        let second = try await harness.registerSecond(in: registry)
+        stub.context.contentSize = CGSize(width: 300, height: 100)
+        second.context.contentSize = CGSize(width: 300, height: 100)
+        stub.context.pillStatus = PillStatus(text: String(repeating: "Playing a very long track title ", count: 4), priority: .ambient)
+        second.context.pillStatus = PillStatus(text: "working", priority: .info)
+        await Task.yield()
+        let pill = try #require(controller.pill)
+        let frame = controller.geometry.secondaryPillFrame(besides: pill, on: .trailing, contentSize: controller.contentSize)
+
+        controller.expand()
+        #expect(registry.selectedID == "test.stub")
+        #expect(controller.hoverHoldSize == nil)
+        controller.collapse()
+        await Task.yield()
+
+        pointer.value = CGPoint(x: frame.midX, y: frame.midY)
+        controller.expand()
+        #expect(registry.selectedID == "test.second")
+        #expect(controller.hoverHoldSize == CGSize(width: 2 * frame.maxX, height: controller.geometry.notchSize.height))
+    }
+
     @Test func expandingWithoutAPillKeepsTheSelection() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()

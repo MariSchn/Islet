@@ -5,6 +5,9 @@ public struct NotchView<Content: View>: View {
     private let controller: NotchController
     private let content: () -> Content
     @State private var isShapeHidden = false
+    @State private var shownSecondaryPill: PillStatus?
+    @State private var shownSecondaryPillOwnerID: String?
+    @State private var lastSecondaryPillEdge = HorizontalEdge.trailing
 
     public init(controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.controller = controller
@@ -23,7 +26,54 @@ public struct NotchView<Content: View>: View {
     }
 
     private var hoverRegionSize: CGSize {
-        controller.isExpanded ? controller.expandedHoverSize : shapeSize
+        if controller.isExpanded {
+            return controller.expandedHoverSize
+        }
+        guard controller.visibleSecondaryPill != nil else { return shapeSize }
+        let reach = NotchGeometry.secondaryPillGap + controller.geometry.secondaryPillDiameter
+        return CGSize(width: shapeSize.width + 2 * reach, height: shapeSize.height)
+    }
+
+    private var secondaryPillMetrics: SecondaryPillMetrics {
+        SecondaryPillMetrics(
+            height: controller.geometry.notchSize.height,
+            diameter: controller.geometry.secondaryPillDiameter,
+            gap: NotchGeometry.secondaryPillGap,
+            bottomRadius: shape.bottomRadius,
+            edge: controller.settings.pillSplit.edge ?? lastSecondaryPillEdge
+        )
+    }
+
+    private var pillEdge: CGFloat {
+        secondaryPillMetrics.edge == .trailing ? pillOffset + pillRowSize.width / 2 : pillOffset - pillRowSize.width / 2
+    }
+
+    private var hoverRegionShape: HoverRegionShape {
+        let secondaryPill = controller.visibleSecondaryPill.map { _ in secondaryPillMetrics.hitRect(besides: shapeSize.width) }
+        return HoverRegionShape(hitShape: hitShape, shapeSize: shapeSize, secondaryPill: secondaryPill)
+    }
+
+    private var secondaryPillLayer: some View {
+        let metrics = secondaryPillMetrics
+        let isSplit = controller.visibleSecondaryPill != nil
+        return ZStack {
+            if let shownSecondaryPill {
+                SecondaryPillContent(pill: shownSecondaryPill, diameter: metrics.diameter, isHighlighted: controller.highlightsHoveredShape)
+                    .id(shownSecondaryPillOwnerID)
+                    .transition(.blurReplace)
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: shownSecondaryPill)
+        .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: metrics))
+        .animation(isSplit ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: isSplit)
+        .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+        .offset(x: metrics.offset(fromPillEdge: pillEdge))
+        .allowsHitTesting(false)
+        .onChange(of: controller.visibleSecondaryPill, initial: true) { _, pill in
+            guard let pill else { return }
+            shownSecondaryPill = pill
+            shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
+        }
     }
 
     private var pillOffset: CGFloat {
@@ -65,59 +115,9 @@ public struct NotchView<Content: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                shape.fill(.black)
-                    .opacity(fillOpacity)
-                    .animation(nil, value: fillOpacity)
-                    .task(id: controller.hidesIdleShape) {
-                        await updateShapeVisibility()
-                    }
-                if controller.isExpanded {
-                    content()
-                        .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
-                        .transition(.opacity)
-                } else if controller.pill != nil || controller.announcement != nil {
-                    VStack(spacing: 0) {
-                        if let pill = controller.pill {
-                            PillView(pill: pill, geometry: controller.geometry, contentSize: controller.contentSize)
-                                .frame(width: pillRowSize.width)
-                                .offset(x: pillOffset - shapeOffset)
-                                .frame(width: shapeSize.width, height: pillRowSize.height)
-                        } else {
-                            Color.clear.frame(height: pillRowSize.height)
-                        }
-                        if let announcement = controller.announcement {
-                            AnnouncementView(announcement: announcement)
-                                .frame(width: shapeSize.width, height: NotchGeometry.announcementHeight, alignment: .top)
-                                .transition(.opacity)
-                        }
-                    }
-                    .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
-                    .transition(.opacity)
-                }
+                secondaryPillLayer
+                notch
             }
-            .frame(width: shapeSize.width, height: shapeSize.height)
-            .clipShape(shape)
-            .overlay {
-                if controller.highlightsHoveredShape {
-                    shape.stroke(.white.opacity(0.25), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(hitShape)
-            .onHover { isInside in
-                if isInside {
-                    controller.pointerEnteredShape()
-                }
-            }
-            .frame(width: hoverRegionSize.width, height: hoverRegionSize.height, alignment: .top)
-            .background(
-                shape.fill(.black)
-                    .opacity(controller.hoverHoldSize == nil ? 0 : hitTestableInvisibleOpacity)
-            )
-            .contentShape(hitShape)
-            .offset(x: shapeOffset)
-            .onHover { controller.isHovering = $0 }
-            .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)
             .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill)
             .animation(controller.animation.animation(expanding: controller.announcement != nil), value: controller.announcement)
@@ -125,6 +125,68 @@ public struct NotchView<Content: View>: View {
             Spacer(minLength: 0)
         }
         .frame(width: controller.geometry.panelSize.width, height: controller.geometry.panelSize.height, alignment: .top)
+        .onChange(of: controller.settings.pillSplit, initial: true) { _, split in
+            if let edge = split.edge {
+                lastSecondaryPillEdge = edge
+            }
+        }
+    }
+
+    private var notch: some View {
+        ZStack(alignment: .top) {
+            shape.fill(.black)
+                .opacity(fillOpacity)
+                .animation(nil, value: fillOpacity)
+                .task(id: controller.hidesIdleShape) {
+                    await updateShapeVisibility()
+                }
+            if controller.isExpanded {
+                content()
+                    .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
+                    .transition(.opacity)
+            } else if controller.pill != nil || controller.announcement != nil {
+                VStack(spacing: 0) {
+                    if let pill = controller.pill {
+                        PillView(pill: pill, geometry: controller.geometry, contentSize: controller.contentSize)
+                            .frame(width: pillRowSize.width)
+                            .offset(x: pillOffset - shapeOffset)
+                            .frame(width: shapeSize.width, height: pillRowSize.height)
+                    } else {
+                        Color.clear.frame(height: pillRowSize.height)
+                    }
+                    if let announcement = controller.announcement {
+                        AnnouncementView(announcement: announcement)
+                            .frame(width: shapeSize.width, height: NotchGeometry.announcementHeight, alignment: .top)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
+                .transition(.opacity)
+            }
+        }
+        .frame(width: shapeSize.width, height: shapeSize.height)
+        .clipShape(shape)
+        .overlay {
+            if controller.highlightsHoveredShape {
+                shape.stroke(.white.opacity(0.25), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(hitShape)
+        .onHover { isInside in
+            if isInside {
+                controller.pointerEnteredShape()
+            }
+        }
+        .frame(width: hoverRegionSize.width, height: hoverRegionSize.height, alignment: .top)
+        .background(
+            shape.fill(.black)
+                .opacity(controller.hoverHoldSize == nil ? 0 : hitTestableInvisibleOpacity)
+        )
+        .contentShape(hoverRegionShape)
+        .offset(x: shapeOffset)
+        .onHover { controller.isHovering = $0 }
+        .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
     }
 }
 
@@ -138,6 +200,19 @@ private struct CollapsedHitShape: Shape {
     func path(in rect: CGRect) -> Path {
         guard let topRegion else { return shape.path(in: rect) }
         return Path(CGRect(x: rect.midX - topRegion.width / 2 + xOffset, y: rect.minY, width: topRegion.width, height: topRegion.height))
+    }
+}
+
+private struct HoverRegionShape: Shape {
+    let hitShape: CollapsedHitShape
+    let shapeSize: CGSize
+    let secondaryPill: CGRect?
+
+    func path(in rect: CGRect) -> Path {
+        guard let secondaryPill else { return hitShape.path(in: rect) }
+        var path = hitShape.path(in: CGRect(x: rect.midX - shapeSize.width / 2, y: rect.minY, width: shapeSize.width, height: shapeSize.height))
+        path.addEllipse(in: secondaryPill.offsetBy(dx: rect.midX, dy: rect.minY))
+        return path
     }
 }
 
@@ -177,23 +252,25 @@ private struct PillView: View {
             }
         }
         .font(Font(NotchGeometry.pillFont))
-        .foregroundStyle(color)
+        .foregroundStyle(pill.foregroundColor)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pill.text)
     }
+}
 
-    private var color: Color {
-        if pill.priority >= .attention {
+extension PillStatus {
+    var foregroundColor: Color {
+        if priority >= .attention {
             return .orange
         }
-        if let tint = pill.tint {
+        if let tint {
             return Color(tint)
         }
         return .white
     }
 }
 
-private struct PillRingView: View {
+struct PillRingView: View {
     let ring: PillStatus.Ring
 
     private static let lineWidth: CGFloat = 2.5
