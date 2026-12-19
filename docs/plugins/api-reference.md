@@ -173,8 +173,9 @@ public struct PillStatus: Sendable, Equatable {
     public var artwork: CGImage?
     public var ring: Ring?
     public var tint: Color.Resolved?
+    public var gauge: Double?
 
-    public init(text: String, systemImage: String? = nil, priority: Priority = .info, artwork: CGImage? = nil, ring: Ring? = nil, tint: Color.Resolved? = nil)
+    public init(text: String, systemImage: String? = nil, priority: Priority = .info, artwork: CGImage? = nil, ring: Ring? = nil, tint: Color.Resolved? = nil, gauge: Double? = nil)
 }
 ```
 

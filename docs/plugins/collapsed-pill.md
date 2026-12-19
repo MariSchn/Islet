@@ -69,7 +69,7 @@ Use `.attention` and `.urgent` sparingly: they override the user's choice of whi
 The host considers every enabled plugin with a non-nil `pillStatus`:
 
 1. If any pill has priority `.attention` or higher, the most important one is shown.
-2. Otherwise the user's choice under Settings › Notch › Collapsed Pill (`PillSelection`) decides:
+2. Otherwise the user's choice under Settings › Notch › Collapsed Notch (`PillSelection`) decides:
    - **Last viewed plugin** (`lastViewed`, the default): the plugin that was open when the notch collapsed. If it has no pill, the most important pill is shown instead, and the notch keeps showing that plugin until its pill becomes `nil` or the notch is opened again.
    - **Latest activity** (`latestActivity`): the plugin with the most recent activity.
    - **Most important** (`mostImportant`): the most important pill.
@@ -92,7 +92,7 @@ The circle has no room for text, so it shows:
 - `ring` around `systemImage`, if set.
 - Otherwise `gauge` around `systemImage`, if set: a value from 0 to 1 drawn as a ring in the pill's color, for example the battery level or the time left until an event. Only the circle shows `gauge`.
 - Otherwise `artwork`, filling the circle.
-- Otherwise `systemImage` alone, in the pill's color.
+- Otherwise `systemImage` alone, or a dot without one, in the pill's color.
 
 Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Hovering over or clicking the circle opens its plugin.
 
