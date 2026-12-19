@@ -2,23 +2,20 @@ import IsletCore
 import SwiftUI
 
 struct SecondaryPillMetrics: Equatable {
-    enum Parent {
-        case pill
-        case circle
-    }
-
     static let startScale: CGFloat = 0.5
     static let neckSoftness: CGFloat = 3.5
+    static let stackOffsets: [CGFloat] = [0, 0.3, 0.57]
+    static let stackScales: [CGFloat] = [1, 0.86, 0.72]
+    static let stackSpacing: CGFloat = 1.5
 
     let height: CGFloat
     let diameter: CGFloat
     let gap: CGFloat
     let bottomRadius: CGFloat
     let edge: HorizontalEdge
-    var parent = Parent.pill
 
     var inset: CGFloat { diameter + 12 }
-    var reach: CGFloat { gap + diameter + 12 }
+    var reach: CGFloat { CGFloat(NotchGeometry.maxSecondaryPills) * (gap + diameter) + 12 }
     var size: CGSize { CGSize(width: inset + reach, height: height) }
 
     func bubble(at progress: Double) -> CGRect {
@@ -30,6 +27,14 @@ struct SecondaryPillMetrics: Equatable {
         return mirrored(CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
     }
 
+    func circle(_ slot: Int, progress: Double, expansion: Double, behind front: CGRect) -> CGRect {
+        let rest = Self.stackOffsets[slot] * diameter
+        let offset = (rest + (CGFloat(slot) * (gap + diameter) - rest) * expansion) * progress * front.width / diameter
+        let radius = front.width / 2 * (Self.stackScales[slot] + (1 - Self.stackScales[slot]) * expansion)
+        let center = CGPoint(x: front.midX + (edge == .trailing ? offset : -offset), y: front.midY)
+        return CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
+    }
+
     var pillEnd: CGRect {
         mirrored(CGRect(x: 0, y: 0, width: inset, height: height))
     }
@@ -38,43 +43,90 @@ struct SecondaryPillMetrics: Equatable {
         pillEdge + (edge == .trailing ? 1 : -1) * (reach - inset) / 2
     }
 
+    func hitWidth(count: Int, isFannedOut: Bool) -> CGFloat {
+        guard count > 0 else { return 0 }
+        if isFannedOut {
+            return CGFloat(count) * (gap + diameter) + gap
+        }
+        let last = count - 1
+        return gap + diameter / 2 + Self.stackOffsets[last] * diameter + diameter / 2 * Self.stackScales[last] + gap / 2
+    }
+
+    func slot(at distance: CGFloat, count: Int) -> Int {
+        min(max(Int(((distance - gap / 2) / (gap + diameter)).rounded(.down)), 0), count - 1)
+    }
+
     private func mirrored(_ rect: CGRect) -> CGRect {
         edge == .trailing ? rect : CGRect(x: size.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
 }
 
-struct SecondaryPillSplit: ViewModifier, Animatable {
+struct SecondaryPillStack: View, Animatable {
     static let split = Animation.spring(duration: 0.55, bounce: 0.4)
     static let merge = Animation.spring(duration: 0.4, bounce: 0.15)
+    static let fanOut = Animation.spring(duration: 0.4, bounce: 0.25)
+    static let fold = Animation.spring(duration: 0.35, bounce: 0.1)
     static let neckEnd = 0.98
 
-    var progress: Double
+    var progress: [Double]
+    var expansion: Double
+    let pills: [SecondaryPill?]
     let metrics: SecondaryPillMetrics
 
-    nonisolated var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
+    // One progress per slot (NotchGeometry.maxSecondaryPills), then the expansion.
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(progress[0], progress[1]), AnimatablePair(progress[2], expansion)) }
+        set {
+            progress = [newValue.first.first, newValue.first.second, newValue.second.first]
+            expansion = newValue.second.second
+        }
     }
 
-    private var reveal: Double {
-        let linear = min(max((progress - 0.7) / 0.25, 0), 1)
+    private var circles: [CGRect] {
+        let front = metrics.bubble(at: progress[0])
+        return progress.indices.map { slot in
+            slot == 0 ? front : metrics.circle(slot, progress: progress[slot], expansion: expansion, behind: front)
+        }
+    }
+
+    private func reveal(_ slot: Int) -> Double {
+        let split = Self.smoothstep((progress[slot] - 0.7) / 0.25)
+        return slot == 0 ? split : min(split, Self.smoothstep((expansion - 0.5) / 0.5))
+    }
+
+    private static func smoothstep(_ value: Double) -> Double {
+        let linear = min(max(value, 0), 1)
         return linear * linear * (3 - 2 * linear)
     }
 
-    func body(content: Content) -> some View {
-        let bubble = metrics.bubble(at: progress)
+    var body: some View {
+        let circles = circles
         ZStack(alignment: .topLeading) {
-            SecondaryPillNeck(metrics: metrics, bubble: metrics.parent == .pill && progress > 0 && progress < Self.neckEnd ? bubble : nil)
-            Circle()
-                .fill(.black)
-                .frame(width: bubble.width, height: bubble.height)
-                .position(x: bubble.midX, y: bubble.midY)
-                .opacity(progress > 0 ? 1 : 0)
-            content
-                .scaleEffect(0.5 + 0.5 * reveal)
+            Canvas { context, _ in
+                for slot in circles.indices.reversed() where progress[slot] > 0 {
+                    let spacing = -SecondaryPillMetrics.stackSpacing
+                    context.blendMode = .destinationOut
+                    context.fill(Path(ellipseIn: circles[slot].insetBy(dx: spacing, dy: spacing)), with: .color(.black))
+                    context.blendMode = .normal
+                    context.fill(Path(ellipseIn: circles[slot]), with: .color(.black))
+                }
+            }
+            SecondaryPillNeck(metrics: metrics, bubble: progress[0] > 0 && progress[0] < Self.neckEnd ? circles[0] : nil)
+            ForEach(circles.indices.reversed(), id: \.self) { slot in
+                let reveal = reveal(slot)
+                ZStack {
+                    if let pill = pills[slot] {
+                        SecondaryPillContent(pill: pill.status, diameter: metrics.diameter)
+                            .id(pill.id)
+                            .transition(.blurReplace)
+                    }
+                }
+                .animation(.smooth(duration: 0.3), value: pills[slot])
+                .scaleEffect(circles[slot].width / metrics.diameter * (0.5 + 0.5 * reveal))
                 .blur(radius: (1 - reveal) * 3)
                 .opacity(reveal)
-                .position(x: bubble.midX, y: bubble.midY)
+                .position(x: circles[slot].midX, y: circles[slot].midY)
+            }
         }
         .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
     }
@@ -107,54 +159,66 @@ private struct SecondaryPillNeck: View {
 }
 
 struct SecondaryPillRow: View {
+    static let foldDelay = Duration.seconds(0.25)
+
     let controller: NotchController
     let metrics: SecondaryPillMetrics
     let pillEdge: CGFloat
 
     @State private var shownPills = [SecondaryPill?](repeating: nil, count: NotchGeometry.maxSecondaryPills)
+    @State private var splitCount = 0
     @State private var isAbsorbing = false
+    @State private var isHovered = false
+    @State private var isFannedOut = false
 
     private var pills: [SecondaryPill] {
         controller.visibleSecondaryPills
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            ForEach(0..<NotchGeometry.maxSecondaryPills, id: \.self) { slot in
-                circle(at: slot)
-                    .zIndex(Double(-slot))
-            }
+        SecondaryPillStack(
+            progress: shownPills.indices.map { slot in slot < splitCount && !(slot == 0 && isAbsorbing) ? 1 : 0 },
+            expansion: isFannedOut ? 1 : 0,
+            pills: shownPills,
+            metrics: metrics
+        )
+        .allowsHitTesting(false)
+        .overlay(alignment: metrics.edge == .trailing ? .topLeading : .topTrailing) {
+            hitArea
         }
+        .offset(x: metrics.offset(fromPillEdge: pillEdge))
         .onChange(of: pills, initial: true) { _, pills in
             show(pills)
         }
+        .task(id: isHovered && splitCount > 1) {
+            let fansOut = isHovered && splitCount > 1
+            if !fansOut {
+                try? await Task.sleep(for: Self.foldDelay)
+                guard !Task.isCancelled else { return }
+            }
+            withAnimation(fansOut ? SecondaryPillStack.fanOut : SecondaryPillStack.fold) {
+                isFannedOut = fansOut
+            }
+        }
     }
 
-    private func circle(at slot: Int) -> some View {
-        let hasPill = slot < pills.count
-        let isSplit = hasPill && !(slot == 0 && isAbsorbing)
-        let direction: CGFloat = metrics.edge == .trailing ? 1 : -1
-        var slotMetrics = metrics
-        slotMetrics.parent = slot == 0 ? .pill : .circle
-        return ZStack {
-            if let shown = shownPills[slot] {
-                SecondaryPillContent(pill: shown.status, diameter: metrics.diameter)
-                    .id(shown.id)
-                    .transition(.blurReplace)
+    private var hitArea: some View {
+        let width = metrics.hitWidth(count: splitCount, isFannedOut: isFannedOut)
+        return Rectangle()
+            .fill(.black.opacity(hitTestableInvisibleOpacity))
+            .frame(width: width, height: metrics.height)
+            .onHover { isHovered = $0 }
+            .onTapGesture { location in
+                open(at: metrics.edge == .trailing ? location.x : width - location.x)
             }
+            .padding(metrics.edge == .trailing ? .leading : .trailing, metrics.inset)
+    }
+
+    private func open(at distance: CGFloat) {
+        let slot = isFannedOut ? metrics.slot(at: distance, count: splitCount) : 0
+        if let id = shownPills[slot]?.id {
+            controller.openSecondaryPill(id)
         }
-        .animation(.smooth(duration: 0.3), value: shownPills[slot])
-        .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: slotMetrics))
-        .animation(hasPill ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: hasPill)
-        .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
-        .contentShape(Path(ellipseIn: metrics.bubble(at: 1)))
-        .onTapGesture {
-            if let id = shownPills[slot]?.id {
-                controller.openSecondaryPill(id)
-            }
-        }
-        .allowsHitTesting(isSplit)
-        .offset(x: metrics.offset(fromPillEdge: pillEdge + direction * CGFloat(slot) * (metrics.gap + metrics.diameter)))
     }
 
     private func show(_ pills: [SecondaryPill]) {
@@ -170,16 +234,24 @@ struct SecondaryPillRow: View {
             }
             shownPills[slot] = pill
         }
+        if pills.isEmpty {
+            isHovered = false
+        }
+        if pills.count != splitCount {
+            withAnimation(pills.count > splitCount ? SecondaryPillStack.split : SecondaryPillStack.merge) {
+                splitCount = pills.count
+            }
+        }
     }
 
     private func absorb() {
-        withAnimation(SecondaryPillSplit.merge) {
+        withAnimation(SecondaryPillStack.merge) {
             isAbsorbing = true
         } completion: {
             if let first = controller.visibleSecondaryPills.first {
                 shownPills[0] = first
             }
-            withAnimation(SecondaryPillSplit.split) {
+            withAnimation(SecondaryPillStack.split) {
                 isAbsorbing = false
             }
         }

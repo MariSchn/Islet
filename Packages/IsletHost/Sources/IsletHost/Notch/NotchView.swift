@@ -155,7 +155,7 @@ public struct NotchView<Content: View>: View {
     }
 }
 
-private let hitTestableInvisibleOpacity = 0.02
+let hitTestableInvisibleOpacity = 0.02
 
 private struct CollapsedHitShape: Shape {
     let shape: NotchShape

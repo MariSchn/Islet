@@ -85,7 +85,7 @@ When the user opens the notch, the host selects the plugin whose pill was shown,
 
 ## Other pills
 
-When more than one plugin has a pill, up to three of the others show as a row of small circles beside the pill, most important first (by the same order: priority, then activity). The first splits off from the pill, and each further one slides out from behind the circle before it. When a pill ends, the circles after it move up and the last one merges back. When the first circle's plugin becomes the main pill, its circle merges into the pill and the most important of the remaining pills splits off in its place. The user chooses the side, or turns the circles off, under Settings › Notch › Collapsed Notch (`PillSplit`).
+When more than one plugin has a pill, up to three of the others show as small circles beside the pill, most important first (by the same order: priority, then activity). The first splits off from the pill, and the others rest as a stack behind it that fans out into a row while the pointer is over it. When a pill ends, the circles after it move up and the last one slides back in. When the first circle's plugin becomes the main pill, the stack merges into the pill and splits off again with the most important of the remaining pills in front. The user chooses the side, or turns the circles off, under Settings › Notch › Collapsed Notch (`PillSplit`).
 
 A circle has no room for text, so it shows:
 
