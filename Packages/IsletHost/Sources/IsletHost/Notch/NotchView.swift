@@ -26,12 +26,7 @@ public struct NotchView<Content: View>: View {
     }
 
     private var hoverRegionSize: CGSize {
-        if controller.isExpanded {
-            return controller.expandedHoverSize
-        }
-        guard controller.visibleSecondaryPill != nil else { return shapeSize }
-        let reach = NotchGeometry.secondaryPillGap + controller.geometry.secondaryPillDiameter
-        return CGSize(width: shapeSize.width + 2 * reach, height: shapeSize.height)
+        controller.isExpanded ? controller.expandedHoverSize : shapeSize
     }
 
     private var secondaryPillMetrics: SecondaryPillMetrics {
@@ -48,17 +43,12 @@ public struct NotchView<Content: View>: View {
         secondaryPillMetrics.edge == .trailing ? pillOffset + pillRowSize.width / 2 : pillOffset - pillRowSize.width / 2
     }
 
-    private var hoverRegionShape: HoverRegionShape {
-        let secondaryPill = controller.visibleSecondaryPill.map { _ in secondaryPillMetrics.hitRect(besides: shapeSize.width) }
-        return HoverRegionShape(hitShape: hitShape, shapeSize: shapeSize, secondaryPill: secondaryPill)
-    }
-
     private var secondaryPillLayer: some View {
         let metrics = secondaryPillMetrics
         let isSplit = controller.visibleSecondaryPill != nil
         return ZStack {
             if let shownSecondaryPill {
-                SecondaryPillContent(pill: shownSecondaryPill, diameter: metrics.diameter, isHighlighted: controller.highlightsHoveredShape)
+                SecondaryPillContent(pill: shownSecondaryPill, diameter: metrics.diameter)
                     .id(shownSecondaryPillOwnerID)
                     .transition(.blurReplace)
             }
@@ -67,8 +57,10 @@ public struct NotchView<Content: View>: View {
         .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: metrics))
         .animation(isSplit ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: isSplit)
         .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+        .contentShape(Path(ellipseIn: metrics.bubble(at: 1)))
+        .onTapGesture { controller.openSecondaryPill() }
+        .allowsHitTesting(isSplit)
         .offset(x: metrics.offset(fromPillEdge: pillEdge))
-        .allowsHitTesting(false)
         .onChange(of: controller.visibleSecondaryPill, initial: true) { _, pill in
             guard let pill else { return }
             shownSecondaryPill = pill
@@ -183,7 +175,7 @@ public struct NotchView<Content: View>: View {
             shape.fill(.black)
                 .opacity(controller.hoverHoldSize == nil ? 0 : hitTestableInvisibleOpacity)
         )
-        .contentShape(hoverRegionShape)
+        .contentShape(hitShape)
         .offset(x: shapeOffset)
         .onHover { controller.isHovering = $0 }
         .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
@@ -200,19 +192,6 @@ private struct CollapsedHitShape: Shape {
     func path(in rect: CGRect) -> Path {
         guard let topRegion else { return shape.path(in: rect) }
         return Path(CGRect(x: rect.midX - topRegion.width / 2 + xOffset, y: rect.minY, width: topRegion.width, height: topRegion.height))
-    }
-}
-
-private struct HoverRegionShape: Shape {
-    let hitShape: CollapsedHitShape
-    let shapeSize: CGSize
-    let secondaryPill: CGRect?
-
-    func path(in rect: CGRect) -> Path {
-        guard let secondaryPill else { return hitShape.path(in: rect) }
-        var path = hitShape.path(in: CGRect(x: rect.midX - shapeSize.width / 2, y: rect.minY, width: shapeSize.width, height: shapeSize.height))
-        path.addEllipse(in: secondaryPill.offsetBy(dx: rect.midX, dy: rect.minY))
-        return path
     }
 }
 

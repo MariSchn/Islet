@@ -377,32 +377,39 @@ struct NotchControllerTests {
         #expect(controller.visibleSecondaryPill == nil)
     }
 
-    @Test func openingOverTheSecondPillOpensItsPluginAndKeepsItHovered() async throws {
+    @Test func clickingTheSecondPillOpensItsPluginPinned() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()
-        let pointer = PointerLocation(CGPoint(x: 10_000, y: 10_000))
-        let controller = NotchController(settings: AppSettings()) { pointer.value }
+        let controller = NotchController(settings: AppSettings())
         controller.attach(registry)
         let stub = try await harness.registerStub(in: registry)
         let second = try await harness.registerSecond(in: registry)
         stub.context.contentSize = CGSize(width: 300, height: 100)
         second.context.contentSize = CGSize(width: 300, height: 100)
-        stub.context.pillStatus = PillStatus(text: String(repeating: "Playing a very long track title ", count: 4), priority: .ambient)
+        stub.context.pillStatus = PillStatus(text: "music", priority: .ambient)
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         await Task.yield()
-        let pill = try #require(controller.pill)
-        let frame = controller.geometry.secondaryPillFrame(besides: pill, on: .trailing, contentSize: controller.contentSize)
+        #expect(controller.visibleSecondaryPill?.text == "working")
 
         controller.expand()
         #expect(registry.selectedID == "test.stub")
         #expect(controller.hoverHoldSize == nil)
+        #expect(!controller.isPinned)
         controller.collapse()
         await Task.yield()
 
-        pointer.value = CGPoint(x: frame.midX, y: frame.midY)
-        controller.expand()
+        controller.openSecondaryPill()
+        #expect(controller.isExpanded)
+        #expect(controller.isPinned)
         #expect(registry.selectedID == "test.second")
-        #expect(controller.hoverHoldSize == CGSize(width: 2 * frame.maxX, height: controller.geometry.notchSize.height))
+        #expect(controller.hoverHoldSize == nil)
+
+        controller.collapse()
+        stub.context.pillStatus = nil
+        await Task.yield()
+        #expect(controller.visibleSecondaryPill == nil)
+        controller.openSecondaryPill()
+        #expect(!controller.isExpanded)
     }
 
     @Test func expandingWithoutAPillKeepsTheSelection() async throws {

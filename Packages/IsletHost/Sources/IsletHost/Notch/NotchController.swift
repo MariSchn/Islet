@@ -21,13 +21,10 @@ public final class NotchController {
                 isPinned = false
             } else {
                 if !oldValue {
-                    let secondary = secondaryPillUnderPointer
-                    if let id = secondary?.id ?? announcerID ?? pillOwnerID {
+                    if let id = pendingSelectionID ?? announcerID ?? pillOwnerID {
                         registry?.select(id)
                     }
-                    if let frame = secondary?.frame {
-                        holdHoverRegion(covering: frame)
-                    }
+                    pendingSelectionID = nil
                 }
                 dismissAnnouncement()
             }
@@ -128,6 +125,7 @@ public final class NotchController {
     @ObservationIgnored private var registry: PluginRegistry?
     @ObservationIgnored private var pillHolderID: String?
     @ObservationIgnored private var pillOwnerID: String?
+    @ObservationIgnored private var pendingSelectionID: String?
     @ObservationIgnored private var trackedExpandedShapeSize: CGSize = .zero
     @ObservationIgnored private let pointerLocation: @MainActor () -> CGPoint
     @ObservationIgnored private var pointerEnteredWhilePinned = false
@@ -211,18 +209,6 @@ public final class NotchController {
         return registry?.announcer(of: announcement)
     }
 
-    private var secondaryPillUnderPointer: (id: String, frame: CGRect)? {
-        guard announcement == nil, let pill, secondaryPill != nil, let secondaryPillOwnerID, let edge = settings.pillSplit.edge else { return nil }
-        let frame = geometry.secondaryPillFrame(besides: pill, on: edge, contentSize: contentSize)
-        return frame.contains(pointerLocation()) ? (secondaryPillOwnerID, frame) : nil
-    }
-
-    private func holdHoverRegion(covering frame: CGRect) {
-        let width = 2 * (frame.maxX - geometry.screenFrame.midX)
-        guard width > expandedShapeSize.width else { return }
-        hoverHoldSize = CGSize(width: width, height: geometry.notchSize.height)
-    }
-
     private func holdHoverRegionIfShapeLeftPointer(previousSize: CGSize) {
         guard isExpanded, isHovering, previousSize != expandedShapeSize else { return }
         if isPointerInsideExpandedShape {
@@ -271,6 +257,12 @@ public final class NotchController {
     public func clicked() {
         guard !isExpanded else { return }
         expand()
+    }
+
+    public func openSecondaryPill() {
+        guard visibleSecondaryPill != nil, let secondaryPillOwnerID else { return }
+        pendingSelectionID = secondaryPillOwnerID
+        expandPinned()
     }
 
     public func collapse() {

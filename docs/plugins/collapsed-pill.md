@@ -94,7 +94,7 @@ The circle has no room for text, so it shows:
 - Otherwise `artwork`, filling the circle.
 - Otherwise `systemImage` alone, or a dot without one, in the pill's color.
 
-Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Hovering over or clicking the circle opens its plugin.
+Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Clicking the circle opens its plugin.
 
 The circle is hidden while the notch is open and while an announcement is showing.
 
