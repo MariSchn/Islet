@@ -79,11 +79,10 @@ public final class NotchController {
     public let settings: AppSettings
     public var pill: PillStatus?
     public private(set) var pillOwnerID: String?
-    public private(set) var secondaryPill: PillStatus?
-    public private(set) var secondaryPillOwnerID: String?
+    public private(set) var secondaryPills: [SecondaryPill] = []
 
-    public var visibleSecondaryPill: PillStatus? {
-        isExpanded || announcement != nil || pill == nil || settings.pillSplit == .off ? nil : secondaryPill
+    public var visibleSecondaryPills: [SecondaryPill] {
+        isExpanded || announcement != nil || pill == nil || settings.pillSplit == .off ? [] : secondaryPills
     }
 
     public var contentSize: CGSize? {
@@ -170,8 +169,9 @@ public final class NotchController {
             pill = registry.activePill(settings.pillSelection, keeping: heldID)
             pillHolderID = registry.pillHolder(settings.pillSelection, keeping: heldID)
             pillOwnerID = isExpanded ? nil : registry.pillOwner(settings.pillSelection, keeping: heldID)
-            secondaryPillOwnerID = isExpanded ? nil : registry.secondaryPillOwner(settings.pillSelection, keeping: heldID)
-            secondaryPill = secondaryPillOwnerID.flatMap { registry.entry(for: $0)?.context.pillStatus }
+            secondaryPills = isExpanded ? [] : registry.secondaryPillOwners(settings.pillSelection, keeping: heldID)
+                .prefix(NotchGeometry.maxSecondaryPills)
+                .compactMap { id in registry.entry(for: id)?.context.pillStatus.map { SecondaryPill(id: id, status: $0) } }
             trackedExpandedShapeSize = expandedShapeSize
             announcements = registry.announcements
         } onChange: { [weak self] in
@@ -259,9 +259,9 @@ public final class NotchController {
         expand()
     }
 
-    public func openSecondaryPill() {
-        guard visibleSecondaryPill != nil, let secondaryPillOwnerID else { return }
-        pendingSelectionID = secondaryPillOwnerID
+    public func openSecondaryPill(_ id: String) {
+        guard visibleSecondaryPills.contains(where: { $0.id == id }) else { return }
+        pendingSelectionID = id
         expandPinned()
     }
 
@@ -306,4 +306,9 @@ public final class NotchController {
             self.isExpanded = target
         }
     }
+}
+
+public struct SecondaryPill: Equatable, Sendable {
+    public let id: String
+    public let status: PillStatus
 }

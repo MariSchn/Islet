@@ -5,10 +5,7 @@ public struct NotchView<Content: View>: View {
     private let controller: NotchController
     private let content: () -> Content
     @State private var isShapeHidden = false
-    @State private var shownSecondaryPill: PillStatus?
-    @State private var shownSecondaryPillOwnerID: String?
     @State private var lastSecondaryPillEdge = HorizontalEdge.trailing
-    @State private var isAbsorbingSecondaryPill = false
 
     public init(controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.controller = controller
@@ -42,50 +39,6 @@ public struct NotchView<Content: View>: View {
 
     private var pillEdge: CGFloat {
         secondaryPillMetrics.edge == .trailing ? pillOffset + pillRowSize.width / 2 : pillOffset - pillRowSize.width / 2
-    }
-
-    private var secondaryPillLayer: some View {
-        let metrics = secondaryPillMetrics
-        let hasSecondaryPill = controller.visibleSecondaryPill != nil
-        let isSplit = hasSecondaryPill && !isAbsorbingSecondaryPill
-        return ZStack {
-            if let shownSecondaryPill {
-                SecondaryPillContent(pill: shownSecondaryPill, diameter: metrics.diameter)
-                    .id(shownSecondaryPillOwnerID)
-                    .transition(.blurReplace)
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: shownSecondaryPill)
-        .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: metrics))
-        .animation(hasSecondaryPill ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: hasSecondaryPill)
-        .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
-        .contentShape(Path(ellipseIn: metrics.bubble(at: 1)))
-        .onTapGesture { controller.openSecondaryPill() }
-        .allowsHitTesting(isSplit)
-        .offset(x: metrics.offset(fromPillEdge: pillEdge))
-        .onChange(of: controller.visibleSecondaryPill, initial: true) { _, pill in
-            guard let pill, !isAbsorbingSecondaryPill else { return }
-            if let shownID = shownSecondaryPillOwnerID, controller.secondaryPillOwnerID != shownID, controller.pillOwnerID == shownID {
-                absorbSecondaryPill()
-            } else {
-                shownSecondaryPill = pill
-                shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
-            }
-        }
-    }
-
-    private func absorbSecondaryPill() {
-        withAnimation(SecondaryPillSplit.merge) {
-            isAbsorbingSecondaryPill = true
-        } completion: {
-            if let pill = controller.visibleSecondaryPill {
-                shownSecondaryPill = pill
-                shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
-            }
-            withAnimation(SecondaryPillSplit.split) {
-                isAbsorbingSecondaryPill = false
-            }
-        }
     }
 
     private var pillOffset: CGFloat {
@@ -127,7 +80,7 @@ public struct NotchView<Content: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                secondaryPillLayer
+                SecondaryPillRow(controller: controller, metrics: secondaryPillMetrics, pillEdge: pillEdge)
                 notch
             }
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)

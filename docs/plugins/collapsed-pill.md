@@ -1,6 +1,6 @@
 # Collapsed pill and announcements
 
-While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When another plugin has a pill too, it splits off into a small circle beside the pill. Below the pill, a plugin can briefly show an announcement.
+While the notch is closed, it can grow slightly sideways into a pill: an icon to the left of the notch and a short status to the right. When other plugins have a pill too, they split off into small circles beside the pill. Below the pill, a plugin can briefly show an announcement.
 
 ## Publishing a pill
 
@@ -83,20 +83,20 @@ A plugin's activity is the last time its pill went from `nil` to a value, its pr
 
 When the user opens the notch, the host selects the plugin whose pill was shown, so the expanded notch continues where the pill left off. While an announcement is showing, it selects the plugin that made the announcement instead, unless the pill has a higher priority than the announcement or the user turned this off in the settings.
 
-## The second pill
+## Other pills
 
-When more than one plugin has a pill, the most important of the others (by the same order: priority, then activity) splits off from the pill into a small circle beside it, and merges back when it is gone. When it becomes the main pill, it merges into the pill and the plugin that gave way splits off instead. The user chooses the side, or turns the circle off, under Settings › Notch › Collapsed Notch (`PillSplit`).
+When more than one plugin has a pill, up to three of the others show as a row of small circles beside the pill, most important first (by the same order: priority, then activity). The first splits off from the pill, and each further one slides out from behind the circle before it. When a pill ends, the circles after it move up and the last one merges back. When the first circle's plugin becomes the main pill, its circle merges into the pill and the most important of the remaining pills splits off in its place. The user chooses the side, or turns the circles off, under Settings › Notch › Collapsed Notch (`PillSplit`).
 
-The circle has no room for text, so it shows:
+A circle has no room for text, so it shows:
 
 - `ring` around `systemImage`, if set.
-- Otherwise `gauge` around `systemImage`, if set: a value from 0 to 1 drawn as a ring in the pill's color, for example the battery level or the time left until an event. Only the circle shows `gauge`.
+- Otherwise `gauge` around `systemImage`, if set: a value from 0 to 1 drawn as a ring in the pill's color, for example the battery level or the time left until an event. Only circles show `gauge`.
 - Otherwise `artwork`, filling the circle.
 - Otherwise `systemImage` alone, or a dot without one, in the pill's color.
 
-Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Clicking the circle opens its plugin.
+Set `gauge` when the pill reports a level and has no ring, so the circle shows that level, not only which plugin it is. Clicking a circle opens its plugin.
 
-The circle is hidden while the notch is open and while an announcement is showing.
+The circles are hidden while the notch is open and while an announcement is showing.
 
 ## Announcements
 

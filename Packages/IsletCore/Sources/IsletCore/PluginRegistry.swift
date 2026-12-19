@@ -142,9 +142,12 @@ public final class PluginRegistry {
         }
     }
 
-    public func secondaryPillOwner(_ selection: PillSelection, keeping heldID: String? = nil) -> String? {
+    public func secondaryPillOwners(_ selection: PillSelection, keeping heldID: String? = nil) -> [String] {
         let owner = pillOwner(selection, keeping: heldID)
-        return Self.mostImportant(of: pillCandidates.filter { $0.id != owner })?.id
+        return pillCandidates
+            .filter { $0.id != owner }
+            .sorted { ($0.pill.priority, $0.activity) > ($1.pill.priority, $1.activity) }
+            .map(\.id)
     }
 
     private typealias PillCandidate = (id: String, pill: PillStatus, activity: Int)

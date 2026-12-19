@@ -2,6 +2,11 @@ import IsletCore
 import SwiftUI
 
 struct SecondaryPillMetrics: Equatable {
+    enum Parent {
+        case pill
+        case circle
+    }
+
     static let startScale: CGFloat = 0.5
     static let neckSoftness: CGFloat = 3.5
 
@@ -10,6 +15,7 @@ struct SecondaryPillMetrics: Equatable {
     let gap: CGFloat
     let bottomRadius: CGFloat
     let edge: HorizontalEdge
+    var parent = Parent.pill
 
     var inset: CGFloat { diameter + 12 }
     var reach: CGFloat { gap + diameter + 12 }
@@ -58,7 +64,7 @@ struct SecondaryPillSplit: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         let bubble = metrics.bubble(at: progress)
         ZStack(alignment: .topLeading) {
-            SecondaryPillNeck(metrics: metrics, bubble: progress > 0 && progress < Self.neckEnd ? bubble : nil)
+            SecondaryPillNeck(metrics: metrics, bubble: metrics.parent == .pill && progress > 0 && progress < Self.neckEnd ? bubble : nil)
             Circle()
                 .fill(.black)
                 .frame(width: bubble.width, height: bubble.height)
@@ -97,6 +103,86 @@ private struct SecondaryPillNeck: View {
         }
         .frame(width: metrics.size.width + 2 * padding, height: metrics.size.height + 2 * padding)
         .offset(x: -padding, y: -padding)
+    }
+}
+
+struct SecondaryPillRow: View {
+    let controller: NotchController
+    let metrics: SecondaryPillMetrics
+    let pillEdge: CGFloat
+
+    @State private var shownPills = [SecondaryPill?](repeating: nil, count: NotchGeometry.maxSecondaryPills)
+    @State private var isAbsorbing = false
+
+    private var pills: [SecondaryPill] {
+        controller.visibleSecondaryPills
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ForEach(0..<NotchGeometry.maxSecondaryPills, id: \.self) { slot in
+                circle(at: slot)
+                    .zIndex(Double(-slot))
+            }
+        }
+        .onChange(of: pills, initial: true) { _, pills in
+            show(pills)
+        }
+    }
+
+    private func circle(at slot: Int) -> some View {
+        let hasPill = slot < pills.count
+        let isSplit = hasPill && !(slot == 0 && isAbsorbing)
+        let direction: CGFloat = metrics.edge == .trailing ? 1 : -1
+        var slotMetrics = metrics
+        slotMetrics.parent = slot == 0 ? .pill : .circle
+        return ZStack {
+            if let shown = shownPills[slot] {
+                SecondaryPillContent(pill: shown.status, diameter: metrics.diameter)
+                    .id(shown.id)
+                    .transition(.blurReplace)
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: shownPills[slot])
+        .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: slotMetrics))
+        .animation(hasPill ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: hasPill)
+        .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+        .contentShape(Path(ellipseIn: metrics.bubble(at: 1)))
+        .onTapGesture {
+            if let id = shownPills[slot]?.id {
+                controller.openSecondaryPill(id)
+            }
+        }
+        .allowsHitTesting(isSplit)
+        .offset(x: metrics.offset(fromPillEdge: pillEdge + direction * CGFloat(slot) * (metrics.gap + metrics.diameter)))
+    }
+
+    private func show(_ pills: [SecondaryPill]) {
+        for (slot, pill) in pills.enumerated() {
+            if slot == 0 {
+                if isAbsorbing {
+                    continue
+                }
+                if let shownID = shownPills[0]?.id, pill.id != shownID, controller.pillOwnerID == shownID {
+                    absorb()
+                    continue
+                }
+            }
+            shownPills[slot] = pill
+        }
+    }
+
+    private func absorb() {
+        withAnimation(SecondaryPillSplit.merge) {
+            isAbsorbing = true
+        } completion: {
+            if let first = controller.visibleSecondaryPills.first {
+                shownPills[0] = first
+            }
+            withAnimation(SecondaryPillSplit.split) {
+                isAbsorbing = false
+            }
+        }
     }
 }
 

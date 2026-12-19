@@ -175,22 +175,32 @@ struct PluginRegistryTests {
         #expect(registry.activePill(.mostImportant)?.text == "song")
     }
 
-    @Test func secondaryPillIsTheMostImportantOfTheOtherPills() async throws {
+    @Test func secondaryPillsAreTheOtherPillsMostImportantFirst() async throws {
         let registry = harness.makeRegistry()
         let stub = try await harness.registerStub(in: registry)
         let second = try await harness.registerSecond(in: registry)
+        var third: StubPlugin?
+        try await registry.register(manifest: PluginManifest(id: "test.third", displayName: "Third", systemImage: "square")) { context in
+            let plugin = StubPlugin(context: context)
+            third = plugin
+            return plugin
+        }
 
         stub.context.pillStatus = PillStatus(text: "song", priority: .ambient)
-        #expect(registry.secondaryPillOwner(.mostImportant) == nil)
+        #expect(registry.secondaryPillOwners(.mostImportant).isEmpty)
 
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         #expect(registry.pillOwner(.mostImportant) == "test.second")
-        #expect(registry.secondaryPillOwner(.mostImportant) == "test.stub")
+        #expect(registry.secondaryPillOwners(.mostImportant) == ["test.stub"])
         #expect(registry.pillOwner(.lastViewed) == "test.stub")
-        #expect(registry.secondaryPillOwner(.lastViewed) == "test.second")
+        #expect(registry.secondaryPillOwners(.lastViewed) == ["test.second"])
+
+        third?.context.pillStatus = PillStatus(text: "low battery", priority: .ambient)
+        #expect(registry.secondaryPillOwners(.mostImportant) == ["test.third", "test.stub"])
+        #expect(registry.secondaryPillOwners(.lastViewed) == ["test.second", "test.third"])
 
         await registry.setEnabled(false, for: "test.stub")
-        #expect(registry.secondaryPillOwner(.mostImportant) == nil)
+        #expect(registry.secondaryPillOwners(.mostImportant) == ["test.third"])
     }
 
     @Test func selectNeighborWalksEnabledPlugins() async throws {

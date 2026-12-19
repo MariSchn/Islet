@@ -19,6 +19,7 @@ public struct NotchGeometry: Sendable, Equatable {
     public static let pillRingDiameter: CGFloat = 18
     public static let pillArtworkSide: CGFloat = 20
     public static let secondaryPillGap: CGFloat = 6
+    public static let maxSecondaryPills = 3
     public static let announcementHeight: CGFloat = 26
     public static let announcementPadding: CGFloat = 14
     public static let announcementIconWidth: CGFloat = 20

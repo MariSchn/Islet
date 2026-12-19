@@ -346,35 +346,35 @@ struct NotchControllerTests {
         let second = try await harness.registerSecond(in: registry)
         stub.context.pillStatus = PillStatus(text: "song", priority: .ambient)
         await Task.yield()
-        #expect(controller.visibleSecondaryPill == nil)
+        #expect(controller.visibleSecondaryPills.isEmpty)
 
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         await Task.yield()
         #expect(controller.pill?.text == "song")
-        #expect(controller.secondaryPillOwnerID == "test.second")
-        #expect(controller.visibleSecondaryPill?.text == "working")
+        #expect(controller.secondaryPills.first?.id == "test.second")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "working")
 
         controller.expand()
-        #expect(controller.visibleSecondaryPill == nil)
+        #expect(controller.visibleSecondaryPills.isEmpty)
         controller.collapse()
         await Task.yield()
-        #expect(controller.visibleSecondaryPill?.text == "working")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "working")
 
         second.context.announce(PillAnnouncement(text: "Agent finished"))
         await Task.yield()
-        #expect(controller.visibleSecondaryPill == nil)
+        #expect(controller.visibleSecondaryPills.isEmpty)
         try await waitUntil { controller.announcement == nil }
-        #expect(controller.visibleSecondaryPill?.text == "working")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "working")
 
         controller.settings.pillSplit = .off
-        #expect(controller.visibleSecondaryPill == nil)
+        #expect(controller.visibleSecondaryPills.isEmpty)
         controller.settings.pillSplit = .left
-        #expect(controller.visibleSecondaryPill?.text == "working")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "working")
 
         stub.context.pillStatus = nil
         await Task.yield()
         #expect(controller.pill?.text == "working")
-        #expect(controller.visibleSecondaryPill == nil)
+        #expect(controller.visibleSecondaryPills.isEmpty)
     }
 
     @Test func clickingTheSecondPillOpensItsPluginPinned() async throws {
@@ -389,7 +389,7 @@ struct NotchControllerTests {
         stub.context.pillStatus = PillStatus(text: "music", priority: .ambient)
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         await Task.yield()
-        #expect(controller.visibleSecondaryPill?.text == "working")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "working")
 
         controller.expand()
         #expect(registry.selectedID == "test.stub")
@@ -398,7 +398,7 @@ struct NotchControllerTests {
         controller.collapse()
         await Task.yield()
 
-        controller.openSecondaryPill()
+        controller.openSecondaryPill("test.second")
         #expect(controller.isExpanded)
         #expect(controller.isPinned)
         #expect(registry.selectedID == "test.second")
@@ -407,8 +407,8 @@ struct NotchControllerTests {
         controller.collapse()
         stub.context.pillStatus = nil
         await Task.yield()
-        #expect(controller.visibleSecondaryPill == nil)
-        controller.openSecondaryPill()
+        #expect(controller.visibleSecondaryPills.isEmpty)
+        controller.openSecondaryPill("test.stub")
         #expect(!controller.isExpanded)
     }
 
@@ -423,13 +423,37 @@ struct NotchControllerTests {
         second.context.pillStatus = PillStatus(text: "working", priority: .info)
         await Task.yield()
         #expect(controller.pillOwnerID == "test.stub")
-        #expect(controller.secondaryPillOwnerID == "test.second")
+        #expect(controller.secondaryPills.first?.id == "test.second")
 
         second.context.pillStatus = PillStatus(text: "needs you", priority: .attention)
         await Task.yield()
         #expect(controller.pillOwnerID == "test.second")
-        #expect(controller.secondaryPillOwnerID == "test.stub")
-        #expect(controller.visibleSecondaryPill?.text == "music")
+        #expect(controller.secondaryPills.first?.id == "test.stub")
+        #expect(controller.visibleSecondaryPills.first?.status.text == "music")
+    }
+
+    @Test func upToThreeOtherPillsSplitOffMostImportantFirst() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let controller = NotchController(settings: AppSettings())
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        stub.context.pillStatus = PillStatus(text: "main", priority: .ambient)
+        var others: [StubPlugin] = []
+        for index in 1...4 {
+            try await registry.register(manifest: PluginManifest(id: "test.other\(index)", displayName: "Other", systemImage: "square")) { context in
+                let plugin = StubPlugin(context: context)
+                others.append(plugin)
+                return plugin
+            }
+        }
+        for (index, other) in others.enumerated() {
+            other.context.pillStatus = PillStatus(text: "other \(index + 1)", priority: index == 2 ? .info : .ambient)
+        }
+        await Task.yield()
+
+        #expect(controller.pillOwnerID == "test.stub")
+        #expect(controller.visibleSecondaryPills.map(\.id) == ["test.other3", "test.other4", "test.other2"])
     }
 
     @Test func expandingWithoutAPillKeepsTheSelection() async throws {
