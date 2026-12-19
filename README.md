@@ -8,7 +8,7 @@
 
 Islet turns the notch into a home for small, glanceable tools: your coding agents, music, files, calendar and more.<br>Every screen is a plugin, and you can write your own in a few lines of SwiftUI.
 
-<a href="#install"><b>Build from source</b></a>
+<a href="https://github.com/MariSchn/Islet/releases/latest"><b>Download</b></a>
 
 <sub>Free and open source · macOS 15 Sequoia or later · works on Macs without a notch too</sub>
 
@@ -31,21 +31,10 @@ Islet turns the notch into a home for small, glanceable tools: your coding agent
 
 ## Install
 
-There are no prebuilt releases yet, so build Islet from source. You need macOS 15 or later, Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen). No Apple Developer account is needed.
-
-1. Build Islet and copy it into Applications:
-
-   ```sh
-   brew install xcodegen
-   git clone https://github.com/MariSchn/Islet.git
-   cd Islet
-   xcodegen generate
-   xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release -derivedDataPath DerivedData build
-   cp -R DerivedData/Build/Products/Release/Islet.app /Applications/
-   ```
-
-2. Open Islet. The settings window opens on first launch; turn on **Open Islet at login** there.
-3. Hover over the notch to open it. To update, quit Islet, run `git pull` and the last three commands again.
+1. Download `Islet-<version>.dmg` from the [latest release](https://github.com/MariSchn/Islet/releases/latest), open it and drag Islet into Applications.
+2. Open Islet. It isn't notarized by Apple (that needs a paid developer account), so macOS blocks the first launch: click **Done**, open **System Settings › Privacy & Security** and click **Open Anyway** next to the message about Islet. You only do this once; Islet installs its own updates.
+3. The settings window opens on first launch; turn on **Open Islet at login** there.
+4. Hover over the notch to open it.
 
 Some plugins need a one-time setup:
 
@@ -55,6 +44,21 @@ Some plugins need a one-time setup:
 | Media, Calendar, Downloads | Allow access when macOS asks. |
 | GitHub | Install the [GitHub CLI](https://cli.github.com) with `brew install gh` and run `gh auth login`. |
 | Scripts | Install the `islet` command under **Settings › Scripts**. |
+
+### Build from source
+
+You need macOS 15 or later, Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen). No Apple Developer account is needed.
+
+```sh
+brew install xcodegen
+git clone https://github.com/MariSchn/Islet.git
+cd Islet
+xcodegen generate
+xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release -derivedDataPath DerivedData build
+cp -R DerivedData/Build/Products/Release/Islet.app /Applications/
+```
+
+To update, quit Islet, run `git pull` and the last three commands again.
 
 <br>
 

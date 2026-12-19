@@ -9,12 +9,13 @@ permissions:
   contents: write
 
 env:
+  SIGNING_IDENTITY: Islet Self-Signed
   SPARKLE_VERSION: 2.10.0
   SPARKLE_SHA256: c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c
 
 jobs:
   release:
-    name: Build, sign and notarize
+    name: Build and sign
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -40,15 +41,12 @@ jobs:
 
       - name: Check the signing secrets
         env:
-          DEVELOPER_ID_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
-          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
-          TEAM_ID: ${{ secrets.TEAM_ID }}
-          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           missing=""
-          for name in DEVELOPER_ID_CERTIFICATE DEVELOPER_ID_CERTIFICATE_PASSWORD TEAM_ID NOTARY_APPLE_ID NOTARY_PASSWORD SPARKLE_PRIVATE_KEY; do
+          for name in SIGNING_CERTIFICATE SIGNING_CERTIFICATE_PASSWORD SPARKLE_PRIVATE_KEY; do
             [ -n "$(printenv "$name")" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -56,21 +54,24 @@ jobs:
             exit 1
           fi
 
-      - name: Import the Developer ID certificate
+      - name: Import the signing certificate
         env:
-          DEVELOPER_ID_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
-          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           keychain_password=$(uuidgen)
-          printf '%s' "$DEVELOPER_ID_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$SIGNING_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$DEVELOPER_ID_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$SIGNING_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/certificate.p12"
+          security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/certificate.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign "$RUNNER_TEMP/certificate.pem"
+          rm "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem"
+          security find-identity -v -p codesigning "$keychain"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -79,58 +80,23 @@ jobs:
         run: xcodegen generate
 
       - name: Archive
-        env:
-          TEAM_ID: ${{ secrets.TEAM_ID }}
         run: |
+          # Hardened runtime would refuse to load Sparkle: a self-signed certificate has no team ID.
           xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release \
             -derivedDataPath DerivedData -archivePath build/Islet.xcarchive archive \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM="$TEAM_ID" \
-            OTHER_CODE_SIGN_FLAGS=--timestamp CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }}
-
-      - name: Export the app
-        env:
-          TEAM_ID: ${{ secrets.TEAM_ID }}
-        run: |
-          cat > build/ExportOptions.plist <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>developer-id</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>signingCertificate</key><string>Developer ID Application</string>
-            <key>teamID</key><string>$TEAM_ID</string>
-          </dict>
-          </plist>
-          EOF
-          xcodebuild -exportArchive -archivePath build/Islet.xcarchive -exportPath build/export -exportOptionsPlist build/ExportOptions.plist
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" DEVELOPMENT_TEAM= \
+            ENABLE_HARDENED_RUNTIME=NO CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }}
+          ditto build/Islet.xcarchive/Products/Applications/Islet.app build/export/Islet.app
           codesign --verify --deep --strict --verbose=2 build/export/Islet.app
-
-      - name: Notarize the app
-        env:
-          TEAM_ID: ${{ secrets.TEAM_ID }}
-          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
-        run: |
-          ditto -c -k --keepParent build/export/Islet.app build/notarize.zip
-          xcrun notarytool submit build/notarize.zip --apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$TEAM_ID" --wait
-          xcrun stapler staple build/export/Islet.app
-          spctl --assess --type execute --verbose=2 build/export/Islet.app
+          codesign --display --requirements - build/export/Islet.app
 
       - name: Package the DMG and the update archive
-        env:
-          TEAM_ID: ${{ secrets.TEAM_ID }}
-          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
           version=${{ steps.version.outputs.version }}
           mkdir -p build/dmg dist
           cp -R build/export/Islet.app build/dmg/
           ln -s /Applications build/dmg/Applications
           hdiutil create -volname Islet -srcfolder build/dmg -fs HFS+ -format UDZO "dist/Islet-$version.dmg"
-          codesign --sign "Developer ID Application" --timestamp "dist/Islet-$version.dmg"
-          xcrun notarytool submit "dist/Islet-$version.dmg" --apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$TEAM_ID" --wait
-          xcrun stapler staple "dist/Islet-$version.dmg"
           ditto -c -k --keepParent build/export/Islet.app "dist/Islet-$version.zip"
           shasum -a 256 dist/* > dist/SHA256SUMS.txt
 
