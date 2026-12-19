@@ -8,6 +8,7 @@ public struct NotchView<Content: View>: View {
     @State private var shownSecondaryPill: PillStatus?
     @State private var shownSecondaryPillOwnerID: String?
     @State private var lastSecondaryPillEdge = HorizontalEdge.trailing
+    @State private var isAbsorbingSecondaryPill = false
 
     public init(controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.controller = controller
@@ -45,7 +46,8 @@ public struct NotchView<Content: View>: View {
 
     private var secondaryPillLayer: some View {
         let metrics = secondaryPillMetrics
-        let isSplit = controller.visibleSecondaryPill != nil
+        let hasSecondaryPill = controller.visibleSecondaryPill != nil
+        let isSplit = hasSecondaryPill && !isAbsorbingSecondaryPill
         return ZStack {
             if let shownSecondaryPill {
                 SecondaryPillContent(pill: shownSecondaryPill, diameter: metrics.diameter)
@@ -55,16 +57,34 @@ public struct NotchView<Content: View>: View {
         }
         .animation(.smooth(duration: 0.3), value: shownSecondaryPill)
         .modifier(SecondaryPillSplit(progress: isSplit ? 1 : 0, metrics: metrics))
-        .animation(isSplit ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: isSplit)
+        .animation(hasSecondaryPill ? SecondaryPillSplit.split : SecondaryPillSplit.merge, value: hasSecondaryPill)
         .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
         .contentShape(Path(ellipseIn: metrics.bubble(at: 1)))
         .onTapGesture { controller.openSecondaryPill() }
         .allowsHitTesting(isSplit)
         .offset(x: metrics.offset(fromPillEdge: pillEdge))
         .onChange(of: controller.visibleSecondaryPill, initial: true) { _, pill in
-            guard let pill else { return }
-            shownSecondaryPill = pill
-            shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
+            guard let pill, !isAbsorbingSecondaryPill else { return }
+            if let shownID = shownSecondaryPillOwnerID, controller.secondaryPillOwnerID != shownID, controller.pillOwnerID == shownID {
+                absorbSecondaryPill()
+            } else {
+                shownSecondaryPill = pill
+                shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
+            }
+        }
+    }
+
+    private func absorbSecondaryPill() {
+        withAnimation(SecondaryPillSplit.merge) {
+            isAbsorbingSecondaryPill = true
+        } completion: {
+            if let pill = controller.visibleSecondaryPill {
+                shownSecondaryPill = pill
+                shownSecondaryPillOwnerID = controller.secondaryPillOwnerID
+            }
+            withAnimation(SecondaryPillSplit.split) {
+                isAbsorbingSecondaryPill = false
+            }
         }
     }
 
