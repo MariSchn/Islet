@@ -534,7 +534,7 @@ struct NotchSettings: View {
         } header: {
             Text("Collapsed Notch")
         } footer: {
-            Text("\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown. The most important of the other activities splits off into a circle on the side you choose.")
+            Text("\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown. Up to three of the other activities split off into circles on the side you choose.")
         }
         Section {
             Picker("Show on", selection: $settings.displayPlacement) {
