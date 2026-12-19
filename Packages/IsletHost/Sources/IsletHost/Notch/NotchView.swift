@@ -7,6 +7,7 @@ public struct NotchView<Content: View>: View {
     @State private var isShapeHidden = false
     @State private var shownSecondaryPill: PillStatus?
     @State private var shownSecondaryPillOwnerID: String?
+    @State private var lastSecondaryPillEdge = HorizontalEdge.trailing
 
     public init(controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.controller = controller
@@ -39,7 +40,7 @@ public struct NotchView<Content: View>: View {
             diameter: controller.geometry.secondaryPillDiameter,
             gap: NotchGeometry.secondaryPillGap,
             bottomRadius: shape.bottomRadius,
-            edge: controller.settings.pillSplit.edge ?? .trailing
+            edge: controller.settings.pillSplit.edge ?? lastSecondaryPillEdge
         )
     }
 
@@ -124,6 +125,11 @@ public struct NotchView<Content: View>: View {
             Spacer(minLength: 0)
         }
         .frame(width: controller.geometry.panelSize.width, height: controller.geometry.panelSize.height, alignment: .top)
+        .onChange(of: controller.settings.pillSplit, initial: true) { _, split in
+            if let edge = split.edge {
+                lastSecondaryPillEdge = edge
+            }
+        }
     }
 
     private var notch: some View {
