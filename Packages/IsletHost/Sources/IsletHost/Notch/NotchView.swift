@@ -90,6 +90,8 @@ public struct NotchView<Content: View>: View {
             Spacer(minLength: 0)
         }
         .frame(width: controller.geometry.panelSize.width, height: controller.geometry.panelSize.height, alignment: .top)
+        // The panel is rarely key; without this, taps ignore the click that makes it key.
+        .allowsWindowActivationEvents()
         .onChange(of: controller.settings.pillSplit, initial: true) { _, split in
             if let edge = split.edge {
                 lastSecondaryPillEdge = edge
@@ -155,7 +157,7 @@ public struct NotchView<Content: View>: View {
     }
 }
 
-private let hitTestableInvisibleOpacity = 0.02
+let hitTestableInvisibleOpacity = 0.02
 
 private struct CollapsedHitShape: Shape {
     let shape: NotchShape
