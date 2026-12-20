@@ -82,16 +82,21 @@ struct SecondaryPillStack: View, Animatable {
         }
     }
 
+    // The others fold back behind the first circle while it merges into the pill.
+    private var spread: Double {
+        expansion * progress[0]
+    }
+
     private var circles: [CGRect] {
         let front = metrics.bubble(at: progress[0])
         return progress.indices.map { slot in
-            slot == 0 ? front : metrics.circle(slot, progress: progress[slot], expansion: expansion, behind: front)
+            slot == 0 ? front : metrics.circle(slot, progress: progress[slot], expansion: spread, behind: front)
         }
     }
 
     private func reveal(_ slot: Int) -> Double {
         let split = Self.smoothstep((progress[slot] - 0.7) / 0.25)
-        return slot == 0 ? split : min(split, Self.smoothstep((expansion - 0.5) / 0.5))
+        return slot == 0 ? split : min(split, Self.smoothstep((spread - 0.5) / 0.5))
     }
 
     private static func smoothstep(_ value: Double) -> Double {
@@ -215,6 +220,7 @@ struct SecondaryPillRow: View {
     }
 
     private func open(at distance: CGFloat) {
+        guard splitCount > 0 else { return }
         let slot = isFannedOut ? metrics.slot(at: distance, count: splitCount) : 0
         if let id = shownPills[slot]?.id {
             controller.openSecondaryPill(id)
@@ -233,9 +239,6 @@ struct SecondaryPillRow: View {
                 }
             }
             shownPills[slot] = pill
-        }
-        if pills.isEmpty {
-            isHovered = false
         }
         if pills.count != splitCount {
             withAnimation(pills.count > splitCount ? SecondaryPillStack.split : SecondaryPillStack.merge) {
