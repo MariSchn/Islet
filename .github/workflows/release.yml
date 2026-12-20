@@ -98,7 +98,7 @@ jobs:
           ln -s /Applications build/dmg/Applications
           hdiutil create -volname Islet -srcfolder build/dmg -fs HFS+ -format UDZO "dist/Islet-$version.dmg"
           ditto -c -k --keepParent build/export/Islet.app "dist/Islet-$version.zip"
-          shasum -a 256 dist/* > dist/SHA256SUMS.txt
+          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
 
       - name: Write the Sparkle appcast
         env:
