@@ -21,7 +21,7 @@ Islet isn't notarized, so macOS blocks the first launch of a download until the 
    ```
 
    Keep the `.p12` file and its password somewhere safe, such as a password manager, and delete the other files. Sign every release with this certificate: with a new one, macOS asks users for their permissions again. The workflow finds it by its name, `Islet Self-Signed` (`SIGNING_IDENTITY`).
-2. **Sparkle keys.** Run `./bin/generate_keys` from [Sparkle](https://github.com/sparkle-project/Sparkle/releases) (after a build, it's also in `DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`). It stores a private key in your keychain and prints the public key. Put the public key into `SPARKLE_PUBLIC_KEY` in `project.yml` and commit it. Export the private key with `./bin/generate_keys -x sparkle-private-key` for the next step, then delete the file. Keep the key in your keychain (or another safe place): without it, existing installs can't be updated anymore.
+2. **Sparkle keys.** Run `./bin/generate_keys` from [Sparkle](https://github.com/sparkle-project/Sparkle/releases) (after a build, it's also in `DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`). It stores a private key in your keychain and prints the public key. Put the public key into `SPARKLE_PUBLIC_KEY` in the [Release workflow](../.github/workflows/release.yml) and commit it. Only release builds get it: Debug builds and builds from source don't check for updates. Export the private key with `./bin/generate_keys -x sparkle-private-key` for the next step, then delete the file. Keep the key in your keychain (or another safe place): without it, existing installs can't be updated anymore.
 3. **Repository secrets.** Under Settings › Secrets and variables › Actions, add:
 
    | Secret | Value |
@@ -44,5 +44,5 @@ Islet isn't notarized, so macOS blocks the first launch of a download until the 
    git push origin v0.2.0
    ```
 
-   The workflow refuses to run when the tag doesn't match `MARKETING_VERSION` or when `SPARKLE_PUBLIC_KEY` is empty.
+   The workflow refuses to run when the tag doesn't match `MARKETING_VERSION`.
 3. Open the drafted release on GitHub, edit the generated notes, and publish it. Publishing makes its `appcast.xml` the feed that installed copies check, so they offer the update within a day.

@@ -10,6 +10,7 @@ permissions:
 
 env:
   SIGNING_IDENTITY: Islet Self-Signed
+  SPARKLE_PUBLIC_KEY: IyQho/yQ2BWa5njPLXtuVosOEPXklluaDhpXfAZ3pOE=
   SPARKLE_VERSION: 2.10.0
   SPARKLE_SHA256: c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c
 
@@ -30,10 +31,6 @@ jobs:
           build=$(git rev-list --count HEAD)
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::The tag $GITHUB_REF_NAME does not match MARKETING_VERSION $version in project.yml"
-            exit 1
-          fi
-          if ! sed -n 's/^ *SPARKLE_PUBLIC_KEY: *//p' project.yml | tr -d '"' | grep -q .; then
-            echo "::error::Set SPARKLE_PUBLIC_KEY in project.yml before releasing (see docs/releasing.md)"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -85,7 +82,8 @@ jobs:
           xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release \
             -derivedDataPath DerivedData -archivePath build/Islet.xcarchive archive \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" DEVELOPMENT_TEAM= \
-            ENABLE_HARDENED_RUNTIME=NO CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }}
+            ENABLE_HARDENED_RUNTIME=NO CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }} \
+            SPARKLE_PUBLIC_KEY="$SPARKLE_PUBLIC_KEY"
           ditto build/Islet.xcarchive/Products/Applications/Islet.app build/export/Islet.app
           codesign --verify --deep --strict --verbose=2 build/export/Islet.app
           codesign --display --requirements - build/export/Islet.app
