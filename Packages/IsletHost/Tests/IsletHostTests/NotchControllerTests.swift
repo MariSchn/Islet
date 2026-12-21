@@ -398,17 +398,20 @@ struct NotchControllerTests {
         controller.collapse()
         await Task.yield()
 
-        controller.openSecondaryPill("test.second")
+        let circles = CGSize(width: 600, height: 32)
+        controller.openSecondaryPill("test.second", holdingHoverRegion: circles)
         #expect(controller.isExpanded)
         #expect(controller.isPinned)
         #expect(registry.selectedID == "test.second")
         #expect(controller.hoverHoldSize == nil)
+        #expect(controller.secondaryPillHoldSize == circles)
 
         controller.collapse()
+        #expect(controller.secondaryPillHoldSize == nil)
         stub.context.pillStatus = nil
         await Task.yield()
         #expect(controller.visibleSecondaryPills.isEmpty)
-        controller.openSecondaryPill("test.stub")
+        controller.openSecondaryPill("test.stub", holdingHoverRegion: circles)
         #expect(!controller.isExpanded)
     }
 

@@ -223,7 +223,8 @@ struct SecondaryPillRow: View {
         guard splitCount > 0 else { return }
         let slot = isFannedOut ? metrics.slot(at: distance, count: splitCount) : 0
         if let id = shownPills[slot]?.id {
-            controller.openSecondaryPill(id)
+            let reach = abs(pillEdge) + metrics.hitWidth(count: splitCount, isFannedOut: isFannedOut)
+            controller.openSecondaryPill(id, holdingHoverRegion: CGSize(width: reach, height: metrics.height))
         }
     }
 
