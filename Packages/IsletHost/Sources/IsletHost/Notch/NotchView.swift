@@ -87,6 +87,7 @@ public struct NotchView<Content: View>: View {
                         Rectangle()
                             .fill(.black.opacity(hitTestableInvisibleOpacity))
                             .frame(width: hold.width, height: hold.height)
+                            .frame(width: 2 * hold.width, alignment: secondaryPillMetrics.edge == .trailing ? .trailing : .leading)
                             .transition(.identity)
                     }
                     notch

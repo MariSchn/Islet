@@ -34,7 +34,7 @@ public final class NotchController {
     public private(set) var announcement: PillAnnouncement?
     public var announcementDuration: Duration = .seconds(4)
     public private(set) var hoverHoldSize: CGSize?
-    /// The area of the circles a plugin was opened from, which counts as inside the notch until it collapses.
+    /// The area from the notch's center out to the circles a plugin was opened from, which counts as inside the notch until it collapses.
     public private(set) var secondaryPillHoldSize: CGSize?
     public private(set) var isPinned = false {
         didSet {
