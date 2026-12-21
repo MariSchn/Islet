@@ -18,6 +18,7 @@ public final class NotchController {
             }
             if !isExpanded {
                 hoverHoldSize = nil
+                secondaryPillHoldSize = nil
                 isPinned = false
             } else {
                 if !oldValue {
@@ -33,6 +34,8 @@ public final class NotchController {
     public private(set) var announcement: PillAnnouncement?
     public var announcementDuration: Duration = .seconds(4)
     public private(set) var hoverHoldSize: CGSize?
+    /// The area of the circles a plugin was opened from, which counts as inside the notch until it collapses.
+    public private(set) var secondaryPillHoldSize: CGSize?
     public private(set) var isPinned = false {
         didSet {
             guard isPinned != oldValue else { return }
@@ -259,10 +262,11 @@ public final class NotchController {
         expand()
     }
 
-    public func openSecondaryPill(_ id: String) {
+    public func openSecondaryPill(_ id: String, holdingHoverRegion region: CGSize) {
         guard visibleSecondaryPills.contains(where: { $0.id == id }) else { return }
         pendingSelectionID = id
         expandPinned()
+        secondaryPillHoldSize = region
     }
 
     public func collapse() {

@@ -81,7 +81,17 @@ public struct NotchView<Content: View>: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 SecondaryPillRow(controller: controller, metrics: secondaryPillMetrics, pillEdge: pillEdge)
-                notch
+                ZStack(alignment: .top) {
+                    // Counts the circles as inside right away; the growing shape reaches them only later.
+                    if let hold = controller.secondaryPillHoldSize {
+                        Rectangle()
+                            .fill(.black.opacity(hitTestableInvisibleOpacity))
+                            .frame(width: hold.width, height: hold.height)
+                            .transition(.identity)
+                    }
+                    notch
+                }
+                .onHover { controller.isHovering = $0 }
             }
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)
             .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill)
@@ -152,7 +162,6 @@ public struct NotchView<Content: View>: View {
         )
         .contentShape(hitShape)
         .offset(x: shapeOffset)
-        .onHover { controller.isHovering = $0 }
         .gesture(TapGesture().onEnded { controller.clicked() }, including: controller.isExpanded ? .subviews : .all)
     }
 }
