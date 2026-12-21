@@ -79,8 +79,10 @@ public final class NotchPanel: NSPanel {
         return false
     }
 
-    public override var canBecomeKey: Bool { true }
+    public override var canBecomeKey: Bool { !Self.isReturningKeyFocus }
     public override var canBecomeMain: Bool { false }
+    // While Islet is active, AppKit would make a notch panel key again when the focus panel orders out.
+    private static var isReturningKeyFocus = false
 
     public func expandPinned() {
         controller.expandPinned()
@@ -130,11 +132,13 @@ public final class NotchPanel: NSPanel {
         }
     }
 
+    // Ordering this panel out would also return key focus, but while the pointer is over the panel,
+    // macOS then stops sending it mouse movement until the pointer leaves its frame and comes back.
     private func giveUpKeyFocus() {
         guard isKeyWindow, isVisible else { return }
-        orderOut(nil)
-        orderFrontRegardless()
-        NotchSpace.shared.add(self)
+        Self.isReturningKeyFocus = true
+        FocusReturnPanel.shared.returnKeyFocus()
+        Self.isReturningKeyFocus = false
     }
 
     public func show() {
@@ -154,6 +158,29 @@ public final class NotchPanel: NSPanel {
         let geometry = NotchGeometry(screen: screen)
         controller.update(geometry: geometry)
         setFrame(geometry.panelFrame, display: true)
+    }
+}
+
+/// An invisible panel that takes key focus and orders out, which returns key focus to the active app.
+@MainActor
+private final class FocusReturnPanel: NSPanel {
+    static let shared = FocusReturnPanel()
+
+    private init() {
+        super.init(contentRect: CGRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        ignoresMouseEvents = true
+        isReleasedWhenClosed = false
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    func returnKeyFocus() {
+        orderFrontRegardless()
+        makeKey()
+        orderOut(nil)
     }
 }
 
