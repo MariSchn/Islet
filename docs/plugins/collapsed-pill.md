@@ -111,6 +111,7 @@ if count >= 100 {
 - Announcements appear only while the notch is closed. One made while the notch is open is dropped, not queued, and opening the notch dismisses the current one.
 - Each announcement is shown once, identified by its `id`. `PillAnnouncement.init` generates a new `id` by default, so create a new value for each event.
 - If several plugins announce at the same time, the highest `priority` wins. A new announcement does not replace one of higher priority that is still visible.
+- Put the important part of the text first: line breaks become spaces, and the notch grows to at most 420 points, so longer text is cut off at the end.
 - `systemImage` is tinted with `tint` (white when `nil`); the text is white.
 - A plugin holds only its latest announcement. The host clears it when the plugin is disabled.
 

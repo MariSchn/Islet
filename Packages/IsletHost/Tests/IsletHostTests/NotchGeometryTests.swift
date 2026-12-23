@@ -189,10 +189,10 @@ struct NotchGeometryTests {
 
         let long = geometry.announcementShapeSize(for: PillAnnouncement(text: String(repeating: "much longer text ", count: 3), systemImage: "checkmark"), pill: pill)
         #expect(long.width > pillWidth)
-        #expect(long.width <= geometry.largestExpandedShapeSize.width)
+        #expect(long.width < NotchGeometry.announcementMaxWidth)
 
         let huge = geometry.announcementShapeSize(for: PillAnnouncement(text: String(repeating: "x", count: 2000)), pill: nil)
-        #expect(huge.width == max(geometry.notchSize.width, geometry.largestExpandedShapeSize.width))
+        #expect(huge.width == NotchGeometry.announcementMaxWidth)
 
         let asymmetric = PillStatus(text: "a fairly long status text")
         let offset = geometry.pillShapeOffset(for: asymmetric)

@@ -21,6 +21,7 @@ public struct NotchGeometry: Sendable, Equatable {
     public static let secondaryPillGap: CGFloat = 6
     public static let maxSecondaryPills = 3
     public static let announcementHeight: CGFloat = 26
+    public static let announcementMaxWidth: CGFloat = 420
     public static let announcementPadding: CGFloat = 14
     public static let announcementIconWidth: CGFloat = 20
     public static var announcementFont: NSFont { .systemFont(ofSize: 12, weight: .semibold) }
@@ -152,7 +153,7 @@ public struct NotchGeometry: Sendable, Equatable {
         let iconWidth = announcement.systemImage == nil ? 0 : Self.announcementIconWidth
         let wanted = max(pillWidth, textWidth + iconWidth + 2 * Self.announcementPadding)
         return CGSize(
-            width: min(wanted, max(pillWidth, largestExpandedShapeSize.width)),
+            width: min(wanted, max(pillWidth, Self.announcementMaxWidth)),
             height: notchSize.height + Self.announcementHeight
         )
     }
