@@ -52,6 +52,16 @@ struct UsageCheckTests {
         }
     }
 
+    @Test func toolsFindTheProgramsInstalledNextToThem() async throws {
+        let script = #"""
+        case "$PATH" in "${0%/claude}":/opt/homebrew/bin:/usr/local/bin:*/usr/bin*) ;; *) exit 1 ;; esac
+        printf '{"cachedUsageUtilization":{"fetchedAtMs":1000,"utilization":{"five_hour":{"utilization":1,"resets_at":null}}}}' > "${0%/.local/bin/claude}/.claude.json"
+        """#
+        try await withHome(command: "claude", script: script) { home in
+            #expect(await UsageCheck.run(for: .claudeCode, home: home) != nil)
+        }
+    }
+
     @Test(arguments: ["exit 1", #"echo '{"id":1,"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}}'"#])
     func codexWithoutLimitsIsIgnored(script: String) async throws {
         try await withHome(command: "codex", script: script) { home in

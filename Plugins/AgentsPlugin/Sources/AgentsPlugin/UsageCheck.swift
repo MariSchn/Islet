@@ -85,6 +85,9 @@ enum UsageCheck {
         let process = Process()
         process.executableURL = URL(filePath: path)
         process.arguments = arguments
+        // Tools installed with npm look for node here, which an app started from Finder doesn't have in its PATH.
+        let environment = ProcessInfo.processInfo.environment
+        process.environment = environment.merging(["PATH": (directories + [environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")]) { $1 }
         process.currentDirectoryURL = .temporaryDirectory
         process.standardError = FileHandle.nullDevice
         return process
