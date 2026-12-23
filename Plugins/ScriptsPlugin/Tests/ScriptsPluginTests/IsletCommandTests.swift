@@ -176,13 +176,16 @@ struct IsletCommandTests {
         #expect(failed.stderr.split(separator: "\n").count == 1)
     }
 
-    @Test func reportsWhenIsletIsNotRunning() throws {
+    @Test func scriptsGoOnWhenIsletIsNotRunning() throws {
         let missing = try Fixture(withToken: false).run(["announce", "x"])
-        #expect(missing.status == 1)
+        #expect(missing.status == 0)
         #expect(missing.stderr.contains("not running"))
         let unreachable = try Fixture().run(["clear", "x"], curlExit: 7)
-        #expect(unreachable.status == 1)
+        #expect(unreachable.status == 0)
         #expect(unreachable.stderr.contains("could not reach"))
+        let done = try Fixture().run(["done", "x"], curlExit: 7)
+        #expect(done.status == 0)
+        #expect(done.stderr.split(separator: "\n").count == 1)
     }
 
     @Test func usageErrorsExitWithTwo() throws {
