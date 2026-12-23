@@ -243,7 +243,7 @@ public final class NotchController {
 
     public func dragEnded(pointerInside: Bool) {
         isDragTargeted = false
-        isHovering = pointerInside
+        isHovering = pointerInside && isExpanded
     }
 
     public func expand() {
