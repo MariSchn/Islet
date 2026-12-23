@@ -111,6 +111,28 @@ struct SessionPersistenceTests {
         #expect(restored.sessions.first { $0.id == "w" }?.state == .working)
     }
 
+    @Test func restoredPromptsCloseWhenTheTranscriptHasTheAnswer() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let transcript = directory.appending(path: "s.jsonl")
+        try Data((TranscriptMonitorTests.started + "\n").utf8).write(to: transcript)
+        let store = AgentSessionStore(localHost: { "mac" })
+        for (session, call) in [("answered", "call_1"), ("open", "call_2")] {
+            store.apply(HookEvent(kind: .preToolUse, sessionID: session, transcriptPath: transcript.path, toolName: "Bash", toolUseID: call, pid: 1))
+            store.apply(HookEvent(kind: .permissionRequest, sessionID: session, toolName: "Bash"))
+        }
+
+        let restored = AgentSessionStore(localHost: { "mac" })
+        restored.restore(store.snapshot(), isRunning: { _ in true })
+        let deadline = ContinuousClock.now + .seconds(2)
+        while restored.sessions.first(where: { $0.id == "answered" })?.state != .interrupted {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+        #expect(restored.sessions.first { $0.id == "open" }?.state == .needsAttention("Waiting for your answer in the terminal"))
+    }
+
     @Test func corruptFileIsRenamedAndLoadsNothing() throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

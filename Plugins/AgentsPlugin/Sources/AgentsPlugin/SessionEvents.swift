@@ -133,6 +133,10 @@ extension AgentSession {
         pendingRequests = []
     }
 
+    mutating func closeRequests(answeredCalls ids: Set<String>) {
+        closeRequests { $0.id.map(ids.contains) == true }
+    }
+
     mutating func endTasks(_ ids: Set<String>) {
         backgroundTasks.removeAll { ids.contains($0.id) }
         endWork(ofAgents: ids)

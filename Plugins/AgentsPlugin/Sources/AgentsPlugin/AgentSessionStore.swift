@@ -263,6 +263,10 @@ final class AgentSessionStore {
         }
     }
 
+    func closeRequests(answeredIn sessionID: String, calls: Set<String>) {
+        update(sessionID) { $0.closeRequests(answeredCalls: calls) }
+    }
+
     func setAskingQuestion(_ sessionID: String, _ isAsking: Bool) {
         update(sessionID) {
             switch $0.state {
@@ -294,6 +298,18 @@ final class AgentSessionStore {
         Task {
             let finished = await Task.detached(priority: .utility) { finishedTasks(path, session.backgroundTasks) }.value
             update(session.id) { $0.endTasks(Set(finished)) }
+        }
+    }
+
+    private func closeRequestsAnsweredMeanwhile(in path: String, of session: AgentSession) {
+        guard session.askingCalls.contains(where: { $0.id != nil }) else { return }
+        Task {
+            let answered = await Task.detached(priority: .utility) { TranscriptReader.answeredCalls(at: path, among: session.askingCalls) }.value
+            update(session.id) {
+                guard $0.askingCalls == session.askingCalls else { return }
+                $0.closeRequests(answeredCalls: answered)
+                $0.suspendUnfinishedTurn()
+            }
         }
     }
 
@@ -334,6 +350,7 @@ final class AgentSessionStore {
         for session in sessions where !session.isRemote {
             guard let path = session.transcriptPath else { continue }
             endFinishedTasks(in: path, of: session)
+            closeRequestsAnsweredMeanwhile(in: path, of: session)
         }
         scheduleUnreachableCheck()
     }

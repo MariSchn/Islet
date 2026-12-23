@@ -68,7 +68,7 @@ final class AgentsController {
         didSet { alerter.settings = alerts }
     }
 
-    let interruptions: InterruptionMonitor
+    let transcripts: TranscriptMonitor
     let questions: CursorQuestionMonitor
     private let processes: ProcessMonitor
     private let home: URL
@@ -114,10 +114,10 @@ final class AgentsController {
         self.alerter = alerter
         self.alerts = alerts
         self.display = display
-        interruptions = InterruptionMonitor { store.markInterrupted($0) } onFailure: { failure in
+        transcripts = TranscriptMonitor { store.markInterrupted($0) } onFailure: { failure in
             usage.refresh(failure.agent)
             store.apply(failure)
-        }
+        } onAnswer: { store.closeRequests(answeredIn: $0, calls: $1) }
         questions = CursorQuestionMonitor(database: CursorQuestionMonitor.database(in: home)) { store.setAskingQuestion($0, $1) }
         processes = ProcessMonitor { store.removeExitedSessions(isRunning: ProcessMonitor.isRunning) }
         alerter.onOpenSession = { [weak self] in self?.showTerminal(forSession: $0) }
@@ -215,8 +215,8 @@ final class AgentsController {
             if let statusLine = statusLineInstaller(for: agent), statusLine.state == .outdated { try? statusLine.install() }
         }
         refreshInstallState()
-        interruptions.start()
-        interruptions.track(store.sessions)
+        transcripts.start()
+        transcripts.track(store.sessions)
         questions.start()
         questions.track(store.sessions)
         processes.start()
@@ -244,7 +244,7 @@ final class AgentsController {
         pruneMutedSessions()
         alerter.withdrawResolvedNotifications(for: store.sessions)
         let announcement = announcements(for: store.sessions).max { $0.priority < $1.priority }
-        interruptions.track(store.sessions)
+        transcripts.track(store.sessions)
         questions.track(store.sessions)
         scheduleSave()
         return announcement
@@ -284,7 +284,7 @@ final class AgentsController {
         store.leavePendingRequestsToTerminal()
         persistence?.save(snapshot())
         await server.stop()
-        interruptions.stop()
+        transcripts.stop()
         questions.stop()
         processes.stop()
         usage.stopReadingCache()

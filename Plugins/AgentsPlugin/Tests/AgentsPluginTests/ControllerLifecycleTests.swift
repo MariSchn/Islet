@@ -56,9 +56,9 @@ struct ControllerLifecycleTests {
         await controller.start()
         let handle = try FileHandle(forWritingTo: transcript)
         try handle.seekToEnd()
-        try handle.write(contentsOf: Data((InterruptionMonitorTests.interrupted + "\n").utf8))
+        try handle.write(contentsOf: Data((TranscriptMonitorTests.interrupted + "\n").utf8))
         try handle.close()
-        controller.interruptions.poll()
+        controller.transcripts.poll()
 
         #expect(controller.store.sessions.first?.state == .interrupted)
         await controller.stop()
