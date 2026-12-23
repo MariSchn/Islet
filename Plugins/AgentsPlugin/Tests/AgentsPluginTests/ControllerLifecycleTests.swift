@@ -42,25 +42,20 @@ struct ControllerLifecycleTests {
         #expect(SessionPersistence(directory: directory).load()?.sessions.first?.state == waiting)
     }
 
-    @Test func interruptionsAreSeenRightAfterTheControllerRestarts() async throws {
+    @Test func turnsDontStayWorkingAfterThePluginWasOff() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let transcript = directory.appending(path: "transcript.jsonl")
-        try Data("{}\n".utf8).write(to: transcript)
         let controller = AgentsController(token: "t", home: directory, port: 0, alerts: .silent)
         await controller.start()
-        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s", transcriptPath: transcript.path, prompt: "build"))
-        controller.sessionsDidChange()
-
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "running", prompt: "build", pid: getpid()))
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "exited", prompt: "build", pid: .max))
         await controller.stop()
-        await controller.start()
-        let handle = try FileHandle(forWritingTo: transcript)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data((TranscriptMonitorTests.interrupted + "\n").utf8))
-        try handle.close()
-        controller.transcripts.poll()
 
+        await controller.start()
+        #expect(controller.store.sessions.map(\.id) == ["running"])
         #expect(controller.store.sessions.first?.state == .interrupted)
+        controller.store.apply(HookEvent(kind: .preToolUse, sessionID: "running", toolName: "Read", pid: getpid()))
+        #expect(controller.store.sessions.first?.state == .working)
         await controller.stop()
     }
 

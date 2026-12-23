@@ -195,14 +195,13 @@ final class AgentsController {
     }
 
     func start() async {
-        if !hasRestored {
-            hasRestored = true
-            if let snapshot = persistence?.load() {
-                store.restore(snapshot, bootTime: ProcessMonitor.bootTime, isRunning: ProcessMonitor.isRunning)
-                if let costs = snapshot.costs { usage.restore(costs) }
-                _ = announcements(for: store.sessions)
-            }
+        // Events are missed while the plugin is off, just as while Islet isn't running.
+        if let snapshot = hasRestored ? store.snapshot() : persistence?.load() {
+            store.restore(snapshot, bootTime: ProcessMonitor.bootTime, isRunning: ProcessMonitor.isRunning)
+            if let costs = snapshot.costs { usage.restore(costs) }
+            _ = announcements(for: store.sessions)
         }
+        hasRestored = true
         do {
             try await server.start()
             serverError = nil
