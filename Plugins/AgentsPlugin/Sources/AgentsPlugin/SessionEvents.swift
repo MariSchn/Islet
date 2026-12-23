@@ -174,6 +174,9 @@ extension AgentSession {
         if call.id == nil, let entry = activities.firstIndex(of: call, in: \.openCall) {
             call.id = activities[entry].call.id
         }
+        if let task = backgroundTasks.firstIndex(where: { $0.id == call.agentID }) {
+            backgroundTasks[task].isFromEarlierTurn = false
+        }
         let request = PendingRequest(call, permissionSuggestions: event.permissionSuggestions)
         // In auto mode, Claude Code shows some of its prompts only after the hook has replied, and doesn't let the hook answer them.
         let isAnsweredInTerminal = inTerminal || event.agent != .codex && event.isInAutoMode && !call.isQuestion

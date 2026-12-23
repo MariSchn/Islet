@@ -41,6 +41,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
     var lastAssistantMessage: String?
     var reason: String?
     var permissionSuggestions: [JSONValue]?
+    var runningTasks: [BackgroundTask]?
     var agent: AgentSession.Agent = .claudeCode
     var host: String?
     var isFromRemoteHost = false
@@ -76,6 +77,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         case lastAssistantMessage = "last_assistant_message"
         case reason
         case permissionSuggestions = "permission_suggestions"
+        case runningTasks = "background_tasks"
         case title = "session_title"
         case effort
         case contextWindow = "context_window"
@@ -133,6 +135,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         lastAssistantMessage = try? container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
         reason = try? container.decodeIfPresent(String.self, forKey: .reason)
         permissionSuggestions = try? container.decode([JSONValue].self, forKey: .permissionSuggestions)
+        runningTasks = (try? container.decode([JSONValue].self, forKey: .runningTasks))?.compactMap(BackgroundTask.init(listed:))
         title = (try? container.decodeIfPresent(String.self, forKey: .title)).flatMap { $0.isEmpty ? nil : $0 }
         effort = (try? container.decodeIfPresent(JSONValue.self, forKey: .effort))?["level"]?.stringValue
         contextWindowSize = (try? container.decodeIfPresent(JSONValue.self, forKey: .contextWindow))?["context_window_size"]?.numberValue

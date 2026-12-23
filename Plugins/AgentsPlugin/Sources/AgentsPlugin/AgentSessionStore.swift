@@ -138,7 +138,7 @@ final class AgentSessionStore {
         if event.kind == .sessionStart, session.task == nil, event.source == "fork" || event.source == "resume" {
             loadLastPrompt(from: path, for: session.id)
         }
-        if event.kind == .stop {
+        if event.kind == .stop, event.runningTasks == nil {
             endFinishedTasks(in: path, of: session)
         }
     }

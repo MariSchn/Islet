@@ -169,6 +169,7 @@ struct SessionPersistenceTests {
             session["hasStatusLineModel"] = nil
             session["requestsInTerminal"] = nil
             session["turn"] = nil
+            session["backgroundTasks"] = [["id": "b1", "label": "Waiting: build"]]
             session["state"] = session["id"] as? String == "local" ? ["needsAttention": ["_0": "Wants to ExitPlanMode"]] : ["working": [:]]
             session["activities"] = (session["activities"] as? [[String: Any]] ?? []).map { activity in
                 var activity = activity
@@ -185,7 +186,7 @@ struct SessionPersistenceTests {
 
         let restored = AgentSessionStore(localHost: { "mac" })
         restored.restore(try #require(persistence.load()), isRunning: { _ in true })
-        #expect(restored.sessions.count == 2)
+        #expect(restored.sessions.map { $0.backgroundTasks.map(\.id) } == [["b1"], ["b1"]])
         restored.apply(HookEvent(kind: .postToolUse, sessionID: "local", toolName: "Read", toolInput: .object(["file_path": .string("/a/b.swift")]), pid: 100))
         #expect(restored.sessions.first { $0.id == "local" }?.activities.map(\.isComplete) == [true])
     }

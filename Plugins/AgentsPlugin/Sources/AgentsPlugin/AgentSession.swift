@@ -127,10 +127,14 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         switch turn {
         case .starting: return .starting
         case .working: return .working
-        case .ended: return backgroundTasks.isEmpty ? .done : .waiting
+        case .ended: return awaitedTasks.isEmpty ? .done : .waiting
         case .interrupted: return .interrupted
         case .failed(let reason): return .failed(reason)
         }
+    }
+
+    var awaitedTasks: [BackgroundTask] {
+        backgroundTasks.filter { !$0.isFromEarlierTurn }
     }
 
     var pendingRequest: PendingRequest? { pendingRequests.first }

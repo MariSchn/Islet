@@ -7,12 +7,21 @@ struct BackgroundTask: Sendable, Equatable, Codable {
     var toolUseID: String?
     var label: String
     var until: Date?
+    /// Tasks from before the last prompt, such as a dev server, don't keep its turn from finishing.
+    var isFromEarlierTurn = false
 
     init(id: String, toolUseID: String? = nil, label: String, until: Date? = nil) {
         self.id = id
         self.toolUseID = toolUseID
         self.label = label
         self.until = until
+    }
+
+    /// An entry of the list that Claude Code sends at the end of a turn.
+    init?(listed task: JSONValue) {
+        guard let id = task["id"]?.stringValue else { return nil }
+        let description = task["description"]?.stringValue ?? "background task"
+        self.init(id: id, label: task["type"]?.stringValue == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
     }
 
     init?(launchedBy event: HookEvent) {
@@ -65,6 +74,7 @@ struct BackgroundTask: Sendable, Equatable, Codable {
             tasks.removeAll { finished.contains($0.id) }
         case .userPromptSubmit:
             tasks.removeAll { $0.id == wakeUpID && ($0.until ?? .distantPast) <= timestamp }
+            for index in tasks.indices { tasks[index].isFromEarlierTurn = true }
         case .postToolUse where event.agentID == nil:
             if let task = BackgroundTask(launchedBy: event) {
                 tasks.removeAll { $0.id == task.id }
@@ -74,6 +84,10 @@ struct BackgroundTask: Sendable, Equatable, Codable {
             } else if event.toolName == "ScheduleWakeup", event.toolInput?["stop"]?.boolValue == true {
                 tasks.removeAll { $0.id == wakeUpID }
             }
+        case .stop:
+            guard let running = event.runningTasks else { break }
+            tasks.removeAll { task in task.id != wakeUpID && !running.contains { $0.id == task.id } }
+            tasks += running.filter { task in !tasks.contains { $0.id == task.id } }
         case .sessionStart:
             tasks = []
         default:
@@ -83,6 +97,17 @@ struct BackgroundTask: Sendable, Equatable, Codable {
 
     static func label(for tasks: [BackgroundTask]) -> String {
         tasks.count == 1 ? tasks[0].label : "Waiting on \(tasks.count) background tasks"
+    }
+}
+
+extension BackgroundTask {
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        toolUseID = try container.decodeIfPresent(String.self, forKey: .toolUseID)
+        label = try container.decode(String.self, forKey: .label)
+        until = try container.decodeIfPresent(Date.self, forKey: .until)
+        isFromEarlierTurn = try container.decodeIfPresent(Bool.self, forKey: .isFromEarlierTurn) ?? false
     }
 }
 
