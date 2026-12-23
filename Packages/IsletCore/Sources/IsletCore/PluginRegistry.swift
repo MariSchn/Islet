@@ -179,11 +179,12 @@ public final class PluginRegistry {
     }
 
     public func dropTarget(for draggedTypes: [UTType]) -> PluginEntry? {
-        activeEntries.first { entry in
+        let accepting = activeEntries.filter { entry in
             entry.plugin.acceptedDropTypes.contains { accepted in
                 draggedTypes.contains { $0.conforms(to: accepted) }
             }
         }
+        return accepting.first { $0.id == selectedID } ?? accepting.first
     }
 
     public func entry(for id: String) -> PluginEntry? {

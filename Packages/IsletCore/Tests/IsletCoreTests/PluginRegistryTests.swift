@@ -571,6 +571,15 @@ struct PluginRegistryTests {
         #expect(registry.dropTarget(for: [.fileURL]) == nil)
     }
 
+    @Test func theSelectedPluginIsPreferredAsDropTarget() async throws {
+        let registry = harness.makeRegistry()
+        try await harness.registerStub(in: registry) { $0.acceptedDropTypes = [.fileURL, .plainText] }
+        try await harness.registerSecond(in: registry) { $0.acceptedDropTypes = [.fileURL] }
+        registry.select("test.second")
+        #expect(registry.dropTarget(for: [.fileURL])?.id == "test.second")
+        #expect(registry.dropTarget(for: [.plainText])?.id == "test.stub")
+    }
+
     @Test func dropTargetMatchesByConformance() async throws {
         let registry = harness.makeRegistry()
         try await harness.registerStub(in: registry)
