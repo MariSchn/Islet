@@ -69,7 +69,7 @@ struct HookInstaller: Sendable {
           SessionStart|UserPromptSubmit|Stop|StopFailure) transcript=$(printf '%s' "$payload" | sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p') ;;
         esac
         if [ -n "$transcript" ] && [ -f "$transcript" ]; then
-          titles=$(grep -oE '"(customTitle|aiTitle)":"([^"\\\\]|\\\\.)*"' "$transcript" 2>/dev/null)
+          titles=$(LC_ALL=C grep -E '^\\{"type":"(custom|ai)-title"' "$transcript" 2>/dev/null | grep -oE '"(customTitle|aiTitle)":"([^"\\\\]|\\\\.)*"')
           title=$(printf '%s\\n' "$titles" | grep '^"customTitle"' | tail -n 1)
           [ -n "$title" ] || title=$(printf '%s\\n' "$titles" | grep '^"aiTitle"' | tail -n 1)
           title=$(printf '%s' "$title" | sed 's/^"[A-Za-z]*":"//; s/"$//; s/\\\\"/"/g; s/\\\\\\\\/\\\\/g')
