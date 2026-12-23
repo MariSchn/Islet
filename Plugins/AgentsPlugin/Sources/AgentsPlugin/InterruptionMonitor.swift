@@ -5,6 +5,8 @@ final class InterruptionMonitor {
     static let markers: Set<String> = ["[Request interrupted by user]", "[Request interrupted by user for tool use]"]
     static let pollInterval: Duration = .seconds(1)
     private static let markerPrefix = Data("[Request interrupted by user".utf8)
+    private static let codexInterruption = Data(#""turn_aborted""#.utf8)
+    private static let codexCompletion = Data(#""task_complete""#.utf8)
 
     private struct Watch {
         let path: String
@@ -15,9 +17,11 @@ final class InterruptionMonitor {
     private var watches: [String: Watch] = [:]
     private var task: Task<Void, Never>?
     private let onInterrupt: (String) -> Void
+    private let onFailure: (HookEvent) -> Void
 
-    init(onInterrupt: @escaping (String) -> Void) {
+    init(onInterrupt: @escaping (String) -> Void, onFailure: @escaping (HookEvent) -> Void = { _ in }) {
         self.onInterrupt = onInterrupt
+        self.onFailure = onFailure
     }
 
     func track(_ sessions: [AgentSession]) {
@@ -63,6 +67,8 @@ final class InterruptionMonitor {
             watches[id]?.offset = offset
             if Self.containsInterruption(lines) {
                 onInterrupt(id)
+            } else if let failure = Self.codexFailure(in: lines, sessionID: id) {
+                onFailure(failure)
             }
         }
     }
@@ -88,13 +94,30 @@ final class InterruptionMonitor {
 
     static func containsInterruption(_ lines: Data) -> Bool {
         lines.split(separator: UInt8(ascii: "\n")).contains { line in
-            line.range(of: markerPrefix) != nil && isInterruption(Data(line))
+            (line.range(of: markerPrefix) != nil || line.range(of: codexInterruption) != nil) && isInterruption(Data(line))
         }
     }
 
+    // Codex runs no hook when a turn fails.
+    private static func codexFailure(in lines: Data, sessionID: String) -> HookEvent? {
+        for line in lines.split(separator: UInt8(ascii: "\n")) where line.range(of: codexCompletion) != nil {
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  entry["type"] as? String == "event_msg",
+                  let payload = entry["payload"] as? [String: Any],
+                  payload["type"] as? String == "task_complete",
+                  let error = payload["error"] as? [String: Any]
+            else { continue }
+            return HookEvent(kind: .stopFailure, sessionID: sessionID, error: error["codex_error_info"] as? String, lastAssistantMessage: error["message"] as? String, agent: .codex)
+        }
+        return nil
+    }
+
     private static func isInterruption(_ line: Data) -> Bool {
-        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-              entry["type"] as? String == "user",
+        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return false }
+        if entry["type"] as? String == "event_msg", let payload = entry["payload"] as? [String: Any] {
+            return payload["type"] as? String == "turn_aborted" && payload["reason"] as? String == "interrupted"
+        }
+        guard entry["type"] as? String == "user",
               entry["isSidechain"] as? Bool != true,
               let message = entry["message"] as? [String: Any]
         else { return false }

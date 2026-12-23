@@ -114,7 +114,10 @@ final class AgentsController {
         self.alerter = alerter
         self.alerts = alerts
         self.display = display
-        interruptions = InterruptionMonitor { store.markInterrupted($0) }
+        interruptions = InterruptionMonitor { store.markInterrupted($0) } onFailure: { failure in
+            usage.refresh(failure.agent)
+            store.apply(failure)
+        }
         questions = CursorQuestionMonitor(database: CursorQuestionMonitor.database(in: home)) { store.setAskingQuestion($0, $1) }
         processes = ProcessMonitor { store.removeExitedSessions(isRunning: ProcessMonitor.isRunning) }
         alerter.onOpenSession = { [weak self] in self?.showTerminal(forSession: $0) }

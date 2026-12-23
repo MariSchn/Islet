@@ -185,6 +185,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
     var failureDescription: String {
         switch error {
         case "rate_limit": "Rate limit reached"
+        case "usage_limit_exceeded": "Usage limit reached"
         case "overloaded": "The API is overloaded"
         case "authentication_failed", "oauth_org_not_allowed": "Not logged in"
         case "account_on_hold", "billing_error": "Billing problem"
