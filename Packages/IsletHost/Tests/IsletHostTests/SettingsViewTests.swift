@@ -29,6 +29,15 @@ struct SettingsViewTests {
         try await waitUntil { appearances == 2 }
     }
 
+    @Test func resettingAlsoTurnsTheUpdateCheckOn() {
+        let settings = AppSettings()
+        settings.showsMenuBarIcon = false
+        let updater = StubUpdater()
+        GeneralSettings(settings: settings, loginItem: LoginItem(), updater: updater).reset()
+        #expect(settings.showsMenuBarIcon)
+        #expect(updater.automaticallyChecksForUpdates)
+    }
+
     private func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition() {
@@ -36,4 +45,11 @@ struct SettingsViewTests {
             try await Task.sleep(for: .milliseconds(10))
         }
     }
+}
+
+private final class StubUpdater: AppUpdater {
+    let canCheckForUpdates = true
+    var automaticallyChecksForUpdates = false
+
+    func checkForUpdates() {}
 }

@@ -7,10 +7,14 @@ struct GeneralSettings: View {
     let updater: (any AppUpdater)?
     @State private var confirmsReset = false
 
+    private var opensAtLogin: Bool {
+        loginItem.isEnabled || loginItem.requiresApproval
+    }
+
     var body: some View {
         Section {
             Toggle("Open Islet at login", isOn: Binding(
-                get: { loginItem.isEnabled || loginItem.requiresApproval },
+                get: { opensAtLogin },
                 set: { loginItem.setEnabled($0) }
             ))
             if loginItem.requiresApproval {
@@ -50,10 +54,18 @@ struct GeneralSettings: View {
             loginItem.refresh()
         }
         .confirmationDialog("Reset the notch and general settings?", isPresented: $confirmsReset) {
-            Button("Reset", role: .destructive) { settings.resetAll() }
+            Button("Reset", role: .destructive) { reset() }
         } message: {
             Text("This restores the settings on the General and Notch pages to their defaults.")
         }
+    }
+
+    func reset() {
+        settings.resetAll()
+        if opensAtLogin {
+            loginItem.setEnabled(false)
+        }
+        updater?.automaticallyChecksForUpdates = true
     }
 }
 
