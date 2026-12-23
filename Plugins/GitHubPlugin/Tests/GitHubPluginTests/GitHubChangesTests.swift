@@ -19,9 +19,10 @@ struct GitHubChangesTests {
         Case(name: "pending to passing", before: pullRequest(1, checks: .pending), after: pullRequest(1, checks: .passing), expected: [.checksPassed]),
         Case(name: "pending stays pending", before: pullRequest(1, checks: .pending), after: pullRequest(1, checks: .pending), expected: []),
         Case(name: "pending to no checks", before: pullRequest(1, checks: .pending), after: pullRequest(1), expected: []),
-        Case(name: "passing to failing", before: pullRequest(1, checks: .passing), after: pullRequest(1, checks: .failing), expected: []),
-        Case(name: "failing to passing", before: pullRequest(1, checks: .failing), after: pullRequest(1, checks: .passing), expected: []),
-        Case(name: "no checks to failing", before: pullRequest(1), after: pullRequest(1, checks: .failing), expected: []),
+        Case(name: "passing to failing", before: pullRequest(1, checks: .passing), after: pullRequest(1, checks: .failing), expected: [.checksFailed]),
+        Case(name: "failing to passing", before: pullRequest(1, checks: .failing), after: pullRequest(1, checks: .passing), expected: [.checksPassed]),
+        Case(name: "failing stays failing", before: pullRequest(1, checks: .failing), after: pullRequest(1, checks: .failing), expected: []),
+        Case(name: "no checks to failing", before: pullRequest(1), after: pullRequest(1, checks: .failing), expected: [.checksFailed]),
         Case(name: "review required to approved", before: pullRequest(1, reviewDecision: .reviewRequired), after: pullRequest(1, reviewDecision: .approved), expected: [.approved]),
         Case(name: "no decision to approved", before: pullRequest(1), after: pullRequest(1, reviewDecision: .approved), expected: [.approved]),
         Case(name: "approved to changes requested", before: pullRequest(1, reviewDecision: .approved), after: pullRequest(1, reviewDecision: .changesRequested), expected: [.changesRequested]),
@@ -44,9 +45,13 @@ struct GitHubChangesTests {
         #expect(GitHubChanges.changes(from: GitHubSnapshot(mine: [], reviewRequested: [old, new]), to: GitHubSnapshot(mine: [], reviewRequested: [old])).isEmpty)
     }
 
-    @Test func ignoresNewlyOpenedPullRequestsOfMine() {
-        let changes = GitHubChanges.changes(from: GitHubSnapshot(mine: [], reviewRequested: []), to: GitHubSnapshot(mine: [pullRequest(1, reviewDecision: .approved, checks: .failing)], reviewRequested: []))
-        #expect(changes.isEmpty)
+    @Test func announcesNewlyOpenedPullRequestsOfMineButNotOldOnes() {
+        let known = pullRequest(5)
+        let opened = pullRequest(6, updatedAt: known.updatedAt + 60, checks: .failing)
+        let old = pullRequest(1, updatedAt: known.updatedAt - 60, reviewDecision: .approved, checks: .failing)
+        let changes = GitHubChanges.changes(from: GitHubSnapshot(mine: [known], reviewRequested: []), to: GitHubSnapshot(mine: [opened, known, old], reviewRequested: []))
+        #expect(changes == [GitHubChange(kind: .checksFailed, pullRequest: opened)])
+        #expect(GitHubChanges.changes(from: GitHubSnapshot(mine: [], reviewRequested: []), to: GitHubSnapshot(mine: [opened], reviewRequested: [])) == changes)
     }
 
     @Test func staysQuietForTheFirstSnapshot() {
