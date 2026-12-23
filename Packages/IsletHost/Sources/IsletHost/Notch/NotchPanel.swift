@@ -80,7 +80,7 @@ public final class NotchPanel: NSPanel {
         return false
     }
 
-    public override var canBecomeKey: Bool { !Self.isReturningKeyFocus }
+    public override var canBecomeKey: Bool { controller.isExpanded && !Self.isReturningKeyFocus }
     public override var canBecomeMain: Bool { false }
     // While Islet is active, AppKit would make a notch panel key again when the focus panel orders out.
     private static var isReturningKeyFocus = false
@@ -88,6 +88,14 @@ public final class NotchPanel: NSPanel {
     public func expandPinned() {
         controller.expandPinned()
         makeKey()
+    }
+
+    public override func sendEvent(_ event: NSEvent) {
+        let wasExpanded = controller.isExpanded
+        super.sendEvent(event)
+        if event.type == .leftMouseUp, !wasExpanded, controller.isExpanded {
+            makeKey()
+        }
     }
 
     public override func keyDown(with event: NSEvent) {

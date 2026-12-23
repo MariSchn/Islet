@@ -17,6 +17,15 @@ struct NotchPanelTests {
         return NotchPanel(display: display, controller: controller, content: content)
     }
 
+    @Test func onlyTheOpenNotchTakesKeyFocus() {
+        let panel = makePanel()
+        #expect(!panel.canBecomeKey)
+        panel.controller.expand()
+        #expect(panel.canBecomeKey)
+        panel.controller.collapse()
+        #expect(!panel.canBecomeKey)
+    }
+
     @Test func aDragThatEndsOutsideTheClosedNotchDoesNotOpenIt() async throws {
         let pointer = NSEvent.mouseLocation
         let belowTheClosedNotch = NotchGeometry(

@@ -93,6 +93,15 @@ public struct NotchView<Content: View>: View {
                     notch
                 }
                 .onHover { controller.isHovering = $0 }
+                // Opens on a click but not on hover, as the pointer can happen to be where an announcement appears.
+                if controller.announcement != nil {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .frame(width: shapeSize.width, height: NotchGeometry.announcementHeight)
+                        .offset(y: pillRowSize.height)
+                        .onTapGesture { controller.clicked() }
+                        .accessibilityHidden(true)
+                }
             }
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)
             .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill?.look)
