@@ -227,6 +227,16 @@ struct HookEventTests {
         #expect(try HookEvent.decode(start, model: "claude-opus-5-5").model == "Sonnet 5.5")
         #expect(try HookEvent.decode(start, model: "claude-opus-5-5", effort: "xhigh").effort == nil)
         #expect(try HookEvent.decode(start, agent: "codex", model: "claude-opus-5-5").model == "claude-sonnet-5-5")
+        let tool = Data(#"{"session_id":"a","hook_event_name":"PostToolUse","model":"claude-opus-5-6","effort":{"level":"medium"}}"#.utf8)
+        #expect(try HookEvent.decode(tool, effort: "high").effort == "medium")
+    }
+
+    @Test func worksOutTheUsedContextFromTheTokensInTheHeader() throws {
+        let stop = Data(#"{"session_id":"a","hook_event_name":"Stop","model":"claude-opus-5-6","context_window":{"context_window_size":200000}}"#.utf8)
+        #expect(try HookEvent.decode(stop, contextTokens: "50000").contextPercentage == 25)
+        #expect(try HookEvent.decode(stop).contextPercentage == nil)
+        let withoutSize = Data(#"{"session_id":"a","hook_event_name":"Stop"}"#.utf8)
+        #expect(try HookEvent.decode(withoutSize, contextTokens: "50000").contextPercentage == nil)
     }
 
     @Test func takesTheBranchFromTheHeader() throws {

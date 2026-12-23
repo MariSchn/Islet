@@ -140,13 +140,14 @@ final class AgentSessionStore {
         if let pid = event.pid { session.pid = pid }
         if let tmux = event.tmux { session.tmux = tmux }
         if let transcriptPath = event.transcriptPath { session.transcriptPath = transcriptPath }
-        if let model = event.model {
+        if let model = event.model, event.agentID == nil {
             session.model = model
             if event.agent == .codex || event.agent == .cursor { session.details.model = model }
             if event.agent == .cursor, let effort = event.effort { session.details.effort = effort }
             if event.agent == .antigravity || event.agent == .claudeCode, !session.hasStatusLineModel {
                 session.details.model = model
                 session.details.effort = event.effort
+                session.details.contextPercentage = event.contextPercentage ?? session.details.contextPercentage
             }
         }
         if event.agent == .codex || event.agent == .antigravity, let branch = event.branch {

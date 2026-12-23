@@ -96,6 +96,39 @@ struct AgentSessionStoreTests {
         #expect(store.sessions.first { $0.id == "a" }?.details.badgeText == "Sonnet 5.5 · low")
     }
 
+    @Test func showsTheContextOfAClaudeSessionWithoutAStatusLine() throws {
+        let store = AgentSessionStore()
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "go"))
+        var tool = HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read")
+        tool.model = "Opus 5.6"
+        tool.contextTokens = 50_000
+        tool.contextWindowSize = 200_000
+        store.apply(tool)
+        #expect(store.sessions[0].details.contextPercentage == 25)
+        tool.contextTokens = nil
+        store.apply(tool)
+        #expect(store.sessions[0].details.contextPercentage == 25)
+        store.applyStatusLine(try StatusLineUpdate.decode(Data(#"{"session_id":"a","model":{"display_name":"Opus 5.6"},"context_window":{"used_percentage":30}}"#.utf8)))
+        tool.contextTokens = 50_000
+        store.apply(tool)
+        #expect(store.sessions[0].details.contextPercentage == 30)
+    }
+
+    @Test func keepsTheModelOfTheSessionWhileASubagentUsesAnotherOne() {
+        let store = AgentSessionStore()
+        var tool = HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Agent")
+        tool.model = "Opus 5.6"
+        tool.effort = "high"
+        store.apply(tool)
+        var subagentTool = HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read", agentType: "Explore", agentID: "s")
+        subagentTool.model = "Haiku 5.5"
+        subagentTool.contextTokens = 1_000
+        subagentTool.contextWindowSize = 200_000
+        store.apply(subagentTool)
+        #expect(store.sessions[0].details.badgeText == "Opus 5.6 · high")
+        #expect(store.sessions[0].details.contextPercentage == nil)
+    }
+
     @Test func codexQuestionsNeedAttentionUntilTheNextPrompt() {
         let store = AgentSessionStore()
         let input = JSONValue.object(["questions": .array([.object(["title": .string("Indices or values?"), "options": .array([.string("Indices"), .string("Values")])])])])

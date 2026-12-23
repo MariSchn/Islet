@@ -50,6 +50,8 @@ struct HookEvent: Sendable, Equatable, Decodable {
     var tmux: TmuxLocation?
     var title: String?
     var effort: String?
+    var contextTokens: Double?
+    var contextWindowSize: Double?
     var branch: String?
     var isInterruption = false
 
@@ -75,6 +77,8 @@ struct HookEvent: Sendable, Equatable, Decodable {
         case reason
         case permissionSuggestions = "permission_suggestions"
         case title = "session_title"
+        case effort
+        case contextWindow = "context_window"
         case isInterruption = "interrupted"
     }
 
@@ -130,10 +134,12 @@ struct HookEvent: Sendable, Equatable, Decodable {
         reason = try? container.decodeIfPresent(String.self, forKey: .reason)
         permissionSuggestions = try? container.decode([JSONValue].self, forKey: .permissionSuggestions)
         title = (try? container.decodeIfPresent(String.self, forKey: .title)).flatMap { $0.isEmpty ? nil : $0 }
+        effort = (try? container.decodeIfPresent(JSONValue.self, forKey: .effort))?["level"]?.stringValue
+        contextWindowSize = (try? container.decodeIfPresent(JSONValue.self, forKey: .contextWindow))?["context_window_size"]?.numberValue
         isInterruption = (try? container.decode(Bool.self, forKey: .isInterruption)) ?? false
     }
 
-    static func decode(_ data: Data, agent: String? = nil, eventName: String? = nil, host: String? = nil, isRemote: Bool = false, terminal: String? = nil, tty: String? = nil, pid: String? = nil, tmux: String? = nil, tmuxPane: String? = nil, title: String? = nil, branch: String? = nil, model: String? = nil, effort: String? = nil, permissionMode: String? = nil, lastPrompt: (String) -> String? = TranscriptReader.lastAntigravityPrompt(at:), parent: (String) -> String? = TranscriptReader.antigravityParent(at:), cursorParent: (String) -> String? = { _ in nil }) throws -> HookEvent {
+    static func decode(_ data: Data, agent: String? = nil, eventName: String? = nil, host: String? = nil, isRemote: Bool = false, terminal: String? = nil, tty: String? = nil, pid: String? = nil, tmux: String? = nil, tmuxPane: String? = nil, title: String? = nil, branch: String? = nil, model: String? = nil, effort: String? = nil, contextTokens: String? = nil, permissionMode: String? = nil, lastPrompt: (String) -> String? = TranscriptReader.lastAntigravityPrompt(at:), parent: (String) -> String? = TranscriptReader.antigravityParent(at:), cursorParent: (String) -> String? = { _ in nil }) throws -> HookEvent {
         let agent = agent.flatMap(AgentSession.Agent.init(rawValue:)) ?? .claudeCode
         var event = switch agent {
         case .antigravity: try JSONDecoder().decode(AntigravityPayload.self, from: data).event(named: eventName ?? "", lastPrompt: isRemote ? { _ in nil } : lastPrompt, parent: isRemote ? { _ in nil } : parent)
@@ -155,7 +161,8 @@ struct HookEvent: Sendable, Equatable, Decodable {
         if agent == .claudeCode {
             let payloadModel = event.model
             event.model = (payloadModel ?? model.flatMap { $0.isEmpty ? nil : $0 }).map(SessionDetails.claudeModelName(id:))
-            event.effort = payloadModel == nil ? effort.flatMap { SessionDetails.effortLevels.contains($0) ? $0 : nil } : nil
+            event.effort = event.effort ?? (payloadModel == nil ? effort.flatMap { SessionDetails.effortLevels.contains($0) ? $0 : nil } : nil)
+            event.contextTokens = contextTokens.flatMap(Double.init)
         }
         return event
     }
@@ -164,6 +171,11 @@ struct HookEvent: Sendable, Equatable, Decodable {
 
     static func isSafeIdentifier(_ value: String) -> Bool {
         !value.isEmpty && value.unicodeScalars.allSatisfy { identifierCharacters.contains($0) }
+    }
+
+    var contextPercentage: Double? {
+        guard let contextTokens, let contextWindowSize, contextWindowSize > 0 else { return nil }
+        return contextTokens / contextWindowSize * 100
     }
 
     var isInAutoMode: Bool {

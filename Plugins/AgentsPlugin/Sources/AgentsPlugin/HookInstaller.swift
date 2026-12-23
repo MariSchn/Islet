@@ -137,6 +137,7 @@ struct HookInstaller: Sendable {
           -H "X-Islet-Branch: $branch" \\
           -H "X-Islet-Model: $model" \\
           -H "X-Islet-Effort: $effort" \\
+          -H "X-Islet-Context-Tokens: $tokens" \\
           -H "X-Islet-Permission-Mode: $permission_mode" \\
           --data-binary @- \(agent == .antigravity ? ">/dev/null " : "")2>/dev/null 3<<'ISLET_CONFIG' &
         header = "Authorization: Bearer \(token)"
@@ -151,10 +152,20 @@ struct HookInstaller: Sendable {
     private static let claudeModelLines = """
         model=""
         effort=""
-        if [ -n "$transcript" ] && [ -f "$transcript" ]; then
-          reply=$(tail -c 2000000 "$transcript" 2>/dev/null | grep '"type":"assistant"'  | grep -v '"model":"<synthetic>"' | tail -n 1)
+        tokens=""
+        replies=$transcript
+        size=2000000
+        case "$name" in
+          PostToolUse)
+            replies=$(printf '%s' "$payload" | sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p')
+            size=200000 ;;
+        esac
+        if [ -n "$replies" ] && [ -f "$replies" ]; then
+          reply=$(tail -c "$size" "$replies" 2>/dev/null | grep -a '"type":"assistant"' | grep -a -v '"model":"<synthetic>"' | tail -n 1)
           model=$(printf '%s' "$reply" | sed -nE 's/.*"message":\\{"model":"([^"]*)".*/\\1/p')
           effort=$(printf '%s' "$reply" | sed -nE 's/.*"type":"assistant".*"effort":"([a-z]*)".*/\\1/p')
+          tokens=$(printf '%s' "$reply" | sed -nE 's/.*"usage":\\{"input_tokens":([0-9]+),"cache_creation_input_tokens":([0-9]+),"cache_read_input_tokens":([0-9]+).*/\\1+\\2+\\3/p')
+          [ -z "$tokens" ] || tokens=$(($tokens))
         fi
 
         """
