@@ -37,13 +37,4 @@ struct PluginCarouselTests {
         registry.select(secondManifest.id)
         try await waitUntil { shown == ["second"] }
     }
-
-    @MainActor
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            try #require(ContinuousClock.now < deadline)
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 }

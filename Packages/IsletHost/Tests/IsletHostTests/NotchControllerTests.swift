@@ -66,14 +66,6 @@ struct NotchControllerTests {
         #expect(ContinuousClock.now - leftAt > expandDelay)
     }
 
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            try #require(ContinuousClock.now < deadline)
-            await Task.yield()
-        }
-    }
-
     @Test func clickModeHoverOnlyHighlights() async throws {
         let controller = makeController()
         controller.settings.openTrigger = .click

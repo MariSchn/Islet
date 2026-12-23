@@ -5,13 +5,15 @@ import SwiftUI
 @MainActor
 public final class NotchDisplayManager {
     private let settings: AppSettings
+    private let connected: () -> [NotchDisplay]
     private let makePanel: (NotchDisplay) -> NotchPanel
     private var panels: [NotchPanel] = []
     private var pendingRelayout: Task<Void, Never>?
     private var isLocked = false
 
-    public init(settings: AppSettings, makePanel: @escaping (NotchDisplay) -> NotchPanel) {
+    public init(settings: AppSettings, connected: @escaping () -> [NotchDisplay] = NotchDisplay.connected, makePanel: @escaping (NotchDisplay) -> NotchPanel) {
         self.settings = settings
+        self.connected = connected
         self.makePanel = makePanel
     }
 
@@ -79,7 +81,7 @@ public final class NotchDisplayManager {
     }
 
     public func relayout() {
-        let wanted = settings.displayPlacement.displays(among: NotchDisplay.connected())
+        let wanted = settings.displayPlacement.displays(among: connected())
         let wantedIDs = Set(wanted.map(\.id))
         for panel in panels where !wantedIDs.contains(panel.display.id) {
             panel.hide()
