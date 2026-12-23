@@ -14,6 +14,8 @@ public enum SettingsPane: Hashable, Sendable {
 @Observable
 public final class SettingsNavigation {
     public var pane: SettingsPane? = .general
+    /// The page is built anew for each opening of the window, so it shows the current state.
+    var openings = 0
 
     public init() {}
 }
@@ -64,6 +66,7 @@ public struct SettingsView: View {
         } detail: {
             detail
                 .id(navigation.pane)
+                .id(navigation.openings)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .sidebarToggle)
