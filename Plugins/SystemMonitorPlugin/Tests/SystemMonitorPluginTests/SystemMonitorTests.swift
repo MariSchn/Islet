@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import SystemMonitorPlugin
 
@@ -25,26 +26,35 @@ struct SystemMonitorTests {
         #expect(reader.detailRequests.last == true)
     }
 
-    @Test func keepsOneMinuteOfHistoryWhileVisible() {
+    @Test func keepsOneMinuteOfHistory() {
         let monitor = SystemMonitor(sampler: SystemSampler(reader: FakeSystemReader()))
-        monitor.apply(SystemSample(cpuPercent: 99, memoryUsed: 1, memoryTotal: 100, memoryPressure: .normal, thermalState: .nominal))
-        #expect(monitor.cpuHistory.values.isEmpty)
-        monitor.isScreenVisible = true
-        for index in 0..<70 {
-            var sample = SystemSample(cpuPercent: Double(index), memoryUsed: UInt64(index), memoryTotal: 100, memoryPressure: .normal, thermalState: .nominal)
-            if index.isMultiple(of: 2) {
-                sample.networkIn = Double(index)
-                sample.networkOut = Double(index) / 2
-            }
-            monitor.apply(sample)
+        let start = ContinuousClock.now
+        for second in 0..<70 {
+            monitor.apply(Self.sample(cpuPercent: Double(second)), at: start + .seconds(second))
         }
-        #expect(monitor.cpuHistory.values == (10..<70).map(Double.init))
-        #expect(monitor.memoryHistory.values == (10..<70).map(Double.init))
-        #expect(monitor.networkInHistory.values == stride(from: 0, to: 70, by: 2).map(Double.init))
-        #expect(monitor.networkOutHistory.values.last == 34)
+        #expect(monitor.history.map(\.sample.cpuPercent) == (9..<70).map(Double.init))
+        monitor.apply(Self.sample(cpuPercent: 0), at: start + .seconds(100))
+        #expect(monitor.history.map(\.sample.cpuPercent) == (40..<70).map(Double.init) + [0])
 
         monitor.stop()
         #expect(monitor.sample == nil)
-        #expect(monitor.cpuHistory.values.isEmpty)
+        #expect(monitor.history.isEmpty)
+    }
+
+    @Test func graphsPlaceSamplesByTheirAgeAndLeaveGaps() {
+        let start = ContinuousClock.now
+        let samples: [(second: Int, networkIn: Double?)] = [(0, 10), (15, 5), (30, nil), (45, 0), (60, 10)]
+        let history = samples.map { (at: start + .seconds($0.second), sample: Self.sample(cpuPercent: 0, networkIn: $0.networkIn)) }
+        let points = Sparkline.Series(history, tint: .blue) { $0.networkIn }.points
+        #expect(points.map(\.age) == [1, 0.75, 0.5, 0.25, 0])
+
+        var expected = Path()
+        expected.addLines([CGPoint(x: 0, y: 0), CGPoint(x: 25, y: 10)])
+        expected.addLines([CGPoint(x: 75, y: 20), CGPoint(x: 100, y: 0)])
+        #expect(Sparkline.path(for: points, maximum: 10, in: CGSize(width: 100, height: 20)) == expected)
+    }
+
+    private static func sample(cpuPercent: Double, networkIn: Double? = nil) -> SystemSample {
+        SystemSample(cpuPercent: cpuPercent, memoryUsed: 1, memoryTotal: 100, memoryPressure: .normal, networkIn: networkIn, thermalState: .nominal)
     }
 }
