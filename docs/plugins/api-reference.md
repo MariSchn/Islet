@@ -51,7 +51,8 @@ public enum PluginState: Sendable {
 - Registration creates the context, calls your factory, then awaits `activate()` if the plugin is enabled.
 - Enabling and disabling in Settings › Plugins calls `activate()` and `deactivate()`. Transitions for one plugin never overlap: a toggle waits for the previous transition to finish, and `activate()` is not called again while already active.
 - While the state is not `.active`, the notch shows a spinner instead of your screen. After a failed `activate()` it shows "<displayName> failed to start: <error.localizedDescription>". The next time the plugin is enabled, `activate()` runs again.
-- After `deactivate()` the host clears the plugin's `pillStatus` and announcement. `contentSize` is kept.
+- After `deactivate()`, which is also called when `activate()` throws, the host clears the plugin's `pillStatus` and announcement. `contentSize` is kept.
+- Only active plugins show a pill and announcements and receive drops.
 - The plugin object, its context and its cached views live until the app quits.
 
 ## PluginManifest

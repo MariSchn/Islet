@@ -100,6 +100,10 @@ public final class PluginRegistry {
         orderedEntries.filter { !disabledIDs.contains($0.id) }
     }
 
+    private var activeEntries: [PluginEntry] {
+        enabledEntries.filter(\.state.isActive)
+    }
+
     public func move(_ id: String, by offset: Int) {
         var ids = orderedEntries.map(\.id)
         guard let index = ids.firstIndex(of: id) else { return }
@@ -153,7 +157,7 @@ public final class PluginRegistry {
     private typealias PillCandidate = (id: String, pill: PillStatus, activity: Int)
 
     private var pillCandidates: [PillCandidate] {
-        enabledEntries.compactMap { entry in
+        activeEntries.compactMap { entry in
             entry.context.pillStatus.map { (id: entry.id, pill: $0, activity: entry.context.pillActivity) }
         }
     }
@@ -163,7 +167,7 @@ public final class PluginRegistry {
     }
 
     public var announcements: [PillAnnouncement] {
-        enabledEntries.compactMap(\.context.announcement)
+        activeEntries.compactMap(\.context.announcement)
     }
 
     public func announcer(of announcement: PillAnnouncement) -> String? {
@@ -175,7 +179,7 @@ public final class PluginRegistry {
     }
 
     public func dropTarget(for draggedTypes: [UTType]) -> PluginEntry? {
-        enabledEntries.first { entry in
+        activeEntries.first { entry in
             entry.plugin.acceptedDropTypes.contains { accepted in
                 draggedTypes.contains { $0.conforms(to: accepted) }
             }
@@ -235,12 +239,7 @@ public final class PluginRegistry {
             updateScreenVisibility()
         }
 
-        entry.context.clearAnnouncement()
         await transition(entry, toActive: enabled)
-        if !isEnabled(id) {
-            entry.context.pillStatus = nil
-            entry.context.clearAnnouncement()
-        }
         ensureSelection()
         updateScreenVisibility()
     }
@@ -302,19 +301,19 @@ public final class PluginRegistry {
             if toActive {
                 guard !entry.state.isActive else { return }
                 entry.state = .activating
+                entry.context.beginActivation()
                 do {
                     try await entry.plugin.activate()
                     entry.state = .active
-                    entry.context.isActive = true
+                    entry.context.finishActivation()
                 } catch {
-                    await entry.plugin.deactivate()
+                    await deactivate(entry)
                     entry.state = .failed(error)
                 }
             } else {
                 guard entry.state.isActive else { return }
                 entry.state = .deactivating
-                entry.context.isActive = false
-                await entry.plugin.deactivate()
+                await deactivate(entry)
                 entry.state = .inactive
             }
         }
@@ -323,5 +322,11 @@ public final class PluginRegistry {
         if entry.pendingTransition == task {
             entry.pendingTransition = nil
         }
+    }
+
+    private func deactivate(_ entry: PluginEntry) async {
+        entry.context.endActivation()
+        await entry.plugin.deactivate()
+        entry.context.clearStatus()
     }
 }

@@ -26,7 +26,7 @@ public final class PluginContext {
             if oldValue, !isScreenVisible { recordActivity() }
         }
     }
-    var isActive = false
+    private(set) var isActive = false
     public private(set) var announcement: PillAnnouncement?
     private(set) var pillActivity = 0
 
@@ -43,7 +43,20 @@ public final class PluginContext {
         self.announcement = announcement
     }
 
-    func clearAnnouncement() {
+    func beginActivation() {
+        announcement = nil
+    }
+
+    func finishActivation() {
+        isActive = true
+    }
+
+    func endActivation() {
+        isActive = false
+    }
+
+    func clearStatus() {
+        pillStatus = nil
         announcement = nil
     }
 

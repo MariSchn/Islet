@@ -24,7 +24,7 @@ SF Symbols need no bundling. Use them by name in `PluginManifest.systemImage`, `
 
 ## File drops
 
-Plugins list the content types they accept in `acceptedDropTypes` (`[UTType]`, empty by default). A drag expands the notch while at least one enabled plugin accepts it: a plugin matches when some dragged type conforms to one of its accepted types, so `.image` matches a dragged `.png` and `.fileURL` matches a dragged file. If the user has "Switch to a plugin that accepts what you drag" turned on (Settings › General, on by default), the notch also switches to the first enabled plugin, in tab order, that matches. Drags that start in the notch itself, such as a recent download dragged out of it, never switch plugins.
+Plugins list the content types they accept in `acceptedDropTypes` (`[UTType]`, empty by default). A drag expands the notch while at least one active plugin accepts it: a plugin matches when some dragged type conforms to one of its accepted types, so `.image` matches a dragged `.png` and `.fileURL` matches a dragged file. If the user has "Switch to a plugin that accepts what you drag" turned on (Settings › General, on by default), the notch also switches to the first active plugin, in tab order, that matches. Drags that start in the notch itself, such as a recent download dragged out of it, never switch plugins.
 
 The notch window registers only for the pasteboard types `.fileURL`, `.URL`, `.string`, `.tiff` and `.png`. Drags that carry none of these never reach plugins.
 
