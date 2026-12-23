@@ -4,6 +4,7 @@ import SwiftUI
 public struct NotchView<Content: View>: View {
     private let controller: NotchController
     private let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isShapeHidden = false
     @State private var lastSecondaryPillEdge = HorizontalEdge.trailing
 
@@ -113,6 +114,11 @@ public struct NotchView<Content: View>: View {
         .frame(width: controller.geometry.panelSize.width, height: controller.geometry.panelSize.height, alignment: .top)
         // The panel is rarely key; without this, taps ignore the click that makes it key.
         .allowsWindowActivationEvents()
+        .transaction { transaction in
+            guard reducesMotion else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .onChange(of: controller.settings.pillSplit, initial: true) { _, split in
             if let edge = split.edge {
                 lastSecondaryPillEdge = edge
@@ -128,14 +134,21 @@ public struct NotchView<Content: View>: View {
                 .task(id: controller.hidesIdleShape) {
                     await updateShapeVisibility()
                 }
+                .accessibilityElement()
+                .accessibilityLabel(controller.pill?.text ?? "Islet")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { controller.expandPinned() }
+                .accessibilityHidden(controller.isExpanded)
             if controller.isExpanded {
                 content()
                     .frame(width: shapeSize.width, height: shapeSize.height, alignment: .top)
+                    .accessibilityAction(.escape) { controller.collapse() }
                     .transition(.opacity)
             } else if controller.pill != nil || controller.announcement != nil {
                 VStack(spacing: 0) {
                     if let pill = controller.pill {
                         PillView(pill: pill, geometry: controller.geometry, contentSize: controller.contentSize)
+                            .accessibilityHidden(true)
                             .frame(width: pillRowSize.width)
                             .offset(x: pillOffset - shapeOffset)
                             .frame(width: shapeSize.width, height: pillRowSize.height)
@@ -227,8 +240,6 @@ private struct PillView: View {
         }
         .font(Font(NotchGeometry.pillFont))
         .foregroundStyle(pill.foregroundColor)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(pill.text)
     }
 }
 

@@ -124,8 +124,7 @@ private struct NotchNavigationBar: View {
                 .frame(width: notchWidth)
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
-                NotchBarButton(systemImage: "gearshape", isSelected: false, action: openSettings)
-                    .help("Islet Settings")
+                NotchBarButton(title: "Islet Settings", systemImage: "gearshape", isSelected: false, action: openSettings)
             }
             .padding(.trailing, 8)
             .frame(width: sideWidth)
@@ -149,10 +148,9 @@ private struct PluginTabCarousel: View {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let distance = index - (selectedIndex ?? 0)
                 let offset = width / 2 - Self.selectedInset + CGFloat(distance) * Self.step
-                NotchBarButton(systemImage: entry.manifest.systemImage, isSelected: index == selectedIndex) {
+                NotchBarButton(title: entry.manifest.displayName, systemImage: entry.manifest.systemImage, isSelected: index == selectedIndex) {
                     registry.select(entry.id)
                 }
-                .help(entry.manifest.displayName)
                 .opacity(index == selectedIndex ? 1 : 0.45)
                 .offset(x: offset)
                 .allowsHitTesting(abs(offset) <= width / 2)
@@ -174,6 +172,7 @@ private struct PluginTabCarousel: View {
 }
 
 private struct NotchBarButton: View {
+    let title: String
     let systemImage: String
     let isSelected: Bool
     let action: () -> Void
@@ -190,5 +189,8 @@ private struct NotchBarButton: View {
                 .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

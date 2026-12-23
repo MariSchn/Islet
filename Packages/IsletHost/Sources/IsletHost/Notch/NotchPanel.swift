@@ -123,13 +123,18 @@ public final class NotchPanel: NSPanel {
     public override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard !(firstResponder is NSTextView), modifiers.isEmpty else {
-            super.keyDown(with: event)
+            if firstResponder === self, event.keyCode == kVK_Tab, modifiers == .shift {
+                selectPreviousKeyView(nil)
+            } else {
+                super.keyDown(with: event)
+            }
             return
         }
         switch Int(event.keyCode) {
         case kVK_LeftArrow: controller.navigate(.backward)
         case kVK_RightArrow: controller.navigate(.forward)
         case kVK_Escape: controller.collapse()
+        case kVK_Tab where firstResponder === self: selectNextKeyView(nil)
         default:
             if firstResponder !== self {
                 super.keyDown(with: event)
