@@ -59,6 +59,12 @@ public final class NotchController {
             scheduleHoverUpdate()
         }
     }
+    /// Keeps the notch open without the pointer, so that nothing typed is lost.
+    public var isEditingText = false {
+        didSet {
+            if isEditingText != oldValue { scheduleHoverUpdate() }
+        }
+    }
     public var isDragTargeted = false {
         didSet {
             scheduleHoverUpdate()
@@ -246,6 +252,11 @@ public final class NotchController {
         isHovering = pointerInside && isExpanded
     }
 
+    public func lostKeyFocus() {
+        isPinned = false
+        scheduleHoverUpdate()
+    }
+
     public func expand() {
         hoverTask?.cancel()
         isExpanded = true
@@ -276,7 +287,7 @@ public final class NotchController {
     }
 
     private var wantsExpansion: Bool {
-        isHovering || isDragTargeted || isPinned
+        isHovering || isDragTargeted || isPinned || isEditingText
     }
 
     private func installOutsideClickMonitor() {

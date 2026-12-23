@@ -9,6 +9,7 @@ public final class NotchPanel: NSPanel {
     public let controller: NotchController
     private var swipeRecognizer = HorizontalSwipeRecognizer()
     nonisolated(unsafe) private var scrollMonitor: Any?
+    private var firstResponderObservation: NSKeyValueObservation?
 
     public init<Content: View>(display: NotchDisplay, controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.display = display
@@ -39,6 +40,9 @@ public final class NotchPanel: NSPanel {
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             self?.handleScroll(event)
             return event
+        }
+        firstResponderObservation = observe(\.firstResponder) { panel, _ in
+            MainActor.assumeIsolated { panel.updateTextEditing() }
         }
         observeExpansion()
     }
@@ -96,6 +100,24 @@ public final class NotchPanel: NSPanel {
         if event.type == .leftMouseUp, !wasExpanded, controller.isExpanded {
             makeKey()
         }
+    }
+
+    public override func becomeKey() {
+        super.becomeKey()
+        updateTextEditing()
+    }
+
+    public override func resignKey() {
+        super.resignKey()
+        updateTextEditing()
+        Task { @MainActor in
+            // Other windows of Islet, such as Quick Look, belong to what the notch shows.
+            if !isKeyWindow, NSApplication.shared.keyWindow == nil { controller.lostKeyFocus() }
+        }
+    }
+
+    private func updateTextEditing() {
+        controller.isEditingText = isKeyWindow && (firstResponder as? NSTextView)?.isEditable == true
     }
 
     public override func keyDown(with event: NSEvent) {

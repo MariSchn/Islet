@@ -6,6 +6,7 @@ struct SessionRow: View {
     let terminal: InstalledTerminal?
     let isExpanded: Bool
     let historyLength: Int
+    @Binding var begunAnswers: [UUID: QuestionAnswers]
     let showTerminal: () -> Void
     let isMuted: Bool
     let toggleMute: () -> Void
@@ -20,7 +21,7 @@ struct SessionRow: View {
             summary
                 .frame(height: AgentsPlugin.rowHeight)
             if let request = session.pendingRequest {
-                RequestView(request: request, showTerminal: showTerminal) { decide(request.id, $0) }
+                RequestView(request: request, begunAnswers: $begunAnswers[request.id], showTerminal: showTerminal) { decide(request.id, $0) }
                     .id(request.id)
                     .frame(height: AgentsPlugin.requestHeight(for: request))
             }

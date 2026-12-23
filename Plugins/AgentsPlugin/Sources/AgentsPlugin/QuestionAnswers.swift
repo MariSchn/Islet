@@ -2,6 +2,8 @@ struct QuestionAnswers: Equatable {
     let questions: [PendingRequest.Question]
     private(set) var recorded: [String] = []
     private(set) var selection: [Int] = []
+    /// The answer being typed instead of choosing an option.
+    var typed: String?
 
     init(questions: [PendingRequest.Question]) {
         self.questions = questions
@@ -50,6 +52,7 @@ struct QuestionAnswers: Equatable {
         guard canGoBack else { return }
         recorded.removeLast()
         selection = []
+        typed = nil
     }
 
     private var selectedLabels: [String] {
@@ -59,5 +62,6 @@ struct QuestionAnswers: Equatable {
     private mutating func record(_ answer: String) {
         recorded.append(answer)
         selection = []
+        typed = nil
     }
 }

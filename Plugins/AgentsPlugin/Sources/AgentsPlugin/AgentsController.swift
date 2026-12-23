@@ -14,6 +14,8 @@ final class AgentsController {
     private(set) var remoteToken: String
     private(set) var expandedSessionIDs: Set<String> = []
     private(set) var mutedSessionIDs: Set<String> = []
+    /// By request. The screen, and with it an answer that isn't sent yet, goes away when the notch closes.
+    @ObservationIgnored var begunAnswers: [UUID: QuestionAnswers] = [:]
     let usage: UsageMonitor
     var showsUsage: Bool {
         get { usage.isEnabled }
@@ -53,13 +55,17 @@ final class AgentsController {
         }
     }
 
-    func pruneMutedSessions() {
+    func pruneSessionState() {
         let ids = Set(store.sessions.map(\.id))
         if !mutedSessionIDs.isSubset(of: ids) {
             mutedSessionIDs.formIntersection(ids)
         }
         if !expandedSessionIDs.isSubset(of: ids) {
             expandedSessionIDs.formIntersection(ids)
+        }
+        if !begunAnswers.isEmpty {
+            let requestIDs = Set(store.sessions.flatMap(\.pendingRequests).map(\.id))
+            begunAnswers = begunAnswers.filter { requestIDs.contains($0.key) }
         }
     }
 
@@ -240,7 +246,7 @@ final class AgentsController {
 
     @discardableResult
     func sessionsDidChange() -> PillAnnouncement? {
-        pruneMutedSessions()
+        pruneSessionState()
         alerter.withdrawResolvedNotifications(for: store.sessions)
         let announcement = announcements(for: store.sessions).max { $0.priority < $1.priority }
         transcripts.track(store.sessions)
