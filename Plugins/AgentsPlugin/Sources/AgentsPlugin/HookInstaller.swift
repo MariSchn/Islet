@@ -201,7 +201,7 @@ struct HookInstaller: Sendable {
 
         """
 
-    private var hexPort: String {
+    var hexPort: String {
         String(format: "%04X", port)
     }
 
@@ -264,9 +264,18 @@ struct HookInstaller: Sendable {
         ISLET_SETTINGS
           echo "Islet hooks installed in $dir."
         }
+        install_extension() {
+          mkdir -p "$1/extensions"
+          (umask 077 && printf '%s\n' "$2" > "$1/extensions/islet.js")
+          echo "Islet extension installed in $1."
+        }
 
         """
         for installer in installers {
+            if installer.agent == .pi {
+                script += "[ -d \"\(installer.remoteDirectoryExpression)\" ] && install_extension \"\(installer.remoteDirectoryExpression)\" \(installer.script.trimmingCharacters(in: .newlines).shellQuoted)\n"
+                continue
+            }
             let entries = installer.events.reduce(into: [String: Any]()) { $0[$1] = hookEntry(for: $1, script: scriptPlaceholder) }
             let data = try! JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys, .withoutEscapingSlashes])
             let arguments = "\"\(installer.remoteDirectoryExpression)\" \(installer.settingsFileName) \(installer.script.trimmingCharacters(in: .newlines).shellQuoted) \(String(decoding: data, as: UTF8.self).shellQuoted)"

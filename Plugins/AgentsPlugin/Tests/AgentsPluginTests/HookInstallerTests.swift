@@ -657,17 +657,19 @@ struct HookInstallerTests {
         let codex = try makeInstaller(agent: .codex)
         let remote = FileManager.default.temporaryDirectory.appending(path: "AgentsPluginTests.remote." + UUID().uuidString)
         let remoteCodex = remote.appending(path: "codex")
+        let remotePi = remote.appending(path: "pi")
         try FileManager.default.createDirectory(at: remoteCodex, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: remotePi, withIntermediateDirectories: true)
         try #"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo done"}]}]}}"#.write(to: remote.appending(path: "settings.json"), atomically: true, encoding: .utf8)
 
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.environment = ["HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": remote.path, "CODEX_HOME": remoteCodex.path]
+        process.environment = ["HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": remote.path, "CODEX_HOME": remoteCodex.path, "PI_CODING_AGENT_DIR": remotePi.path]
         let input = Pipe()
         process.standardInput = input
         process.standardOutput = Pipe()
         try process.run()
-        input.fileHandleForWriting.write(Data(HookInstaller.remoteInstallScript(for: [installer, codex]).utf8))
+        input.fileHandleForWriting.write(Data(try HookInstaller.remoteInstallScript(for: [installer, codex, makeInstaller(agent: .pi)]).utf8))
         try input.fileHandleForWriting.close()
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
@@ -675,6 +677,9 @@ struct HookInstallerTests {
         let remoteInstaller = HookInstaller(directory: remote, port: 7365, token: "deadbeef")
         #expect(remoteInstaller.isInstalled)
         #expect(HookInstaller(agent: .codex, directory: remoteCodex, port: 7365, token: "deadbeef").isInstalled)
+        let pi = HookInstaller(agent: .pi, directory: remotePi, port: 7365, token: "deadbeef")
+        #expect(pi.isInstalled)
+        #expect(try FileManager.default.attributesOfItem(atPath: pi.scriptURL.path)[.posixPermissions] as? Int == 0o600)
         let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: remoteInstaller.settingsURL)) as? [String: Any]
         #expect(settings?["model"] as? String == "opus")
         let stop = (settings?["hooks"] as? [String: Any])?["Stop"] as? [[String: Any]]

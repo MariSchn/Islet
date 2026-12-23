@@ -80,6 +80,24 @@ struct ControllerLifecycleTests {
         await second.stop()
     }
 
+    @Test func onlyClaudeCodeSessionsCountTowardsTheDailyCost() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let port = try freePort()
+        let controller = AgentsController(token: "t", home: directory, port: port, alerts: .silent)
+        await controller.start()
+        for agent in ["pi", "antigravity", "claude-code"] {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(HookServer.statusLinePath)")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            request.setValue(agent, forHTTPHeaderField: "X-Islet-Agent")
+            request.httpBody = Data(#"{"session_id":"\#(agent)","cost":{"total_cost_usd":2}}"#.utf8)
+            _ = try await URLSession.shared.data(for: request)
+        }
+        #expect(controller.dailyCost == 2)
+        await controller.stop()
+    }
+
     @Test func aContextAlertDoesNotReplaceANeedsYouAnnouncement() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

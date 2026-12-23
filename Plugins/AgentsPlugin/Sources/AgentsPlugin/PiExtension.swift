@@ -3,22 +3,36 @@ extension HookInstaller {
         """
         // Reports Pi sessions to Islet. Islet writes this file, so changes to it get lost.
         import { execFileSync } from "node:child_process";
+        import { readFile } from "node:fs/promises";
         import { request } from "node:http";
+        import { hostname } from "node:os";
 
         const toolNames = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", grep: "Grep", find: "Glob" };
+        const terminal = process.env.__CFBundleIdentifier ?? process.env.TERM_PROGRAM ?? "";
         const headers = {
           "Authorization": "Bearer \(token)",
           "Content-Type": "application/json",
           "X-Islet-Agent": "\(agent.rawValue)",
+          "X-Islet-Host": hostname().split(".")[0],
           "X-Islet-PID": `${process.pid}`,
-          "X-Islet-Terminal": process.env.__CFBundleIdentifier ?? process.env.TERM_PROGRAM ?? "",
+          "X-Islet-Terminal": terminal === "vscode" && /[Cc]ursor/.test(process.env.VSCODE_GIT_ASKPASS_MAIN) ? "cursor" : terminal,
           "X-Islet-Tmux": process.env.TMUX ?? "",
           "X-Islet-Tmux-Pane": process.env.TMUX_PANE ?? "",
         };
 
+        // On a shared Linux machine, someone else could be listening on the port.
+        async function isOwnListener() {
+          const sockets = await readFile("/proc/net/tcp", "utf8").catch(() => undefined);
+          if (sockets === undefined) return true;
+          const listener = sockets.split("\\n").map((line) => line.trim().split(/\\s+/))
+            .find(([, address, , state]) => ["0100007F:\(hexPort)", "00000000:\(hexPort)"].includes(address) && state === "0A");
+          return listener?.[7] === `${process.getuid()}`;
+        }
+
         // Not fetch: Pi sends that through the configured proxy, and this must stay on this machine.
-        function post(path, body) {
-          return new Promise((resolve) => {
+        async function post(path, body) {
+          if (!await isOwnListener()) return;
+          await new Promise((resolve) => {
             request({ host: "127.0.0.1", port: \(port), path, method: "POST", headers, agent: false, timeout: 2000 }, (response) => response.resume())
               .on("timeout", function () { this.destroy(); })
               .on("error", () => {})
@@ -34,10 +48,10 @@ extension HookInstaller {
           let isAsking = false;
           const calls = new Map();
 
-          function enqueue(ctx, path, body) {
+          function enqueue(ctx, path, body, makeDetails) {
             if (!ctx.hasUI) return;
-            const json = JSON.stringify({ session_id: ctx.sessionManager.getSessionId(), ...body });
-            queue = queue.then(() => post(path, json)).catch(() => {});
+            const fields = { session_id: ctx.sessionManager.getSessionId(), ...body };
+            queue = queue.then(async () => post(path, JSON.stringify({ ...fields, ...await makeDetails?.() }))).catch(() => {});
             return queue;
           }
 
@@ -46,11 +60,17 @@ extension HookInstaller {
           }
 
           function sendStatus(ctx) {
+            const { cwd } = ctx;
+            const cost = ctx.sessionManager.getEntries().reduce((sum, entry) => sum + ((entry.message ?? entry).usage?.cost.total ?? 0), 0);
             enqueue(ctx, "\(HookServer.statusLinePath)", {
               session_name: ctx.sessionManager.getSessionName(),
               model: { display_name: ctx.model?.name },
               effort: { level: ctx.thinkingLevel },
               context_window: { used_percentage: ctx.getContextUsage()?.percent },
+              cost: { total_cost_usd: cost || undefined },
+            }, async () => {
+              const { stdout } = await pi.exec("git", ["branch", "--show-current"], { cwd, timeout: 2000 });
+              return { branch: stdout.trim() };
             });
           }
 

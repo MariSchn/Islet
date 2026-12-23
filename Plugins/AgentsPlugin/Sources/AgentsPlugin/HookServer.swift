@@ -100,7 +100,7 @@ actor HookServer {
             return .text(installScript)
         }
         if request.method == "POST", request.path == Self.statusLinePath, let statusLineHandler {
-            guard let update = try? StatusLineUpdate.decode(request.body) else {
+            guard let update = try? StatusLineUpdate.decode(request.body, agent: request.headers["x-islet-agent"]) else {
                 return .json(400, #"{"error":"invalid status line payload"}"#)
             }
             await statusLineHandler(update)
