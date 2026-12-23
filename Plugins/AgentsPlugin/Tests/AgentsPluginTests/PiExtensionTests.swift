@@ -81,6 +81,16 @@ struct PiExtensionTests {
         #expect(events.map(\.kind) == (isOwn ? [.sessionEnd] : []))
     }
 
+    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
+    func extensionIgnoresTheHiddenSessionsOfT3Code() async throws {
+        _ = try await run("""
+        const names = [];
+        process.env.T3_PI_CACHE_SESSION_ID = "s";
+        extension({ on: (name) => names.push(name) });
+        process.exitCode = names.length;
+        """)
+    }
+
     private func run(_ script: String) async throws -> (events: [HookEvent], updates: [StatusLineUpdate], pid: Int32) {
         let received = HookServerTests.Received()
         let updates = HookServerTests.ReceivedUpdates()

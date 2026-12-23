@@ -67,6 +67,13 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
             case .starting, .working, .waiting, .done, .interrupted: false
             }
         }
+
+        var isFinished: Bool {
+            switch self {
+            case .done, .interrupted, .failed: true
+            case .starting, .working, .needsAttention, .waiting: false
+            }
+        }
     }
 
     let id: String

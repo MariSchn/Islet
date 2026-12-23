@@ -724,6 +724,37 @@ struct AgentSessionStoreTests {
         #expect(store.pillStatus(for: DisplaySettings())?.ring?.segments.first == .init(value: 1, tint: SessionColors.attentionTint))
     }
 
+    @Test func finishedT3CodeSessionsStayAfterTheirAgentEndsUntilTheAppQuits() {
+        var time = Date(timeIntervalSinceReferenceDate: 0)
+        var app: Int32? = 1
+        let store = AgentSessionStore(now: { time }, appPID: { $0 == "com.t3tools.t3code" ? app : nil })
+        func apply(_ kind: HookEvent.Kind, _ id: String, pid: Int32, terminal: String = "com.t3tools.t3code") {
+            store.apply(HookEvent(kind: kind, sessionID: id, prompt: "go", agent: .codex, terminal: TerminalApp(identifier: terminal), pid: pid))
+        }
+        for id in ["ended", "exited", "stopped"] { apply(.userPromptSubmit, id, pid: 10) }
+        apply(.userPromptSubmit, "terminal", pid: 10, terminal: "ghostty")
+        for id in ["ended", "exited"] { apply(.stop, id, pid: 10) }
+        apply(.stop, "terminal", pid: 10, terminal: "ghostty")
+        apply(.sessionEnd, "ended", pid: 10)
+        #expect(store.sessions.count == 4)
+        store.removeExitedSessions { $0 == 1 }
+        #expect(store.sessions.map(\.id) == ["exited", "ended"])
+        #expect(store.sessions.allSatisfy { $0.state == .done })
+
+        apply(.userPromptSubmit, "ended", pid: 11)
+        #expect(store.sessions.first { $0.id == "ended" }?.state == .working)
+        time += AgentSessionStore.remoteExpiry
+        store.removeExitedSessions { _ in true }
+        #expect(store.sessions.map(\.id) == ["ended"])
+
+        apply(.stop, "ended", pid: 11)
+        store.removeExitedSessions { $0 == 1 }
+        #expect(store.sessions.map(\.id) == ["ended"])
+        app = nil
+        store.removeExitedSessions { _ in false }
+        #expect(store.sessions.isEmpty)
+    }
+
     @Test func statusChangesAreAnnouncedOncePreferringAttention() {
         var announcer = StatusAnnouncer()
         let store = AgentSessionStore()
