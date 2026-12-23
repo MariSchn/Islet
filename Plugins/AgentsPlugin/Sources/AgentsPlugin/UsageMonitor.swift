@@ -62,7 +62,7 @@ struct AgentUsage: Sendable, Equatable, Identifiable {
     func summary(at date: Date) -> String {
         let limits = limits.map { limit in
             let reset = limit.window.timeToReset(at: date).map { ", resets in \($0.formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))" } ?? ""
-            return "\(limit.name): \(Int(limit.window.utilization.rounded()))% used\(reset)"
+            return "\(limit.name): \(SessionDetails.percentText(limit.window.utilization))% used\(reset)"
         }
         let age = isStale(at: date) ? updatedAt.map { ["Updated \($0.formatted(.relative(presentation: .numeric)))"] } ?? [] : []
         return ([agent.displayName] + limits + age).joined(separator: "\n")

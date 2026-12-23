@@ -260,7 +260,7 @@ struct SessionDetails: Sendable, Equatable, Codable {
     }
 
     static func percentText(_ value: Double) -> String {
-        String(Int(value.rounded()))
+        String(format: "%.0f", value.rounded())
     }
 }
 
