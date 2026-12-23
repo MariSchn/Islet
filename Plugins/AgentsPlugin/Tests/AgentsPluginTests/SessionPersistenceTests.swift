@@ -136,7 +136,7 @@ struct SessionPersistenceTests {
         #expect(snapshot.sessions.map(\.id) == ["s"])
     }
 
-    @Test func loadsSessionsSavedBeforeDigestsAndDismissals() throws {
+    @Test func loadsSessionsSavedByOlderVersions() throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = populatedStore()
@@ -145,10 +145,14 @@ struct SessionPersistenceTests {
         json["sessions"] = try #require(json["sessions"] as? [[String: Any]]).map { session in
             var session = session
             session["hasStatusLineModel"] = nil
+            session["requestsInTerminal"] = nil
+            session["turn"] = nil
+            session["state"] = session["id"] as? String == "local" ? ["needsAttention": ["_0": "Wants to ExitPlanMode"]] : ["working": [:]]
             session["activities"] = (session["activities"] as? [[String: Any]] ?? []).map { activity in
                 var activity = activity
-                activity["inputDigest"] = nil
-                activity["toolInput"] = ["file_path": "/a/b.swift"]
+                activity["call"] = nil
+                activity["toolName"] = "Read"
+                activity["inputDigest"] = "0a1b"
                 return activity
             }
             return session

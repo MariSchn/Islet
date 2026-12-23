@@ -616,7 +616,7 @@ struct AgentSessionStoreTests {
         let first = Task { await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "AskUserQuestion", toolInput: question)) }
         try await waitUntil { store.sessions.first?.pendingRequests.count == 1 }
 
-        store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read", agentType: "Explore"))
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read", agentType: "Explore", agentID: "explore-1"))
         store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "AskUserQuestion", toolInput: question))
         #expect(store.sessions[0].pendingRequests.count == 1)
         store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Bash"))
@@ -1115,6 +1115,31 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
     }
 
+    @Test func aLostConnectionToARemoteAgentLeavesItsPromptOpen() async throws {
+        let store = AgentSessionStore(localHost: { "mac" })
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s1", prompt: "go", host: "devbox"))
+        let reply = Task { await store.handle(HookEvent(kind: .permissionRequest, sessionID: "s1", toolName: "Bash", host: "devbox")) }
+        try await waitForPendingRequest(in: store)
+        reply.cancel()
+        #expect(await reply.value == .empty)
+        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "s1", toolName: "Bash", host: "devbox"))
+        #expect(store.sessions[0].state == .working)
+    }
+
+    @Test func aPromptWithADescriptionBelongsToTheCallThatStartedWithoutOne() {
+        let store = AgentSessionStore()
+        let push: JSONValue = .object(["command": .string("git push")])
+        let described: JSONValue = .object(["command": .string("git push"), "description": .string("Do you want to push?")])
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "s1", toolName: "Bash", toolInput: .object(["command": .string("ls")]), toolUseID: "c0", agent: .codex))
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "s1", toolName: "Bash", toolInput: push, toolUseID: "c1", agent: .codex))
+        store.apply(HookEvent(kind: .permissionRequest, sessionID: "s1", toolName: "Bash", toolInput: described, agent: .codex))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "s1", toolName: "Bash", toolInput: .object(["command": .string("ls")]), toolUseID: "c0", agent: .codex))
+        #expect(store.sessions[0].state == .needsAttention("Do you want to push?"))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "s1", toolName: "Bash", toolInput: push, toolUseID: "c1", agent: .codex))
+        #expect(store.sessions[0].state == .working)
+    }
+
     @Test func toolResultsWithdrawTheExactRequestBeforeASimilarOne() async throws {
         let store = AgentSessionStore()
         let whole: JSONValue = .object(["file_path": .string("/a")])
@@ -1126,7 +1151,7 @@ struct AgentSessionStoreTests {
 
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read", toolInput: partial))
         #expect(await second.value == .empty)
-        #expect(store.sessions[0].pendingRequests.map(\.toolInput) == [whole])
+        #expect(store.sessions[0].pendingRequests.map(\.call.input) == [whole])
         store.apply(HookEvent(kind: .stop, sessionID: "a"))
         #expect(await first.value == .empty)
     }
@@ -1216,12 +1241,12 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state == .working)
     }
 
-    @Test func handedOverRequestsWaitInTheTerminal() async throws {
+    @Test func requestsLeftToTheTerminalWaitThere() async throws {
         let store = AgentSessionStore()
         let reply = Task { await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("make")]))) }
         try await waitForPendingRequest(in: store)
 
-        store.handOverPendingRequests()
+        store.leavePendingRequestsToTerminal()
 
         #expect(await reply.value == .empty)
         #expect(store.sessions[0].pendingRequests.isEmpty)
@@ -1277,7 +1302,7 @@ struct AgentSessionStoreTests {
         async let secondReply = store.handle(second)
         try await waitForPendingRequest(in: store, count: 2)
         let requests = try #require(store.sessions.first?.pendingRequests)
-        #expect(requests.map(\.toolName) == ["Bash", "Edit"])
+        #expect(requests.map(\.call.name) == ["Bash", "Edit"])
         #expect(store.sessions.first?.state == .needsAttention("Wants to $ ls"))
 
         store.decide(UUID(), .allow)
@@ -1285,7 +1310,7 @@ struct AgentSessionStoreTests {
 
         store.decide(requests[1].id, .deny)
         #expect(await secondReply.body.contains("deny"))
-        #expect(store.sessions.first?.pendingRequest?.toolName == "Bash")
+        #expect(store.sessions.first?.pendingRequest?.call.name == "Bash")
         #expect(store.sessions.first?.state == .needsAttention("Wants to $ ls"))
 
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("ls")])))

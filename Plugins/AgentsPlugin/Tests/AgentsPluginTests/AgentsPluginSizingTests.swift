@@ -7,7 +7,7 @@ import Testing
 struct AgentsPluginSizingTests {
     @Test func contentGrowsWithSessionsUpToAScrollingMaximum() {
         func sessions(_ count: Int) -> [AgentSession] {
-            (0..<count).map { AgentSession(id: "\($0)", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now) }
+            (0..<count).map { AgentSession(id: "\($0)", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now) }
         }
         #expect(AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: false, historyLength: 8) == CGSize(width: 520, height: 130))
         #expect(AgentsPlugin.contentSize(for: sessions(1), expanded: [], showsUsage: false, historyLength: 8) == CGSize(width: 520, height: 92))
@@ -20,7 +20,7 @@ struct AgentsPluginSizingTests {
     }
 
     @Test func expandedRowsShowAtMostTheConfiguredNumberOfActions() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         session.activities = (0..<10).map { index in ActivityEntry(event: HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Grep", toolInput: .object(["pattern": .string("\(index)")])), at: .now, isComplete: true) }
         let three = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsUsage: false, historyLength: 3).height
         let five = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsUsage: false, historyLength: 5).height
@@ -40,24 +40,24 @@ struct AgentsPluginSizingTests {
     }
 
     @Test func pendingRequestsMakeRowsTaller() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         let plain = AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 8).height
-        session.pendingRequests = [PendingRequest(toolName: "Bash", toolInput: .object(["command": .string("ls")]))!]
+        session.pendingRequests = [PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("ls")])))!]
         let permission = AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 8).height
         #expect(permission > plain)
-        session.pendingRequests = [PendingRequest(toolName: "AskUserQuestion", toolInput: .object([
+        session.pendingRequests = [PendingRequest(ToolCall(name: "AskUserQuestion", input: .object([
             "questions": .array([
                 .object(["question": .string("Which?"), "options": .array([.object(["label": .string("A")]), .object(["label": .string("B")]), .object(["label": .string("C")])])]),
                 .object(["question": .string("Multi?"), "multiSelect": .bool(true), "options": .array([.object(["label": .string("X")])])]),
             ]),
-        ]))!]
+        ])))!]
         let question = AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 8).height
         #expect(question > permission)
         #expect(question <= AgentsPlugin.maxContentHeight)
     }
 
     @Test func expandedRowsGrowWithActivityAndPlan() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         let collapsed = AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 8).height
         let empty = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsUsage: false, historyLength: 8).height
         #expect(empty > collapsed)
@@ -69,7 +69,7 @@ struct AgentsPluginSizingTests {
     }
 
     @Test func expandedRowsGrowWhenTheSessionHasACost() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         let without = AgentsPlugin.detailHeight(for: session, historyLength: 8)
         session.details.costUSD = 1.23
         session.details.linesAdded = 120
@@ -82,9 +82,9 @@ struct AgentsPluginSizingTests {
 
     private func questionRequest(options: Int, multiSelect: Bool = false) -> PendingRequest {
         let labels = (0..<options).map { JSONValue.object(["label": .string("O\($0)")]) }
-        return PendingRequest(toolName: "AskUserQuestion", toolInput: .object([
+        return PendingRequest(ToolCall(name: "AskUserQuestion", input: .object([
             "questions": .array([.object(["question": .string("Q?"), "header": .string("H"), "multiSelect": .bool(multiSelect), "options": .array(labels)])]),
-        ]))!
+        ])))!
     }
 
     @Test func questionsWithoutHeaderOnlyReserveTheLinesTheyNeed() {

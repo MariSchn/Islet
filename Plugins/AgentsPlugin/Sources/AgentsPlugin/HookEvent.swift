@@ -200,36 +200,9 @@ struct HookEvent: Sendable, Equatable, Decodable {
     }
 
     var activityDescription: String? {
-        toolDescription.map { description in agentType.map { "\($0): \(description)" } ?? description }
-    }
-
-    private var toolDescription: String? {
-        guard let toolName else { return nil }
-        let input = toolInput
-        func file(_ key: String) -> String? {
-            input?[key]?.stringValue.map { ($0 as NSString).lastPathComponent }
-        }
-        let command = Self.command(in: input)
-        switch toolName {
-        case "Read": return file("file_path").map { "Read \($0)" } ?? "Read"
-        case "Edit", "MultiEdit": return file("file_path").map { "Edit \($0)" } ?? "Edit"
-        case "Write": return file("file_path").map { "Write \($0)" } ?? "Write"
-        case "NotebookEdit": return file("notebook_path").map { "Edit \($0)" } ?? "Edit notebook"
-        case "Bash", "Shell", "shell", "exec_command": return input?["description"]?.stringValue ?? command.map { "$ \($0)" } ?? "Run command"
-        case "apply_patch": return "Apply patch"
-        case "Grep": return input?["pattern"]?.stringValue.map { "Search \($0)" } ?? "Search"
-        case "Glob": return input?["pattern"]?.stringValue.map { "Find \($0)" } ?? "Find files"
-        case "WebFetch": return input?["url"]?.stringValue.map { "Fetch \($0)" } ?? "Fetch"
-        case "WebSearch": return input?["query"]?.stringValue.map { "Search web: \($0)" } ?? "Search web"
-        case "Task", "Agent": return input?["description"]?.stringValue.map { "Agent: \($0)" } ?? "Run agent"
-        default: return input?["toolSummary"]?.stringValue ?? toolName
-        }
-    }
-
-    static func command(in input: JSONValue?) -> String? {
-        guard let value = input?["command"] else { return nil }
-        if let string = value.stringValue { return string }
-        return value.arrayValue?.compactMap(\.stringValue).joined(separator: " ")
+        guard toolName != nil else { return nil }
+        let description = ToolCall(self).description
+        return agentType.map { "\($0): \(description)" } ?? description
     }
 }
 

@@ -21,7 +21,7 @@ struct HookEventTests {
         #expect(HookEvent(kind: .preToolUse, sessionID: "x", toolName: "Mystery").activityDescription == "Mystery")
         let codexShell = HookEvent(kind: .preToolUse, sessionID: "x", toolName: "shell", toolInput: .object(["command": .array([.string("ls"), .string("-la")])]))
         #expect(codexShell.activityDescription == "$ ls -la")
-        #expect(PendingRequest(toolName: "shell", toolInput: codexShell.toolInput)?.kind == .permission(tool: "shell", detail: "ls -la"))
+        #expect(PendingRequest(ToolCall(codexShell))?.kind == .permission(tool: "shell", detail: "ls -la"))
         #expect(HookEvent(kind: .preToolUse, sessionID: "x", toolName: "apply_patch").activityDescription == "Apply patch")
         #expect(try HookEvent.decode(Data(#"{"session_id":"a","hook_event_name":"Stop"}"#.utf8), agent: "codex").agent == .codex)
         #expect(try HookEvent.decode(Data(#"{"session_id":"a","hook_event_name":"Stop"}"#.utf8), agent: "unknown").agent == .claudeCode)
@@ -210,7 +210,7 @@ struct HookEventTests {
     @Test func decodesTheModelAndRecognizesGeminiSessions() throws {
         let event = try HookEvent.decode(Data(#"{"session_id":"a","hook_event_name":"SessionStart","model":"gemini-3-pro"}"#.utf8), agent: "codex")
         #expect(event.model == "gemini-3-pro")
-        var session = AgentSession(id: "a", agent: .codex, state: .starting, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "a", agent: .codex, turn: .starting, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         #expect(!session.isGeminiModel)
         session.details.model = "Gemini 3 Pro"
         #expect(session.isGeminiModel)

@@ -281,7 +281,7 @@ final class AgentsController {
     func stop() async {
         saveTask?.cancel()
         saveTask = nil
-        store.handOverPendingRequests()
+        store.leavePendingRequestsToTerminal()
         persistence?.save(snapshot())
         await server.stop()
         interruptions.stop()

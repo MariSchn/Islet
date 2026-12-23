@@ -9,15 +9,15 @@ struct MuteTests {
         return AgentsController(token: "t", home: directory, port: 0, alerts: .silent)
     }
 
-    private func session(_ id: String, state: AgentSession.State = .done) -> AgentSession {
-        AgentSession(id: id, agent: .claudeCode, host: nil, cwd: "/tmp/\(id)", task: nil, activity: nil, state: state, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+    private func session(_ id: String, notice: String? = nil) -> AgentSession {
+        AgentSession(id: id, agent: .claudeCode, host: nil, cwd: "/tmp/\(id)", task: nil, activity: nil, turn: .ended, notice: notice, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
     }
 
     @Test func alertsForMutedSessionsAreNotForwarded() {
         let controller = makeController()
         controller.toggleMute("a")
         #expect(!controller.shouldAlert(.finished(session("a"))))
-        #expect(!controller.shouldAlert(.needsAttention(session("a", state: .needsAttention("x")))))
+        #expect(!controller.shouldAlert(.needsAttention(session("a", notice: "x"))))
         #expect(controller.shouldAlert(.finished(session("b"))))
         controller.toggleMute("a")
         #expect(controller.shouldAlert(.finished(session("a"))))

@@ -5,13 +5,13 @@ import Testing
 struct PermissionDecisionTests {
     @Test func allowAlwaysEchoesTheSuggestion() throws {
         let suggestion = Self.suggestion(destination: "localSettings", rules: [("Bash", "rm -rf node_modules")])
-        let request = try #require(PendingRequest(toolName: "Bash", toolInput: .object(["command": .string("rm -rf node_modules")]), permissionSuggestions: [suggestion]))
+        let request = try #require(PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("rm -rf node_modules")])), permissionSuggestions: [suggestion]))
         let reply = PermissionDecision.allowAlways.reply(for: request)
         #expect(reply.body == #"{"hookSpecificOutput":{"decision":{"behavior":"allow","updatedPermissions":[{"behavior":"allow","destination":"localSettings","rules":[{"ruleContent":"rm -rf node_modules","toolName":"Bash"}],"type":"addRules"}]},"hookEventName":"PermissionRequest"}}"#)
     }
 
     @Test func allowAlwaysWithoutARuleMatchesAllow() throws {
-        let request = try #require(PendingRequest(toolName: "Bash", toolInput: .object(["command": .string("ls")])))
+        let request = try #require(PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("ls")]))))
         #expect(request.alwaysAllowRule == nil)
         #expect(PermissionDecision.allowAlways.reply(for: request) == PermissionDecision.allow.reply(for: request))
     }
@@ -25,7 +25,7 @@ struct PermissionDecisionTests {
             "session": "Bash(rm -rf node_modules), Read for this session",
         ]
         for (destination, description) in destinations {
-            let request = try #require(PendingRequest(toolName: "Bash", toolInput: nil, permissionSuggestions: [Self.suggestion(destination: destination, rules: rules)]))
+            let request = try #require(PendingRequest(ToolCall(name: "Bash"), permissionSuggestions: [Self.suggestion(destination: destination, rules: rules)]))
             #expect(request.alwaysAllowDescription == description)
         }
     }
@@ -35,7 +35,7 @@ struct PermissionDecisionTests {
         let denyRule = Self.suggestion(behavior: "deny", destination: "session", rules: [("Bash", "ls")])
         let match = Self.suggestion(destination: "session", rules: [("Bash", "ls")])
         let later = Self.suggestion(destination: "userSettings", rules: [("Read", nil)])
-        let request = try #require(PendingRequest(toolName: "Bash", toolInput: nil, permissionSuggestions: [setMode, denyRule, match, later]))
+        let request = try #require(PendingRequest(ToolCall(name: "Bash"), permissionSuggestions: [setMode, denyRule, match, later]))
         #expect(request.alwaysAllowRule == match)
         #expect(request.alwaysAllowDescription == "Bash(ls) for this session")
     }
@@ -44,8 +44,8 @@ struct PermissionDecisionTests {
         let input: JSONValue = .object([
             "questions": .array([.object(["question": .string("Which?"), "options": .array([.object(["label": .string("A")])])])]),
         ])
-        let request = try #require(PendingRequest(toolName: "AskUserQuestion", toolInput: input, permissionSuggestions: [Self.suggestion(destination: "localSettings", rules: [("AskUserQuestion", nil)])]))
-        #expect(request.isQuestion)
+        let request = try #require(PendingRequest(ToolCall(name: "AskUserQuestion", input: input), permissionSuggestions: [Self.suggestion(destination: "localSettings", rules: [("AskUserQuestion", nil)])]))
+        #expect(request.call.isQuestion)
         #expect(request.alwaysAllowRule == nil)
         #expect(request.alwaysAllowDescription == nil)
     }

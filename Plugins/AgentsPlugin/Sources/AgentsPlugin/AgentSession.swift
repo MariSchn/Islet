@@ -47,7 +47,16 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         }
     }
 
-    enum State: Sendable, Equatable, Codable {
+    /// How far the main agent is with the last prompt.
+    enum Turn: Sendable, Equatable, Codable {
+        case starting
+        case working
+        case ended
+        case interrupted
+        case failed(String)
+    }
+
+    enum State: Sendable, Equatable, Decodable {
         case starting
         case working
         case needsAttention(String)
@@ -93,10 +102,12 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     var hasStatusLineModel = false
     var task: String?
     var activity: String?
-    var state: State
+    var turn: Turn
     var isSeen = false
     var pendingRequests: [PendingRequest] = []
     var requestsInTerminal: [TerminalRequest] = []
+    /// Why the agent waits for the user when the prompt itself is unknown.
+    var notice: String?
     var backgroundTasks: [BackgroundTask] = []
     var activities: [ActivityEntry] = []
     var plan: String?
@@ -107,15 +118,26 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, agent, host, isRemote, isUnreachable, terminal, tty, pid, tmux, transcriptPath, model, cwd, title, hasStatusLineTitle, hasStatusLineModel
-        case task, activity, state, isSeen, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
+        case task, activity, turn, isSeen, requestsInTerminal, notice, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
+    }
+
+    var state: State {
+        if case .failed(let reason) = turn { return .failed(reason) }
+        if let reason = pendingRequests.first?.attentionReason ?? requestsInTerminal.first?.reason ?? notice { return .needsAttention(reason) }
+        switch turn {
+        case .starting: return .starting
+        case .working: return .working
+        case .ended: return backgroundTasks.isEmpty ? .done : .waiting
+        case .interrupted: return .interrupted
+        case .failed(let reason): return .failed(reason)
+        }
     }
 
     var pendingRequest: PendingRequest? { pendingRequests.first }
 
-    mutating func completeOpenActivities() {
-        for index in activities.indices where !activities[index].isComplete {
-            activities[index].isComplete = true
-        }
+    /// The tool calls that wait for an answer.
+    var askingCalls: [ToolCall] {
+        pendingRequests.map(\.call) + requestsInTerminal.map(\.call)
     }
 
     var displayName: String {
@@ -130,11 +152,6 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         guard let cwd, !cwd.isEmpty else { return agent.displayName }
         return (cwd as NSString).lastPathComponent
     }
-}
-
-struct TerminalRequest: Sendable, Equatable {
-    var toolName: String
-    var toolInput: JSONValue?
 }
 
 struct SessionDetails: Sendable, Equatable, Codable {
@@ -244,6 +261,10 @@ struct SessionDetails: Sendable, Equatable, Codable {
 }
 
 extension AgentSession {
+    private enum LegacyKeys: String, CodingKey {
+        case state
+    }
+
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -263,7 +284,20 @@ extension AgentSession {
         hasStatusLineModel = try container.decodeIfPresent(Bool.self, forKey: .hasStatusLineModel) ?? false
         task = try container.decodeIfPresent(String.self, forKey: .task)
         activity = try container.decodeIfPresent(String.self, forKey: .activity)
-        state = try container.decode(State.self, forKey: .state)
+        requestsInTerminal = try container.decodeIfPresent([TerminalRequest].self, forKey: .requestsInTerminal) ?? []
+        notice = try container.decodeIfPresent(String.self, forKey: .notice)
+        if let turn = try container.decodeIfPresent(Turn.self, forKey: .turn) {
+            self.turn = turn
+        } else {
+            switch try decoder.container(keyedBy: LegacyKeys.self).decode(State.self, forKey: .state) {
+            case .starting: turn = .starting
+            case .working: turn = .working
+            case .needsAttention(let reason): (turn, notice) = (.working, reason)
+            case .waiting, .done: turn = .ended
+            case .interrupted: turn = .interrupted
+            case .failed(let reason): turn = .failed(reason)
+            }
+        }
         isSeen = try container.decodeIfPresent(Bool.self, forKey: .isSeen) ?? false
         backgroundTasks = try container.decodeIfPresent([BackgroundTask].self, forKey: .backgroundTasks) ?? []
         activities = try container.decodeIfPresent([ActivityEntry].self, forKey: .activities) ?? []

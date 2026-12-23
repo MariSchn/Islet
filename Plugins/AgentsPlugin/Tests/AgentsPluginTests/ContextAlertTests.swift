@@ -23,7 +23,7 @@ struct ContextAlertTests {
     }
 
     private static func session(_ percentage: Double) -> AgentSession {
-        var session = AgentSession(id: "s", agent: .claudeCode, host: nil, cwd: "/tmp/proj", task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "s", agent: .claudeCode, host: nil, cwd: "/tmp/proj", task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         session.details.contextPercentage = percentage
         return session
     }

@@ -22,7 +22,7 @@ struct BackgroundTask: Sendable, Equatable, Codable {
         switch event.toolName {
         case "Bash":
             guard let id = response.backgroundTaskID else { return nil }
-            self.init(id: id, toolUseID: event.toolUseID, label: "Waiting: \(description ?? HookEvent.command(in: input).map { "$ \($0)" } ?? "background command")")
+            self.init(id: id, toolUseID: event.toolUseID, label: "Waiting: \(description ?? ToolCall(event).command.map { "$ \($0)" } ?? "background command")")
         case "Agent", "Task":
             guard response.status == "async_launched", let id = response.agentID else { return nil }
             self.init(id: id, toolUseID: event.toolUseID, label: "Waiting for agent: \(description ?? "background agent")")
