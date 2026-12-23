@@ -11,6 +11,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         case permissionRequest = "PermissionRequest"
         case permissionDenied = "PermissionDenied"
         case notification = "Notification"
+        case elicitationResult = "ElicitationResult"
         case stop = "Stop"
         case stopFailure = "StopFailure"
         case other
@@ -74,6 +75,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         case reason
         case permissionSuggestions = "permission_suggestions"
         case title = "session_title"
+        case isInterruption = "interrupted"
     }
 
     init(kind: Kind, sessionID: String, cwd: String? = nil, transcriptPath: String? = nil, toolName: String? = nil, toolInput: JSONValue? = nil, toolUseID: String? = nil, toolResponse: ToolResponse? = nil, prompt: String? = nil, message: String? = nil, notificationType: String? = nil, source: String? = nil, permissionMode: String? = nil, agentType: String? = nil, agentID: String? = nil, error: String? = nil, lastAssistantMessage: String? = nil, reason: String? = nil, permissionSuggestions: [JSONValue]? = nil, agent: AgentSession.Agent = .claudeCode, host: String? = nil, terminal: TerminalApp? = nil, tty: String? = nil, pid: Int32? = nil, tmux: TmuxLocation? = nil, title: String? = nil) {
@@ -128,6 +130,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         reason = try? container.decodeIfPresent(String.self, forKey: .reason)
         permissionSuggestions = try? container.decode([JSONValue].self, forKey: .permissionSuggestions)
         title = (try? container.decodeIfPresent(String.self, forKey: .title)).flatMap { $0.isEmpty ? nil : $0 }
+        isInterruption = (try? container.decode(Bool.self, forKey: .isInterruption)) ?? false
     }
 
     static func decode(_ data: Data, agent: String? = nil, eventName: String? = nil, host: String? = nil, isRemote: Bool = false, terminal: String? = nil, tty: String? = nil, pid: String? = nil, tmux: String? = nil, tmuxPane: String? = nil, title: String? = nil, branch: String? = nil, model: String? = nil, effort: String? = nil, permissionMode: String? = nil, lastPrompt: (String) -> String? = TranscriptReader.lastAntigravityPrompt(at:), parent: (String) -> String? = TranscriptReader.antigravityParent(at:), cursorParent: (String) -> String? = { _ in nil }) throws -> HookEvent {
@@ -135,7 +138,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         var event = switch agent {
         case .antigravity: try JSONDecoder().decode(AntigravityPayload.self, from: data).event(named: eventName ?? "", lastPrompt: isRemote ? { _ in nil } : lastPrompt, parent: isRemote ? { _ in nil } : parent)
         case .cursor: try JSONDecoder().decode(CursorPayload.self, from: data).event(named: eventName ?? "", parent: cursorParent)
-        case .claudeCode, .codex: try JSONDecoder().decode(HookEvent.self, from: data)
+        case .claudeCode, .codex, .pi: try JSONDecoder().decode(HookEvent.self, from: data)
         }
         event.agent = agent
         event.host = isRemote ? host.flatMap { $0.isEmpty ? nil : $0 } ?? "remote" : host

@@ -40,7 +40,7 @@ Some plugins need a one-time setup:
 
 | Plugin | Setup |
 | --- | --- |
-| Agents | Under **Settings › Agents**, click **Connect** next to Claude Code, Codex or Antigravity and restart running sessions. For Claude usage limits, also connect the status line. |
+| Agents | Under **Settings › Agents**, click **Connect** next to Claude Code, Codex, Antigravity or Pi and restart running sessions. For Claude usage limits, also connect the status line. |
 | Media, Calendar, Downloads | Allow access when macOS asks. |
 | GitHub | Install the [GitHub CLI](https://cli.github.com) with `brew install gh` and run `gh auth login`. |
 | Scripts | Install the `islet` command under **Settings › Scripts**. |
@@ -70,7 +70,7 @@ They are ordinary plugins on the same API as yours. Turn off the ones you don't 
 
 <img src="docs/assets/agents.png" alt="The Agents screen: Claude usage limits and today's cost, a session asking to run a test command with Allow, Always allow and Deny buttons, a working session and a finished Codex session on a remote host">
 
-Every **Claude Code**, **Codex** and **Antigravity** session, live:
+Every **Claude Code**, **Codex**, **Antigravity** and **Pi** session, live:
 
 - Allow or deny permission requests and answer questions from the notch.
 - See each session's state, current tool call, model, context use, cost, branch and pull request.
@@ -198,7 +198,7 @@ To start one, run the `/new-plugin` skill in Claude Code or follow the [getting 
 
 Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests.
 
-To follow your agents, Islet adds a small hook script to `~/.claude`, `~/.codex` or `~/.gemini` that forwards session events to Islet on your Mac (`127.0.0.1`). The optional status line connection wraps your Claude Code status line command and keeps showing your own status line. Both are removed again with **Disconnect**. See [SECURITY.md](SECURITY.md) for details.
+To follow your agents, Islet adds a small script to `~/.claude`, `~/.codex`, `~/.gemini` or `~/.pi` that forwards session events to Islet on your Mac (`127.0.0.1`). The optional status line connection wraps your Claude Code status line command and keeps showing your own status line. Both are removed again with **Disconnect**. See [SECURITY.md](SECURITY.md) for details.
 
 <br>
 

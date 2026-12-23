@@ -83,6 +83,7 @@ struct StatusLineUpdateTests {
         let missingEffort = try StatusLineUpdate.decode(Data(#"{"session_id":"s","model":{"display_name":"Opus 4.7"},"fast_mode":true,"context_window":{"used_percentage":12}}"#.utf8))
         #expect(missingEffort.details == SessionDetails(contextPercentage: 12, model: "Opus 4.7", effort: nil, fastMode: true))
         #expect(missingEffort.details.badgeText == "Opus 4.7 · fast")
+        #expect(SessionDetails(model: "Opus 4.7", effort: "off").badgeText == "Opus 4.7")
 
         let zero = try StatusLineUpdate.decode(Data(#"{"session_id":"s","context_window":{"used_percentage":0}}"#.utf8))
         let one = try StatusLineUpdate.decode(Data(#"{"session_id":"s","context_window":{"used_percentage":1}}"#.utf8))

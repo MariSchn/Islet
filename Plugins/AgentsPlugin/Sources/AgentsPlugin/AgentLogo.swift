@@ -7,6 +7,7 @@ struct AgentLogo: View {
         case codex
         case gemini
         case cursor
+        case pi
     }
 
     private static let claudeColor = Color(red: 0.85, green: 0.47, blue: 0.34)
@@ -14,6 +15,7 @@ struct AgentLogo: View {
     private static let codex = image(named: "codex", isTemplate: false)
     private static let gemini = image(named: "gemini", isTemplate: false)
     private static let cursor = image(named: "cursor", withExtension: "png", isTemplate: false)
+    private static let pi = image(named: "pi", isTemplate: false)
 
     let kind: Kind
 
@@ -31,6 +33,8 @@ struct AgentLogo: View {
             original(Self.gemini)
         case .cursor:
             original(Self.cursor)
+        case .pi:
+            original(Self.pi)
         }
     }
 
