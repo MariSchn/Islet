@@ -14,7 +14,9 @@ struct UsageWindow: Sendable, Equatable {
     }
 
     func merged(with newer: UsageWindow) -> UsageWindow {
-        guard let current = resetsAt, let next = newer.resetsAt else { return newer }
+        guard let current = resetsAt else { return newer }
+        // An unused window has no reset, so this is from before the known one started.
+        guard let next = newer.resetsAt else { return self }
         if next > current.addingTimeInterval(Self.resetTolerance) { return newer }
         if next < current.addingTimeInterval(-Self.resetTolerance) { return self }
         return newer.utilization >= utilization ? newer : self
