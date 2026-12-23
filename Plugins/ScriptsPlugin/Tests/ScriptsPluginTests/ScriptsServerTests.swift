@@ -113,6 +113,29 @@ struct ScriptsServerTests {
         #expect(store.activities.count == 1)
     }
 
+    @Test func commandReachesIsletDirectlyWhenAProxyIsConfigured() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "ScriptsServerTests." + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let announcements = Announcements()
+        let controller = ScriptsController(token: "secret", storageDirectory: directory, port: try freePort(), announce: { announcements.items.append($0) }, saveToken: { _ in })
+        await controller.start()
+        defer { Task { await controller.stop() } }
+        let command = IsletCommand(port: controller.port, tokenFile: directory.appending(path: "token"), directory: directory)
+        try command.install()
+        try "secret".write(to: command.tokenFile, atomically: true, encoding: .utf8)
+
+        let process = Process()
+        process.executableURL = command.url
+        process.arguments = ["run", "job", "--", "true"]
+        process.environment = ["PATH": "/usr/bin:/bin", "http_proxy": "http://127.0.0.1:1"]
+        await withCheckedContinuation { continuation in
+            process.terminationHandler = { _ in continuation.resume() }
+            try! process.run()
+        }
+        #expect(announcements.items.map(\.text) == ["job finished"])
+        #expect(controller.store.activities.isEmpty)
+    }
+
     private func freePort() throws -> UInt16 {
         let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         defer { Darwin.close(socket) }

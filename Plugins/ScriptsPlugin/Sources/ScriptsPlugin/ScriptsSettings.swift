@@ -10,7 +10,7 @@ struct ScriptsSettings: View {
     }
 
     private var curlExample: String {
-        "curl -s -X POST -H \"Authorization: Bearer $(cat '\(controller.tokenFile.path)')\" -d '{\"id\":\"demo\",\"text\":\"Hello\"}' http://127.0.0.1:\(controller.port)/activity"
+        "curl --noproxy '*' -s -X POST -H \"Authorization: Bearer $(cat '\(controller.tokenFile.path)')\" -d '{\"id\":\"demo\",\"text\":\"Hello\"}' http://127.0.0.1:\(controller.port)/activity"
     }
 
     var body: some View {

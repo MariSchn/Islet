@@ -542,11 +542,27 @@ struct HookInstallerTests {
         #expect(FileManager.default.fileExists(atPath: capture.path))
     }
 
-    private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil) throws -> String {
+    @Test func scriptReachesIsletDirectlyWhenAProxyIsConfigured() async throws {
+        let received = HookServerTests.Received()
+        let installer = HookInstaller(directory: try makeInstaller().directory, port: HookServerTests().freePort(), token: "secret")
+        let server = HookServer(port: installer.port, token: installer.token) { event in
+            await received.add(event)
+            return .empty
+        }
+        try await server.start()
+        defer { Task { await server.stop() } }
+        try installer.install()
+        try "proxy = http://127.0.0.1:1\n".write(to: installer.directory.appending(path: ".curlrc"), atomically: true, encoding: .utf8)
+
+        _ = try runScript(installer, event: "Stop", environment: ["HOME": installer.directory.path, "http_proxy": "http://127.0.0.1:1"])
+        #expect(await received.events.map(\.kind) == [.stop])
+    }
+
+    private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil, environment: [String: String] = [:]) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [installer.scriptURL.path]
-        process.environment = ["PATH": installer.directory.path + ":/usr/bin:/bin"]
+        process.environment = environment.merging(["PATH": installer.directory.path + ":/usr/bin:/bin"]) { $1 }
         let input = Pipe()
         let output = Pipe()
         process.standardInput = input
