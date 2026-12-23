@@ -1,4 +1,6 @@
 import CoreGraphics
+import Foundation
+import IsletTestSupport
 import Testing
 @testable import DownloadsPlugin
 
@@ -30,5 +32,24 @@ struct DownloadsSizingTests {
     @Test func heightStopsGrowingAtTheMaximum() {
         #expect(height(active: 0, recent: 8) == padding + 8 * recent + 7 * spacing)
         #expect(height(active: 3, recent: 8) == padding + 320)
+    }
+
+    @Test func theScreenFillsTheSize() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "DownloadsSizingTests." + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let recent = RecentDownloads(directory: folder)
+        let monitor = DownloadMonitor(folder: folder, recent: recent)
+        for name in ["1.pdf", "2.pdf", "3.pdf.crdownload", "4.pdf.crdownload"] {
+            try Data(count: 10).write(to: folder.appending(path: name))
+        }
+        recent.add(folder.appending(path: "1.pdf"))
+        recent.add(folder.appending(path: "2.pdf"))
+        #expect(abs(unusedHeight(of: DownloadsPlugin.contentSize(activeCount: 0, recentCount: 2, accessDenied: false), showing: DownloadsScreen(monitor: monitor, recent: recent))) <= 1)
+
+        monitor.start()
+        defer { monitor.stop() }
+        try await waitUntil { monitor.downloads.count == 2 }
+        #expect(abs(unusedHeight(of: DownloadsPlugin.contentSize(activeCount: 2, recentCount: 2, accessDenied: false), showing: DownloadsScreen(monitor: monitor, recent: recent))) <= 1)
     }
 }

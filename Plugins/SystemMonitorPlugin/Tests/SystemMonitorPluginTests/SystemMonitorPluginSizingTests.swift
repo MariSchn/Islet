@@ -1,4 +1,5 @@
 import Foundation
+import IsletTestSupport
 import Testing
 @testable import SystemMonitorPlugin
 
@@ -24,5 +25,14 @@ struct SystemMonitorPluginSizingTests {
         monitor.enabledRows = [.battery, .disk, .cpu]
         #expect(monitor.visibleRows == [.cpu, .disk, .battery])
         #expect(SystemMonitorPlugin.contentSize(for: monitor.visibleRows) == CGSize(width: 420, height: 24 + 3 * 28))
+    }
+
+    @Test func theScreenFillsTheSize() {
+        let monitor = SystemMonitor(sampler: SystemSampler(reader: FakeSystemReader()))
+        monitor.apply(SystemSample(cpuPercent: 12, memoryUsed: 1, memoryTotal: 2, memoryPressure: .normal, networkIn: 1, networkOut: 1, disk: DiskSpace(free: 1, total: 2), battery: BatteryState(percent: 50, isCharging: false, isPluggedIn: false), thermalState: .nominal, topProcesses: (1...3).map { ProcessUsage(pid: $0, name: "Process \($0)", cpuPercent: 5) }))
+        for rows in [SystemRow.allCases, [.cpu], [.network, .disk], [.processes]] {
+            monitor.enabledRows = Set(rows)
+            #expect(abs(unusedHeight(of: SystemMonitorPlugin.contentSize(for: rows), showing: SystemScreen(monitor: monitor))) <= 1)
+        }
     }
 }

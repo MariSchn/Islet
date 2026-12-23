@@ -12,6 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "TimerPlugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "TimerPluginTests", dependencies: ["TimerPlugin"])
+        .testTarget(name: "TimerPluginTests", dependencies: ["TimerPlugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )

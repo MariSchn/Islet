@@ -12,6 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "MediaPlugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "MediaPluginTests", dependencies: ["MediaPlugin"])
+        .testTarget(name: "MediaPluginTests", dependencies: ["MediaPlugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )

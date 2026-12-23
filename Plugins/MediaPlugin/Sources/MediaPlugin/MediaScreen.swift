@@ -440,7 +440,7 @@ private struct ToggleButton: View {
     }
 }
 
-private struct PlaylistBrowser: View {
+struct PlaylistBrowser: View {
     let controller: MediaController
 
     var body: some View {

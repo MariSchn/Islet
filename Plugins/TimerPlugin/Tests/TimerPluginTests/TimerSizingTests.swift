@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import IsletCore
+import IsletTestSupport
 import Testing
 @testable import TimerPlugin
 
@@ -22,6 +23,19 @@ struct TimerSizingTests {
         #expect(TimerPlugin.contentSize(mode: .pomodoro, timerCount: 3) == TimerPlugin.contentSize(mode: .pomodoro, timerCount: 0))
         #expect(TimerPlugin.contentSize(mode: .stopwatch, timerCount: 0) == CGSize(width: 380, height: header + 48 + 52 + 10))
         #expect(TimerPlugin.contentSize(mode: .stopwatch, timerCount: 3) == TimerPlugin.contentSize(mode: .stopwatch, timerCount: 0))
+    }
+
+    @Test func theScreenFillsTheSize() {
+        let store = TimerStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        for mode in TimerMode.allCases {
+            store.mode = mode
+            #expect(abs(unusedHeight(of: TimerPlugin.contentSize(mode: mode, timerCount: 0), showing: TimerScreen(store: store))) <= 1)
+        }
+        store.mode = .timers
+        for count in 1...4 {
+            store.startTimer(minutes: count)
+            #expect(abs(unusedHeight(of: TimerPlugin.contentSize(mode: .timers, timerCount: count), showing: TimerScreen(store: store))) <= 1)
+        }
     }
 
     @Test func contentSizeFollowsTheModeAndTimers() async throws {
