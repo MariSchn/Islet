@@ -229,7 +229,7 @@ private struct Timeline: View {
     private var isActive: Bool { isHovering || scrubFraction != nil }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        TimelineView(.animation(minimumInterval: 0.25, paused: !nowPlaying.isPlaying)) { context in
             let played = self.fraction(at: context.date)
             VStack(spacing: 4) {
                 GeometryReader { proxy in
