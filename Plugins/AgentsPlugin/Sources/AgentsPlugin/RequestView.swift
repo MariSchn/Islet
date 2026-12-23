@@ -1,10 +1,13 @@
 import SwiftUI
 
 struct RequestView: View {
+    private static let detailFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+
     let request: PendingRequest
     @Binding var begunAnswers: QuestionAnswers?
     let showTerminal: () -> Void
     let decide: (PermissionDecision) -> Void
+    @State private var hiddenLines = 0
 
     var body: some View {
         switch request.kind {
@@ -12,11 +15,14 @@ struct RequestView: View {
             VStack(alignment: .leading, spacing: AgentsPlugin.requestSpacing) {
                 ScrollView {
                     Text(detail ?? request.call.name)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(Font(Self.detailFont))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .onScrollGeometryChange(for: Int.self) { geometry in
+                    Int(((geometry.contentSize.height - geometry.visibleRect.maxY) / AgentsPlugin.lineHeight(of: Self.detailFont)).rounded())
+                } action: { hiddenLines = $1 }
                 .frame(height: AgentsPlugin.requestDetailHeight)
                 .help(detail ?? request.call.name)
                 HStack(spacing: AgentsPlugin.requestSpacing) {
@@ -26,6 +32,12 @@ struct RequestView: View {
                             .help(request.alwaysAllowDescription ?? "")
                     }
                     RequestButton("Deny", systemImage: "xmark", tint: .red) { decide(.deny) }
+                    if hiddenLines > 0 {
+                        Spacer(minLength: 0)
+                        Label(hiddenLines == 1 ? "1 more line" : "\(hiddenLines) more lines", systemImage: "arrow.down")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(.vertical, AgentsPlugin.requestPadding)

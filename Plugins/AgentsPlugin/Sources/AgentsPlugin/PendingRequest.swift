@@ -100,9 +100,10 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Everything that isn't known to be described by one value is shown as it is, so that nobody allows what they can't see.
     private static func permissionDetail(of call: ToolCall) -> String? {
-        switch call.name {
-        case "Bash", "shell", "exec_command": call.command
+        let detail: String? = switch call.name {
+        case "Bash", "Shell", "shell", "exec_command", "apply_patch": call.command
         case "Read", "Edit", "MultiEdit", "Write": call.input?["file_path"]?.stringValue
         case "NotebookEdit": call.input?["notebook_path"]?.stringValue
         case "WebFetch": call.input?["url"]?.stringValue
@@ -110,6 +111,7 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
         case "Task", "Agent": call.input?["description"]?.stringValue
         default: nil
         }
+        return detail ?? call.input.flatMap { $0 == .null || $0 == .object([:]) ? nil : $0.json }
     }
 }
 
@@ -149,9 +151,6 @@ enum PermissionDecision: Sendable, Equatable {
                 "decision": .object(decision),
             ]),
         ])
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let data = (try? encoder.encode(output)) ?? Data("{}".utf8)
-        return HookReply(body: String(decoding: data, as: UTF8.self))
+        return HookReply(body: output.json)
     }
 }
