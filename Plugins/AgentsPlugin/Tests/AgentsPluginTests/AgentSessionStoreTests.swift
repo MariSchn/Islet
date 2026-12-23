@@ -1160,11 +1160,11 @@ struct AgentSessionStoreTests {
         let remove: JSONValue = .object(["command": .string("rm -rf build")])
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Clean up", permissionMode: "auto"))
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: remove, permissionMode: "auto", agentType: "Explore", agentID: "explore-1"))
-        #expect(store.sessions[0].state == .working)
+        #expect(store.sessions[0].state == .needsAttention("Wants to $ rm -rf build"))
         store.apply(HookEvent(kind: .notification, sessionID: "a", message: "Claude needs your permission to use Bash", notificationType: "permission_prompt"))
 
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read", toolInput: .object(["file_path": .string("/x")]), agentType: "general-purpose", agentID: "general-1"))
-        #expect(store.sessions[0].state == .needsAttention("Claude needs your permission to use Bash"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to $ rm -rf build"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: remove, agentType: "Explore", agentID: "explore-1"))
         #expect(store.sessions[0].state == .working)
     }
@@ -1272,14 +1272,15 @@ struct AgentSessionStoreTests {
         #expect(store.sessions.first?.pendingRequests.isEmpty == true)
     }
 
-    @Test func autoModePermissionRequestsAreLeftToTheAgent() async {
+    @Test func autoModePermissionRequestsAreAnsweredInTheTerminal() async {
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Fix the build"))
         let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")]), permissionMode: "auto"))
         #expect(reply == .empty)
         #expect(store.sessions.first?.pendingRequests.isEmpty == true)
+        #expect(store.sessions.first?.state == .needsAttention("Wants to $ rm -rf build"))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")]), permissionMode: "auto"))
         #expect(store.sessions.first?.state == .working)
-        #expect(store.sessions.first?.activity == "$ rm -rf build")
         let question = HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "AskUserQuestion", toolInput: .object(["questions": .array([.object(["question": .string("Which?"), "options": .array([.object(["label": .string("A")])])])])]), permissionMode: "auto")
         async let answer = store.handle(question)
         try? await waitForPendingRequest(in: store)

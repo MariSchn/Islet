@@ -199,9 +199,10 @@ final class AgentSessionStore {
             _ = Self.removeRequestInTerminal(matching: event, from: &session)
             Self.record(event, in: &session, at: timestamp)
         case .permissionRequest:
-            let isAnsweredInTerminal = event.agent == .codex && answersCodexPermissionsInTerminal
             let request = event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
-            if let request, event.isInAutoMode, case .permission = request.kind {
+            // In auto mode, Claude Code shows some of its prompts only after the hook has replied, and doesn't let the hook answer them.
+            let isAnsweredInTerminal = event.agent == .codex ? answersCodexPermissionsInTerminal : event.isInAutoMode && request?.isQuestion == false
+            if let request, event.agent == .codex, event.isInAutoMode {
                 session.activity = session.activity ?? event.activityDescription
                 if !waitsForAnswerInTerminal || event.agentID == nil {
                     session.state = .working
@@ -211,7 +212,7 @@ final class AgentSessionStore {
                 session.pendingRequests.insert(request, at: session.pendingRequests.firstIndex { !$0.isAnswerable } ?? session.pendingRequests.endIndex)
                 session.state = .needsAttention(Self.attentionReason(for: session.pendingRequests[0]))
             } else {
-                session.state = .needsAttention(event.activityDescription.map(Self.attentionReason) ?? "Needs permission")
+                session.state = .needsAttention(request.map(Self.attentionReason) ?? event.activityDescription.map(Self.attentionReason) ?? "Needs permission")
                 if let toolName = event.toolName {
                     session.requestsInTerminal.append(TerminalRequest(toolName: toolName, toolInput: event.toolInput))
                 }
@@ -219,7 +220,7 @@ final class AgentSessionStore {
         case .notification:
             switch event.notificationType {
             case "permission_prompt":
-                guard session.pendingRequests.isEmpty else { break }
+                guard session.pendingRequests.isEmpty, !waitsForAnswerInTerminal else { break }
                 session.state = .needsAttention(event.message ?? "Needs permission")
             case "elicitation_dialog":
                 guard session.pendingRequests.isEmpty else { break }
