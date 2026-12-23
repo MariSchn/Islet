@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observeShortcutSetting() {
         withObservationTracking {
-            settings.isShortcutUnavailable = !hotKey.register(settings.openShortcut)
+            hotKey.register(settings.openShortcut)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observeShortcutSetting()

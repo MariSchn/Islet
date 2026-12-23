@@ -38,7 +38,6 @@ public final class AppSettings {
     public var opensAnnouncingPlugin: Bool {
         didSet { save(opensAnnouncingPlugin, forKey: Keys.opensAnnouncingPlugin) }
     }
-    public var isShortcutUnavailable = false
 
     private let defaults: UserDefaults?
 

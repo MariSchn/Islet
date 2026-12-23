@@ -5,6 +5,7 @@ import SwiftUI
 struct NotchSettings: View {
     @Bindable var settings: AppSettings
     @State private var displays = NotchDisplay.connected()
+    @State private var isShortcutUsedByMacOS = false
 
     private var placementOptions: [NotchDisplayPlacement] {
         var options: [NotchDisplayPlacement] = [.builtIn, .primary, .all]
@@ -63,8 +64,8 @@ struct NotchSettings: View {
                     Text(shortcut.displayName).tag(shortcut)
                 }
             }
-            if settings.isShortcutUnavailable {
-                Label("Another app already uses this shortcut. Choose a different one.", systemImage: "exclamationmark.triangle.fill")
+            if isShortcutUsedByMacOS {
+                Label("macOS uses this shortcut too. If it doesn't open the notch, choose a different one, or turn it off in System Settings under Keyboard › Keyboard Shortcuts.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
             Toggle("Open the plugin whose announcement is showing", isOn: $settings.opensAnnouncingPlugin)
@@ -103,6 +104,10 @@ struct NotchSettings: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             displays = NotchDisplay.connected()
+        }
+        .onChange(of: settings.openShortcut, initial: true) { isShortcutUsedByMacOS = settings.openShortcut.isUsedByMacOS }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isShortcutUsedByMacOS = settings.openShortcut.isUsedByMacOS
         }
     }
 }

@@ -23,20 +23,17 @@ public final class GlobalHotKey {
         }
     }
 
-    @discardableResult
-    public func register(_ shortcut: NotchShortcut) -> Bool {
+    public func register(_ shortcut: NotchShortcut) {
         unregister()
-        guard let key = shortcut.carbonKey else { return true }
-        guard installHandlerIfNeeded() else { return false }
+        guard let key = shortcut.carbonKey, installHandlerIfNeeded() else { return }
         var ref: EventHotKeyRef?
         let id = EventHotKeyID(signature: hotKeySignature, id: 1)
         let status = RegisterEventHotKey(key.code, key.modifiers, id, GetApplicationEventTarget(), 0, &ref)
         guard status == noErr, let ref else {
             Self.logger.error("Failed to register the shortcut \(shortcut.rawValue, privacy: .public): \(status)")
-            return false
+            return
         }
         hotKeyRef = ref
-        return true
     }
 
     fileprivate func pressed() {
@@ -99,6 +96,18 @@ extension NotchShortcut {
         case .controlOptionN: (UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey))
         case .controlCommandN: (UInt32(kVK_ANSI_N), UInt32(controlKey | cmdKey))
         case .controlOptionI: (UInt32(kVK_ANSI_I), UInt32(controlKey | optionKey))
+        }
+    }
+
+    /// Whether macOS uses it for something itself. There is no way to see the shortcuts of other apps.
+    var isUsedByMacOS: Bool {
+        guard let key = carbonKey else { return false }
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let shortcuts = list?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return shortcuts.contains { shortcut in
+            shortcut[kHISymbolicHotKeyEnabled] as? Bool == true
+                && shortcut[kHISymbolicHotKeyCode] as? UInt32 == key.code
+                && shortcut[kHISymbolicHotKeyModifiers] as? UInt32 == key.modifiers
         }
     }
 }
