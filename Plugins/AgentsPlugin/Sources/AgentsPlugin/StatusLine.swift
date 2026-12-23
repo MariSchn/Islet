@@ -136,8 +136,8 @@ struct StatusLineInstaller: Sendable {
     }
 
     init?(agent: AgentSession.Agent, home: URL, port: UInt16, token: String) {
-        guard let path = agent.statusLinePath else { return nil }
-        self.init(agent: agent, directory: home.appending(path: path, directoryHint: .isDirectory), port: port, token: token)
+        guard let folder = agent.profile.statusLineFolder else { return nil }
+        self.init(agent: agent, directory: home.appending(path: folder, directoryHint: .isDirectory), port: port, token: token)
     }
 
     var scriptURL: URL { directory.appending(path: Self.scriptName) }

@@ -3,7 +3,6 @@ import Foundation
 struct HookInstaller: Sendable {
     static let scriptName = "islet-hook.sh"
     static let stalledName = "islet-hook.stalled"
-    static let antigravityHookName = "islet"
     private static let scriptPlaceholder = "__ISLET_SCRIPT__"
 
     let agent: AgentSession.Agent
@@ -19,44 +18,25 @@ struct HookInstaller: Sendable {
     }
 
     init(agent: AgentSession.Agent, home: URL, port: UInt16, token: String) {
-        self.init(agent: agent, directory: home.appending(path: agent.hookPath, directoryHint: .isDirectory), port: port, token: token)
+        self.init(agent: agent, directory: home.appending(path: agent.profile.hookFolder, directoryHint: .isDirectory), port: port, token: token)
     }
+
+    private var hooks: AgentProfile.Hooks? { agent.profile.hooks }
 
     var events: [String] {
-        switch agent {
-        case .claudeCode: ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied", "Notification", "Stop", "StopFailure"]
-        case .codex: ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"]
-        case .antigravity: ["PreInvocation", "PostToolUse", "Stop"]
-        case .cursor: Array(Self.cursorEvents.keys).sorted()
-        case .pi: []
+        switch hooks {
+        case .groups(let events), .named(_, let events): events
+        case .flat(let events): events.keys.sorted()
+        case nil: []
         }
     }
 
-    static let cursorEvents = ["sessionStart": "SessionStart", "sessionEnd": "SessionEnd", "beforeSubmitPrompt": "UserPromptSubmit", "preToolUse": "PreToolUse", "postToolUse": "PostToolUse", "postToolUseFailure": "PostToolUseFailure", "subagentStart": "SubagentStart", "stop": "Stop"]
-
-    var settingsFileName: String {
-        switch agent {
-        case .claudeCode, .pi: "settings.json"
-        case .codex, .antigravity, .cursor: "hooks.json"
-        }
-    }
-
-    private var remoteDirectoryExpression: String {
-        switch agent {
-        case .claudeCode: "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-        case .codex: "${CODEX_HOME:-$HOME/.codex}"
-        case .antigravity: "$HOME/.gemini/config"
-        case .cursor: "$HOME/.cursor"
-        case .pi: "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
-        }
-    }
-
-    var scriptURL: URL { directory.appending(path: agent == .pi ? "extensions/islet.js" : Self.scriptName) }
-    var settingsURL: URL { directory.appending(path: settingsFileName) }
+    var settingsURL: URL { directory.appending(path: agent.profile.hookFile) }
+    var scriptURL: URL { hooks == nil ? settingsURL : directory.appending(path: Self.scriptName) }
     private var settingsFile: SettingsFile { SettingsFile(url: settingsURL) }
 
     var script: String {
-        (agent == .pi ? ScriptTemplate.piExtension : .hook).filled(agent: agent, port: port, token: token)
+        agent.profile.script.filled(agent: agent, port: port, token: token)
     }
 
     func remoteInstallCommand(code: String, scriptHash: String) -> String {
@@ -71,15 +51,17 @@ struct HookInstaller: Sendable {
     static func remoteInstallScript(for installers: [HookInstaller]) -> String {
         var script = ScriptTemplate.remoteInstall.text
         for installer in installers {
-            if installer.agent == .pi {
-                script += "[ -d \"\(installer.remoteDirectoryExpression)\" ] && install_extension \"\(installer.remoteDirectoryExpression)\" \(installer.script.trimmingCharacters(in: .newlines).shellQuoted)\n"
-                continue
+            let profile = installer.agent.profile
+            guard let folder = profile.remoteHookFolder else { continue }
+            if profile.installationFolder != nil { script += "[ -d \"\(folder)\" ] && " }
+            let content = installer.script.trimmingCharacters(in: .newlines).shellQuoted
+            if profile.hooks == nil {
+                script += "install_extension \"\(folder)\" \(profile.hookFile) \(content)\n"
+            } else {
+                let hooks = installer.events.reduce(into: [String: Any]()) { $0[$1] = installer.hook(for: $1, script: scriptPlaceholder) }
+                let data = try! JSONSerialization.data(withJSONObject: hooks, options: [.sortedKeys, .withoutEscapingSlashes])
+                script += "install_hooks \"\(folder)\" \(profile.hookFile) \(content) \(String(decoding: data, as: UTF8.self).shellQuoted)\n"
             }
-            let entries = installer.events.reduce(into: [String: Any]()) { $0[$1] = hookEntry(for: $1, script: scriptPlaceholder) }
-            let data = try! JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys, .withoutEscapingSlashes])
-            let arguments = "\"\(installer.remoteDirectoryExpression)\" \(installer.settingsFileName) \(installer.script.trimmingCharacters(in: .newlines).shellQuoted) \(String(decoding: data, as: UTF8.self).shellQuoted)"
-            let condition = installer.agent == .claudeCode ? "" : "[ -d \"\(installer.remoteDirectoryExpression)\" ] && "
-            script += "\(condition)install_hooks \(arguments)\n"
         }
         script += "echo \"Restart agent sessions on this machine to report them to Islet.\"\n"
         return script
@@ -94,23 +76,29 @@ struct HookInstaller: Sendable {
     }
 
     private var hasAnyHooks: Bool {
-        if agent == .pi { return FileManager.default.fileExists(atPath: scriptURL.path) }
-        if agent == .antigravity {
-            return (try? settingsFile.read())??[Self.antigravityHookName] != nil
+        guard let hooks else { return FileManager.default.fileExists(atPath: scriptURL.path) }
+        guard let settings = try? settingsFile.read() else { return false }
+        switch hooks {
+        case .groups, .flat:
+            let installed = settings["hooks"] as? [String: Any]
+            return events.contains { !Self.isletHooks(in: installed?[$0]).isEmpty }
+        case .named(let name, _):
+            return settings[name] != nil
         }
-        guard let settings = try? settingsFile.read(), let hooks = settings["hooks"] as? [String: Any] else { return false }
-        return events.contains { !Self.isletHooks(in: hooks[$0]).isEmpty }
     }
 
     private var hasAllHooks: Bool {
-        if agent == .pi { return hasAnyHooks }
-        if agent == .antigravity {
-            guard let hook = (try? settingsFile.read())??[Self.antigravityHookName] as? [String: Any] else { return false }
-            return NSDictionary(dictionary: hook).isEqual(to: antigravityHook)
-        }
-        guard let settings = try? settingsFile.read(), let hooks = settings["hooks"] as? [String: Any] else { return false }
-        return events.allSatisfy { event in
-            Self.isletHooks(in: hooks[event]).contains { NSDictionary(dictionary: $0).isEqual(to: hookEntry(for: event)) }
+        guard let hooks else { return true }
+        guard let settings = try? settingsFile.read() else { return false }
+        switch hooks {
+        case .groups, .flat:
+            let installed = settings["hooks"] as? [String: Any]
+            return events.allSatisfy { event in
+                Self.isletHooks(in: installed?[event]).contains { NSDictionary(dictionary: $0).isEqual(to: hook(for: event, script: scriptURL.path)) }
+            }
+        case .named(let name, _):
+            guard let installed = settings[name] as? [String: Any] else { return false }
+            return NSDictionary(dictionary: installed).isEqual(to: namedHook)
         }
     }
 
@@ -123,69 +111,76 @@ struct HookInstaller: Sendable {
         guard FileManager.default.createFile(atPath: scriptURL.path, contents: Data(script.utf8), attributes: [.posixPermissions: 0o700]) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        guard agent != .pi else { return }
+        guard let hooks else { return }
 
         var settings = try settingsFile.read() ?? [:]
-        if agent == .antigravity {
-            settings[Self.antigravityHookName] = antigravityHook
-            try settingsFile.write(settings)
-            return
+        switch hooks {
+        case .groups, .flat:
+            var installed = settings["hooks"] as? [String: Any] ?? [:]
+            for event in events {
+                installed[event] = Self.withoutIsletHooks(installed[event]) + [entry(for: event)]
+            }
+            settings["hooks"] = installed
+        case .named(let name, _):
+            settings[name] = namedHook
         }
-        var hooks = settings["hooks"] as? [String: Any] ?? [:]
-        for event in events {
-            var groups = Self.withoutIsletHooks(hooks[event])
-            let entry: [String: Any] = agent == .cursor ? hookEntry(for: event) : ["hooks": [hookEntry(for: event)]]
-            groups.append(entry)
-            hooks[event] = groups
-        }
-        settings["hooks"] = hooks
-        if agent == .cursor, settings["version"] == nil { settings["version"] = 1 }
+        if case .flat = hooks, settings["version"] == nil { settings["version"] = 1 }
         try settingsFile.write(settings)
     }
 
     func uninstall() throws {
-        if agent == .antigravity {
-            if var settings = try settingsFile.read(), settings[Self.antigravityHookName] != nil {
-                settings[Self.antigravityHookName] = nil
+        switch hooks {
+        case .groups, .flat:
+            if var settings = try settingsFile.read(), var installed = settings["hooks"] as? [String: Any] {
+                for (event, value) in installed where !Self.isletHooks(in: value).isEmpty {
+                    let kept = Self.withoutIsletHooks(value)
+                    installed[event] = kept.isEmpty ? nil : kept
+                }
+                settings["hooks"] = installed
+                if case .groups = hooks, installed.isEmpty { settings["hooks"] = nil }
                 try settingsFile.write(settings)
             }
-        } else if agent != .pi, var settings = try settingsFile.read(), var hooks = settings["hooks"] as? [String: Any] {
-            for (event, value) in hooks {
-                guard let groups = value as? [Any], !Self.isletHooks(in: groups).isEmpty else { continue }
-                let kept = Self.withoutIsletHooks(groups)
-                hooks[event] = kept.isEmpty ? nil : kept
+        case .named(let name, _):
+            if var settings = try settingsFile.read(), settings[name] != nil {
+                settings[name] = nil
+                try settingsFile.write(settings)
             }
-            settings["hooks"] = hooks.isEmpty && agent != .cursor ? nil : hooks
-            try settingsFile.write(settings)
+        case nil:
+            break
         }
         try? FileManager.default.removeItem(at: scriptURL)
         try? FileManager.default.removeItem(at: directory.appending(path: Self.stalledName))
     }
 
-    private func hookEntry(for event: String) -> [String: Any] {
-        guard agent == .cursor, let name = Self.cursorEvents[event] else { return Self.hookEntry(for: event, script: scriptURL.path) }
-        let quoted = scriptURL.path.shellQuoted
-        return name == "SessionEnd" ? ["command": "\(quoted) 2 \(name)", "timeout": 3] : ["command": "\(quoted) 2 \(name)", "timeout": 5]
+    private var namedHook: [String: Any] {
+        events.reduce(into: [:]) { $0[$1] = [entry(for: $1)] }
     }
 
-    static func hookEntry(for event: String, script: String) -> [String: Any] {
-        let quoted = script.shellQuoted
-        switch event {
-        case "PermissionRequest":
-            let seconds = Int(HookServer.replyTimeout.components.seconds)
-            return ["type": "command", "command": "\(quoted) \(seconds)", "timeout": seconds + 5]
-        case "SessionEnd":
-            return ["type": "command", "command": "\(quoted) 2", "timeout": 3]
-        default:
-            return ["type": "command", "command": quoted, "timeout": 10]
+    /// What the list of an event gets.
+    private func entry(for event: String) -> [String: Any] {
+        let hook = hook(for: event, script: scriptURL.path)
+        switch hooks {
+        case .groups: return ["hooks": [hook]]
+        case .named where event == "PostToolUse": return ["matcher": "*", "hooks": [hook]]
+        case .flat, .named, nil: return hook
         }
     }
 
-    var antigravityHook: [String: Any] {
-        let quoted = scriptURL.path.shellQuoted
-        return events.reduce(into: [String: Any]()) { hook, event in
-            let entry: [String: Any] = ["type": "command", "command": "\(quoted) 2 \(event)", "timeout": 5]
-            hook[event] = event == "PostToolUse" ? [["matcher": "*", "hooks": [entry]]] : [entry]
+    private func hook(for event: String, script: String) -> [String: Any] {
+        let script = script.shellQuoted
+        switch (hooks, event) {
+        case (.flat(let names), _):
+            let name = names[event] ?? event
+            return ["command": "\(script) 2 \(name)", "timeout": name == "SessionEnd" ? 3 : 5]
+        case (.named, _):
+            return ["type": "command", "command": "\(script) 2 \(event)", "timeout": 5]
+        case (_, "PermissionRequest"):
+            let seconds = Int(HookServer.replyTimeout.components.seconds)
+            return ["type": "command", "command": "\(script) \(seconds)", "timeout": seconds + 5]
+        case (_, "SessionEnd"):
+            return ["type": "command", "command": "\(script) 2", "timeout": 3]
+        default:
+            return ["type": "command", "command": script, "timeout": 10]
         }
     }
 

@@ -47,7 +47,8 @@ ISLET_SETTINGS
   echo "Islet hooks installed in $dir."
 }
 install_extension() {
-  mkdir -p "$1/extensions"
-  (umask 077 && printf '%s\n' "$2" > "$1/extensions/islet.js")
+  file="$1/$2"
+  mkdir -p "${file%/*}"
+  (umask 077 && printf '%s\n' "$3" > "$file")
   echo "Islet extension installed in $1."
 }

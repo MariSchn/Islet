@@ -33,20 +33,8 @@ struct AgentsSettings: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Connecting adds a small script to the agent's settings folder, so the agent reports its sessions to Islet. Restart sessions that are already running. Nothing leaves your Mac.")
-                if controller.isAvailable(.codex) {
-                    Text("Codex also needs its hooks feature turned on in ~/.codex/config.toml, and the hooks trusted once with /hooks. Codex shows a permission prompt either in Islet or in its terminal or editor, never both. When you answer them there, Islet still tells you when Codex needs you.")
-                }
-                if controller.isAvailable(.claudeCode) {
-                    Text("In auto mode, Claude Code's permission prompts can only be answered in its terminal or editor.")
-                }
-                if controller.isAvailable(.antigravity) {
-                    Text("Antigravity can't ask for permission through hooks, so answer its prompts in the terminal.")
-                }
-                if controller.isAvailable(.cursor) {
-                    Text("Cursor's approval prompts don't reach Islet, so answer them in Cursor.")
-                }
-                if controller.isAvailable(.pi) {
-                    Text("Islet tells you when a Pi extension asks you something, but you answer it in Pi.")
+                ForEach(controller.availableAgents, id: \.self) { agent in
+                    Text(agent.profile.settingsNote)
                 }
             }
         }
