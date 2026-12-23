@@ -112,7 +112,7 @@ struct PiExtensionTests {
         import fs from "node:fs";
         import { syncBuiltinESMExports } from "node:module";
         const { default: extension } = await import(process.argv[2]);
-        const port = "\(installer.hexPort)";
+        const port = "\(String(format: "%04X", port))";
         const handlers = {};
         extension({
           on: (name, handler) => { handlers[name] = handler; },
