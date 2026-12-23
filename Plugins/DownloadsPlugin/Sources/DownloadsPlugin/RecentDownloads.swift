@@ -48,7 +48,7 @@ struct RecentDownload: Identifiable, Codable, Equatable, Sendable {
     mutating func resolveBookmark() -> Bool {
         guard let bookmark else { return false }
         var stale = false
-        guard let resolved = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI], bookmarkDataIsStale: &stale) else {
+        guard let resolved = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &stale) else {
             return false
         }
         let canonical = Self.canonical(resolved)
