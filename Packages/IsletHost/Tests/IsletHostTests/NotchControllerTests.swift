@@ -459,6 +459,36 @@ struct NotchControllerTests {
         #expect(controller.visibleSecondaryPills.map(\.id) == ["test.other3", "test.other4", "test.other2"])
     }
 
+    @Test func openingAnotherPluginKeepsTheOrderOfTheCircles() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let controller = makeController()
+        controller.settings.pillSelection = .mostImportant
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        let second = try await harness.registerSecond(in: registry)
+        var third: StubPlugin?
+        try await registry.register(manifest: PluginManifest(id: "test.third", displayName: "Third", systemImage: "square")) { context in
+            let plugin = StubPlugin(context: context)
+            third = plugin
+            return plugin
+        }
+        for plugin in [stub, second, try #require(third)] {
+            plugin.context.pillStatus = PillStatus(text: "working", priority: .info)
+        }
+        await Task.yield()
+        #expect(registry.selectedID == "test.stub")
+        #expect(controller.pillOwnerID == "test.third")
+        #expect(controller.secondaryPills.map(\.id) == ["test.second", "test.stub"])
+
+        controller.expand()
+        await Task.yield()
+        controller.collapse()
+        await Task.yield()
+        #expect(controller.pillOwnerID == "test.third")
+        #expect(controller.secondaryPills.map(\.id) == ["test.second", "test.stub"])
+    }
+
     @Test func expandingWithoutAPillKeepsTheSelection() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()

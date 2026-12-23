@@ -13,21 +13,21 @@ public final class NotchController {
     }
     public private(set) var isExpanded = false {
         didSet {
+            if isExpanded, !oldValue {
+                if let id = pendingSelectionID ?? announcerID ?? pillOwnerID {
+                    registry?.select(id)
+                }
+                pendingSelectionID = nil
+            }
             if isExpanded != oldValue {
                 registry?.setNotchExpanded(isExpanded, by: self)
             }
-            if !isExpanded {
+            if isExpanded {
+                dismissAnnouncement()
+            } else {
                 hoverHoldSize = nil
                 secondaryPillHoldSize = nil
                 isPinned = false
-            } else {
-                if !oldValue {
-                    if let id = pendingSelectionID ?? announcerID ?? pillOwnerID {
-                        registry?.select(id)
-                    }
-                    pendingSelectionID = nil
-                }
-                dismissAnnouncement()
             }
         }
     }
