@@ -328,7 +328,7 @@ private struct DetailChip: View {
         .foregroundStyle(style)
         .lineLimit(1)
         .frame(maxWidth: 160)
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize()
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.white.opacity(0.12)))
