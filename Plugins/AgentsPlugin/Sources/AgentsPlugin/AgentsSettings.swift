@@ -65,7 +65,7 @@ struct AgentsSettings: View {
                 Label("The status line was changed outside Islet, so live usage limits and session names no longer arrive. Reconnecting keeps your new status line.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else if controller.showsUsage, controller.usage.usage(of: .claudeCode) == nil {
-                Text("The limits appear once Claude Code checks your usage, for example with /usage.")
+                Text("Claude Code hasn't reported any limits yet.")
                     .foregroundStyle(.secondary)
             }
             if controller.isAvailable(.antigravity), let state = controller.statusLineStates[.antigravity] {
@@ -76,7 +76,7 @@ struct AgentsSettings: View {
         } header: {
             Text("Usage Limits")
         } footer: {
-            Text("Claude Code reports usage limits only on Pro and Max plans: live to its status line in a terminal, and otherwise whenever it checks your usage, for example with /usage or in its IDE extension. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
+            Text("Claude Code reports usage limits only on Pro and Max plans: live to its status line in a terminal, and otherwise when Islet asks it after a reply or when you open the Agents screen. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
         }
 
         Section {

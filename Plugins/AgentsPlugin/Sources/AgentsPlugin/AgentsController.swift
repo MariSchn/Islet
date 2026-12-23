@@ -17,7 +17,10 @@ final class AgentsController {
     let usage: UsageMonitor
     var showsUsage: Bool {
         get { usage.isEnabled }
-        set { usage.isEnabled = newValue }
+        set {
+            usage.isEnabled = newValue
+            refreshUsage()
+        }
     }
     func visibleUsage(of agent: AgentSession.Agent) -> UsageLimits? {
         guard usage.isEnabled, let current = usage.usage(of: agent) else { return nil }
@@ -83,7 +86,7 @@ final class AgentsController {
         self.saveDelay = saveDelay
         let store = AgentSessionStore()
         self.store = store
-        self.usage = usage ?? UsageMonitor(isEnabled: showsUsage)
+        self.usage = usage ?? UsageMonitor(isEnabled: showsUsage, check: { await UsageCheck.run(for: $0, home: home) })
         self.home = home
         self.port = port
         self.token = token
@@ -102,7 +105,8 @@ final class AgentsController {
                 await usage.record(sessionID: update.sessionID, cost: cost, sessionDuration: update.details.duration)
             }
         } handler: { event in
-            await store.handle(event)
+            if event.kind == .stop || event.kind == .stopFailure { await usage.refresh(event.agent) }
+            return await store.handle(event)
         }
         let alerter = SessionAlerter(settings: alerts)
         self.alerter = alerter
@@ -206,6 +210,13 @@ final class AgentsController {
         questions.track(store.sessions)
         processes.start()
         usage.startReadingCache(at: home.appending(path: ".claude.json"))
+        refreshUsage()
+    }
+
+    func refreshUsage() {
+        for agent in installedHooks {
+            usage.refresh(agent)
+        }
     }
 
     func isAvailable(_ agent: AgentSession.Agent) -> Bool {

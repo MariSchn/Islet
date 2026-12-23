@@ -136,7 +136,10 @@ public final class AgentsPlugin: IsletPlugin {
                 context.announce(announcement)
             }
         }
-        context.observe({ [unowned context] in context.isScreenVisible }) { controller.store.isScreenVisible = $0 }
+        context.observe({ [unowned context] in context.isScreenVisible }) { isVisible in
+            controller.store.isScreenVisible = isVisible
+            if isVisible { controller.refreshUsage() }
+        }
     }
 
     public func activate() async throws {

@@ -80,6 +80,26 @@ struct ControllerLifecycleTests {
         await second.stop()
     }
 
+    @Test func aFinishedReplyRefreshesTheLimitsOfItsAgent() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let port = HookServerTests().freePort()
+        let limits = UsageLimits(fiveHour: UsageWindow(utilization: 64, resetsAt: nil), sevenDay: .unused)
+        let controller = AgentsController(token: "t", home: directory, port: port, alerts: .silent, usage: UsageMonitor(isEnabled: true, check: { _ in (limits, .now) }))
+        await controller.start()
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(HookServer.hookPath)")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        for event in ["UserPromptSubmit", "Stop"] {
+            #expect(controller.usageBarCount == 0)
+            request.httpBody = Data(#"{"session_id":"s","hook_event_name":"\#(event)"}"#.utf8)
+            _ = try await URLSession.shared.data(for: request)
+        }
+        try await waitUntil { controller.visibleUsage(of: .claudeCode) == limits }
+        #expect(controller.usageBarCount == 1)
+        await controller.stop()
+    }
+
     @Test func onlyClaudeCodeSessionsCountTowardsTheDailyCost() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -55,6 +55,22 @@ struct UsageTests {
     }
 
     @MainActor
+    @Test func onlyANewerCheckLowersLimitsThatWereResetEarly() {
+        let clock = Date(timeIntervalSince1970: 1_000_000)
+        let monitor = UsageMonitor(isEnabled: true, now: { clock })
+        let fiveHour = UsageWindow(utilization: 97, resetsAt: clock.addingTimeInterval(3600))
+        let weekly = UsageWindow(utilization: 73, resetsAt: clock.addingTimeInterval(86_400))
+        monitor.receive(UsageLimits(fiveHour: fiveHour, sevenDay: weekly), from: .claudeCode, asOf: clock.addingTimeInterval(-60))
+
+        let reset = UsageLimits(fiveHour: nil, sevenDay: UsageWindow(utilization: 0, resetsAt: weekly.resetsAt))
+        monitor.receive(reset, from: .claudeCode, asOf: clock.addingTimeInterval(-90))
+        #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: fiveHour, sevenDay: weekly))
+
+        monitor.receive(reset, from: .claudeCode, asOf: clock.addingTimeInterval(-30))
+        #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: .unused, sevenDay: reset.sevenDay))
+    }
+
+    @MainActor
     @Test func theMonitorReadsClaudeCodesCacheOnlyWhileEnabled() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "UsageTests." + UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -77,6 +93,49 @@ struct UsageTests {
         #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: .unused, sevenDay: UsageWindow(utilization: 12, resetsAt: nil)))
         #expect(monitor.updatedAt[.claudeCode] == Date(timeIntervalSince1970: 1_000_000))
         #expect(disabled.usage(of: .claudeCode) == nil)
+    }
+
+    @MainActor
+    @Test func theMonitorAsksForLimitsThatAreOlderThanAMinute() async throws {
+        actor Checks {
+            var count = 0
+            func next() -> Double {
+                count += 1
+                return Double(count)
+            }
+        }
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var clock = start
+        let checks = Checks()
+        let monitor = UsageMonitor(isEnabled: true, now: { clock }, check: { _ in
+            (UsageLimits(fiveHour: UsageWindow(utilization: await checks.next(), resetsAt: nil), sevenDay: nil), start)
+        })
+        func waitForLimits(_ utilization: Double) async throws {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while monitor.usage(of: .claudeCode)?.fiveHour?.utilization != utilization {
+                try #require(ContinuousClock.now < deadline)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
+        monitor.refresh(.claudeCode)
+        monitor.refresh(.claudeCode)
+        try await waitForLimits(1)
+        #expect(monitor.updatedAt[.claudeCode] == start)
+
+        clock = start.addingTimeInterval(90)
+        monitor.receive(UsageLimits(fiveHour: UsageWindow(utilization: 50, resetsAt: nil), sevenDay: nil), from: .claudeCode)
+        clock = start.addingTimeInterval(140)
+        monitor.refresh(.claudeCode)
+        clock = start.addingTimeInterval(150)
+        monitor.isEnabled = false
+        monitor.refresh(.claudeCode)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await checks.count == 1)
+
+        monitor.isEnabled = true
+        monitor.refresh(.claudeCode)
+        try await waitForLimits(2)
     }
 
     @Test func hiddenLimitsAreDroppedAndTheBarDisappearsWithoutAny() {

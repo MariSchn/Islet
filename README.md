@@ -40,7 +40,7 @@ Some plugins need a one-time setup:
 
 | Plugin | Setup |
 | --- | --- |
-| Agents | Under **Settings › Agents**, click **Connect** next to Claude Code, Codex, Antigravity or Pi and restart running sessions. For Claude usage limits, also connect the status line. |
+| Agents | Under **Settings › Agents**, click **Connect** next to Claude Code, Codex, Antigravity or Pi and restart running sessions. For Claude usage limits, also turn on **Show Claude usage limits**. |
 | Media, Calendar, Downloads | Allow access when macOS asks. |
 | GitHub | Install the [GitHub CLI](https://cli.github.com) with `brew install gh` and run `gh auth login`. |
 | Scripts | Install the `islet` command under **Settings › Scripts**. |
@@ -196,7 +196,7 @@ To start one, run the `/new-plugin` skill in Claude Code or follow the [getting 
 
 ## Privacy
 
-Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests.
+Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests, and the Agents plugin asks Claude Code for your usage limits if you show them.
 
 To follow your agents, Islet adds a small script to `~/.claude`, `~/.codex`, `~/.gemini` or `~/.pi` that forwards session events to Islet on your Mac (`127.0.0.1`). The optional status line connection wraps your Claude Code status line command and keeps showing your own status line. Both are removed again with **Disconnect**. See [SECURITY.md](SECURITY.md) for details.
 
@@ -248,7 +248,7 @@ No. The hook only forwards events to Islet and gives up within a second if Islet
 <details>
 <summary><b>Why are my Claude usage limits not showing?</b></summary>
 <br>
-Claude Code only reports them for Pro and Max plans, and only to its status line. Connect the status line under <b>Settings › Agents</b> and turn on <b>Show Claude usage limits</b>.
+Claude Code only reports them for Pro and Max plans. Turn on <b>Show Claude usage limits</b> under <b>Settings › Agents</b>, and make sure <code>claude</code> is in <code>~/.local/bin</code>, <code>/opt/homebrew/bin</code> or <code>/usr/local/bin</code>.
 </details>
 
 <details>

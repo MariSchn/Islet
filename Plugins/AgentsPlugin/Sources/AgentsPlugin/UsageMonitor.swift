@@ -69,7 +69,11 @@ struct AntigravityQuota: Sendable, Equatable {
 @MainActor
 @Observable
 final class UsageMonitor {
+    typealias Check = @Sendable (AgentSession.Agent) async -> (usage: UsageLimits, fetchedAt: Date)?
+
     static let staleAge: TimeInterval = 10 * 60
+    /// Claude Code repeats its last answer for a minute anyway.
+    static let checkInterval: TimeInterval = 60
     static let cachePollInterval: Duration = .seconds(10)
 
     var isEnabled: Bool
@@ -82,13 +86,16 @@ final class UsageMonitor {
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var costResetTask: Task<Void, Never>?
     @ObservationIgnored private var cacheTask: Task<Void, Never>?
+    @ObservationIgnored private var checkedAt: [AgentSession.Agent: Date] = [:]
+    @ObservationIgnored private let check: Check
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
 
-    init(isEnabled: Bool = false, now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
+    init(isEnabled: Bool = false, now: @escaping () -> Date = Date.init, calendar: Calendar = .current, check: @escaping Check = { _ in nil }) {
         self.isEnabled = isEnabled
         self.now = now
         self.calendar = calendar
+        self.check = check
         costs = CostTracker(calendar: calendar)
     }
 
@@ -128,17 +135,29 @@ final class UsageMonitor {
         scheduleCostReset()
     }
 
+    /// Reports without a date come from status lines, which repeat old values in idle sessions.
     func receive(_ usage: UsageLimits, from agent: AgentSession.Agent, asOf date: Date? = nil) {
         guard !usage.isEmpty else { return }
-        let date = date ?? now()
-        if date > updatedAt[agent] ?? .distantPast {
-            updatedAt[agent] = date
-        }
-        let known = latest[agent]
+        let previous = updatedAt[agent] ?? .distantPast
+        updatedAt[agent] = max(previous, date ?? now())
+        // Limits can be reset early, so the newest check may also lower them.
+        let known = date.map { $0 > previous } == true ? nil : latest[agent]
         let merged = UsageLimits(fiveHour: Self.merge(known?.fiveHour, usage.fiveHour), sevenDay: Self.merge(known?.sevenDay, usage.sevenDay))
-        guard merged != known else { return }
+        guard merged != latest[agent] else { return }
         latest[agent] = merged
         scheduleExpiry()
+    }
+
+    /// An agent that runs in an editor or another app reports no limits by itself.
+    func refresh(_ agent: AgentSession.Agent) {
+        let date = now()
+        let latest = max(updatedAt[agent] ?? .distantPast, checkedAt[agent] ?? .distantPast)
+        guard isEnabled, date.timeIntervalSince(latest) >= Self.checkInterval else { return }
+        checkedAt[agent] = date
+        Task {
+            guard let report = await check(agent) else { return }
+            receive(report.usage, from: agent, asOf: report.fetchedAt)
+        }
     }
 
     func startReadingCache(at url: URL) {
