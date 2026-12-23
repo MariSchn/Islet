@@ -32,9 +32,9 @@ struct MuteTests {
         var contextAlert = ContextAlert()
         var hot = session("a")
         hot.details.contextPercentage = 90
-        #expect(contextAlert.announcements(for: [hot], muted: ["a"]).isEmpty)
+        #expect(contextAlert.announcement(for: [hot], muted: ["a"]) == nil)
         var other = ContextAlert()
-        #expect(other.announcements(for: [hot]).count == 1)
+        #expect(other.announcement(for: [hot]) != nil)
     }
 
     @Test func mutingDoesNotChangeThePillStatus() {

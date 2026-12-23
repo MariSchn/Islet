@@ -113,7 +113,7 @@ struct ControllerLifecycleTests {
         await controller.stop()
     }
 
-    @Test func aContextAlertDoesNotReplaceANeedsYouAnnouncement() throws {
+    @Test func aContextAlertComesAfterANeedsYouAnnouncement() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let controller = AgentsController(token: "t", home: directory, port: 0, alerts: .silent)
@@ -126,5 +126,7 @@ struct ControllerLifecycleTests {
 
         #expect(announcement.priority == .attention)
         #expect(announcement.text.hasSuffix("Claude needs your permission"))
+        #expect(controller.sessionsDidChange()?.text.hasSuffix("context 90% full") == true)
+        #expect(controller.sessionsDidChange() == nil)
     }
 }

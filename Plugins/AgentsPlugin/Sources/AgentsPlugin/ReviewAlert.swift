@@ -8,16 +8,13 @@ struct ReviewAlert {
 
     private var seen: [String: Seen] = [:]
 
-    mutating func announcements(for sessions: [AgentSession], muted: Set<String> = []) -> [PillAnnouncement] {
+    mutating func announcement(for sessions: [AgentSession], muted: Set<String> = []) -> PillAnnouncement? {
         let ids = Set(sessions.map(\.id))
         seen = seen.filter { ids.contains($0.key) }
-        var announcements: [PillAnnouncement] = []
         for session in sessions {
-            if let announcement = announcement(for: session), !muted.contains(session.id) {
-                announcements.append(announcement)
-            }
+            if let announcement = announcement(for: session), !muted.contains(session.id) { return announcement }
         }
-        return announcements
+        return nil
     }
 
     mutating func announcement(for session: AgentSession) -> PillAnnouncement? {

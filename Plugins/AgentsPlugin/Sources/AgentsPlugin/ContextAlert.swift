@@ -3,15 +3,12 @@ import IsletCore
 struct ContextAlert {
     private var fired: Set<String> = []
 
-    mutating func announcements(for sessions: [AgentSession], muted: Set<String> = []) -> [PillAnnouncement] {
+    mutating func announcement(for sessions: [AgentSession], muted: Set<String> = []) -> PillAnnouncement? {
         fired.formIntersection(sessions.map(\.id))
-        var announcements: [PillAnnouncement] = []
         for session in sessions {
-            if let announcement = announcement(for: session), !muted.contains(session.id) {
-                announcements.append(announcement)
-            }
+            if let announcement = announcement(for: session), !muted.contains(session.id) { return announcement }
         }
-        return announcements
+        return nil
     }
 
     mutating func announcement(for session: AgentSession) -> PillAnnouncement? {

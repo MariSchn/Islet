@@ -205,7 +205,7 @@ final class AgentsController {
         if let snapshot = hasRestored ? store.snapshot() : persistence?.load() {
             store.restore(snapshot, bootTime: ProcessMonitor.bootTime, isRunning: ProcessMonitor.isRunning)
             if let costs = snapshot.costs { usage.restore(costs) }
-            _ = announcements(for: store.sessions)
+            while announcement(for: store.sessions) != nil {}
         }
         hasRestored = true
         do {
@@ -248,23 +248,18 @@ final class AgentsController {
     func sessionsDidChange() -> PillAnnouncement? {
         pruneSessionState()
         alerter.withdrawResolvedNotifications(for: store.sessions)
-        let announcement = announcements(for: store.sessions).max { $0.priority < $1.priority }
+        let announcement = announcement(for: store.sessions)
         transcripts.track(store.sessions)
         questions.track(store.sessions)
         scheduleSave()
         return announcement
     }
 
-    private func announcements(for sessions: [AgentSession]) -> [PillAnnouncement] {
-        var announcements: [PillAnnouncement] = []
-        if let announcement = announcer.announcement(for: sessions, muted: mutedSessionIDs), shouldAnnounce(announcement) {
-            announcements.append(announcement)
-        }
-        let details = contextAlert.announcements(for: sessions, muted: mutedSessionIDs) + reviewAlert.announcements(for: sessions, muted: mutedSessionIDs)
-        if alerts.announcesInNotch {
-            announcements += details
-        }
-        return announcements
+    /// The notch shows one at a time, so an alert that has to wait is left for a later change.
+    private func announcement(for sessions: [AgentSession]) -> PillAnnouncement? {
+        if let announcement = announcer.announcement(for: sessions, muted: mutedSessionIDs), shouldAnnounce(announcement) { return announcement }
+        let alert = contextAlert.announcement(for: sessions, muted: mutedSessionIDs) ?? reviewAlert.announcement(for: sessions, muted: mutedSessionIDs)
+        return alerts.announcesInNotch ? alert : nil
     }
 
     private func scheduleSave() {
