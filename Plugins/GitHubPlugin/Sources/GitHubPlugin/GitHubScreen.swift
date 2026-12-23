@@ -14,7 +14,7 @@ struct GitHubScreen: View {
         case .loaded(let snapshot) where snapshot.isEmpty:
             MessageView(systemImage: "checkmark.circle", text: "No open pull requests", isError: false)
         case .loaded(let snapshot):
-            PullRequestList(snapshot: snapshot)
+            PullRequestList(snapshot: snapshot, updateError: controller.updateError)
         }
     }
 }
@@ -57,6 +57,7 @@ private struct MessageView: View {
 
 private struct PullRequestList: View {
     let snapshot: GitHubSnapshot
+    let updateError: String?
 
     var body: some View {
         ScrollView(.vertical) {
@@ -66,6 +67,15 @@ private struct PullRequestList: View {
                 }
                 if !snapshot.reviewRequested.isEmpty {
                     PullRequestSection(title: "Review requested", pullRequests: snapshot.reviewRequested, showsReview: false)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let updateError {
+                    Label("Not up to date", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .frame(height: GitHubPlugin.sectionHeaderHeight)
+                        .help(updateError)
                 }
             }
         }

@@ -34,6 +34,8 @@ enum NetworkStatus {
 @Observable
 final class GitHubController {
     private(set) var phase: GitHubPhase = .loading
+    /// Why the loaded pull requests aren't up to date.
+    private(set) var updateError: String?
     private(set) var isOnline = true
     var showsPill: Bool
     var isScreenVisible = false {
@@ -98,6 +100,7 @@ final class GitHubController {
         isOnline = true
         lastFetch = nil
         failures = 0
+        updateError = nil
         phase = .loading
     }
 
@@ -119,11 +122,18 @@ final class GitHubController {
         switch outcome {
         case .success(let snapshot):
             failures = 0
+            updateError = nil
             phase = .loaded(snapshot)
         case .failure(let error):
             failures += 1
             logger.error("Fetching pull requests failed: \(error.localizedDescription, privacy: .public)")
-            phase = Self.phase(for: error)
+            let failure = Self.phase(for: error)
+            if case .failed(let message) = failure, phase.snapshot?.isEmpty == false {
+                updateError = message
+            } else {
+                updateError = nil
+                phase = failure
+            }
         }
     }
 

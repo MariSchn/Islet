@@ -45,6 +45,23 @@ struct GitHubControllerTests {
         }
     }
 
+    @Test func keepsThePullRequestsWhenAnUpdateFails() async {
+        let loaded = snapshot(mine: 2, review: 1)
+        let controller = makeController(StubClient([.success(loaded), .failure(.timedOut), .success(loaded), .failure(.timedOut), .failure(.notLoggedIn)]))
+        await controller.refresh()
+        #expect(controller.updateError == nil)
+        await controller.refresh()
+        #expect(controller.phase == .loaded(loaded))
+        #expect(controller.pillStatus != nil)
+        #expect(controller.updateError == GitHubError.timedOut.localizedDescription)
+        await controller.refresh()
+        #expect(controller.updateError == nil)
+        await controller.refresh()
+        await controller.refresh()
+        #expect(controller.phase == .notLoggedIn)
+        #expect(controller.updateError == nil)
+    }
+
     @Test func backsOffAfterFailuresAndResetsAfterASuccess() async {
         let client = StubClient([.failure(.failed("down")), .failure(.failed("down")), .failure(.failed("down")), .success(snapshot(mine: 1, review: 0))])
         let controller = makeController(client)

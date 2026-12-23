@@ -119,7 +119,7 @@ struct GitHubChangesTests {
         }
         try await waitFor { plugin.controller.phase == .loaded(pending) }
         await plugin.controller.refresh()
-        #expect(plugin.controller.phase == .failed("down"))
+        #expect(plugin.controller.updateError == "down")
         await plugin.controller.refresh()
         #expect(plugin.controller.phase == .loaded(failing))
         try await waitFor { entry.context.announcement != nil }
