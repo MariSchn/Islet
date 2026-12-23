@@ -92,17 +92,21 @@ struct HookInstaller: Sendable {
             set -f
             while [ "$pid" -gt 1 ]; do
               set -- $(ps -o ppid=,tty=,comm= -p "$pid" 2>/dev/null)
-              [ -n "$1" ] || break
-              case "$2" in ""|"?"|"??") ;; *) tty="/dev/$2" ;; esac
+              [ $# -ge 2 ] || break
+              parent=$1
+              case "$2" in "?"|"??") ;; *) tty="/dev/$2" ;; esac
+              shift 2
+              command="$*"
+              command="${command##*/}"
               if [ -z "$agent_pid" ]; then
-                case "${3##*/}" in \(agent == .cursor ? "Cursor|" : "")claude|claude-*|node|bun|codex|codex-*|agy|[0-9]*.[0-9]*.[0-9]*) agent_pid=$pid ;; esac
+                case "${command%% *}" in \(agent == .cursor ? "Cursor|" : "")claude|claude-*|node|bun|codex|codex-*|agy|[0-9]*.[0-9]*.[0-9]*) agent_pid=$pid ;; esac
               fi
               if [ -z "$terminal" ] && [ "$(uname)" = Darwin ]; then
                 vars=$(ps -E -o command= -p "$pid" 2>/dev/null | tr ' ' '\n')
                 terminal=$(printf '%s\n' "$vars" | sed -n 's/^__CFBundleIdentifier=//p' | head -n 1)
                 [ -n "$terminal" ] || terminal=$(printf '%s\n' "$vars" | sed -n 's/^TERM_PROGRAM=//p' | head -n 1)
               fi
-              pid=$1
+              pid=$parent
             done
             ;;
         esac

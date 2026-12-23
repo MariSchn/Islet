@@ -316,7 +316,8 @@ struct HookInstallerTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
         let payload = #"{"session_id":"a","hook_event_name":"Stop","transcript_path":"\#(transcript.path)"}"#
 
-        let agent = installer.directory.appending(path: "claude")
+        let agent = installer.directory.appending(path: "Application Support/claude")
+        try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: agent, withDestinationURL: URL(filePath: "/bin/bash"))
         let process = Process()
         process.executableURL = agent
@@ -389,7 +390,7 @@ struct HookInstallerTests {
         let fakeCurl = installer.directory.appending(path: "curl")
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(capture.path)'\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
-        let cursor = installer.directory.appending(path: "Cursor")
+        let cursor = installer.directory.appending(path: "Cursor Helper (Plugin)")
         try FileManager.default.createSymbolicLink(at: cursor, withDestinationURL: URL(filePath: "/bin/bash"))
         let process = Process()
         process.executableURL = cursor
