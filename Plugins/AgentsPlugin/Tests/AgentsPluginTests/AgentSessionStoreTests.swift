@@ -127,6 +127,15 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state.isFailed)
     }
 
+    @Test func aQuestionFromCodexIsShownAsItIs() {
+        let store = AgentSessionStore()
+        let input = JSONValue.object(["command": .string("git push"), "description": .string("Do you want to push the branch?")])
+        store.apply(HookEvent(kind: .permissionRequest, sessionID: "notch", toolName: "Bash", toolInput: input, agent: .codex))
+        store.answersCodexPermissionsInTerminal = true
+        store.apply(HookEvent(kind: .permissionRequest, sessionID: "terminal", toolName: "Bash", toolInput: input, agent: .codex))
+        #expect(store.sessions.map(\.state) == [.needsAttention("Do you want to push the branch?"), .needsAttention("Do you want to push the branch?")])
+    }
+
     @Test func codexPermissionRequestsCanBeLeftToTheTerminal() async {
         let store = AgentSessionStore()
         store.answersCodexPermissionsInTerminal = true
