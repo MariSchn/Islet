@@ -66,8 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             replied = true
             sender.reply(toApplicationShouldTerminate: true)
         }
-        Task { @MainActor [registry, registration] in
-            await registration?.value
+        registration?.cancel()
+        Task { @MainActor [registry] in
             await registry.deactivateAll()
             reply()
         }
@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func registerBuiltInPlugins() async {
-        for plugin in Self.builtInPlugins {
+        for plugin in Self.builtInPlugins where !Task.isCancelled {
             do {
                 try await registry.register(plugin)
             } catch {

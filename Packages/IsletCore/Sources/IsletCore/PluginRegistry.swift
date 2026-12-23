@@ -254,8 +254,10 @@ public final class PluginRegistry {
     }
 
     public func deactivateAll() async {
-        for entry in entries {
-            await transition(entry, toActive: false)
+        await withDiscardingTaskGroup { group in
+            for entry in entries {
+                group.addTask { await self.transition(entry, toActive: false) }
+            }
         }
     }
 

@@ -45,6 +45,20 @@ struct PluginRegistryTests {
         #expect(registry.entries.allSatisfy { !$0.state.isActive })
     }
 
+    @Test func aPluginThatHangsWhileStoppingDoesNotHoldUpTheOthers() async throws {
+        let registry = harness.makeRegistry()
+        let first = try await harness.registerStub(in: registry) { $0.deactivationDelay = .seconds(5) }
+        let second = try await harness.registerSecond(in: registry)
+
+        Task { await registry.deactivateAll() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while second.deactivations == 0 {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+        #expect(first.deactivations == 1)
+    }
+
     @Test func rejectsDuplicateAndInvalidIDs() async throws {
         let registry = harness.makeRegistry()
         try await harness.registerStub(in: registry)

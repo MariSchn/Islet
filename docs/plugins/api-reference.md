@@ -27,7 +27,7 @@ public protocol IsletPlugin: AnyObject {
 | Member | Called | Purpose |
 | --- | --- | --- |
 | `activate()` | When the plugin is registered while enabled, and each time the user enables it again. | Start work: load state, start timers, servers or observers, set `contentSize` and `pillStatus`. Throwing puts the plugin in the failed state (see [Lifecycle](#lifecycle)). |
-| `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, the host waits at most 2 seconds for all plugins together. |
+| `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, all plugins are deactivated at the same time, and the host waits at most 2 seconds for them. |
 | `makeScreen()` | Once, the first time the host needs the screen. The result is cached for the lifetime of the app. | Return the expanded view. Because it is built only once, it has to observe your model rather than capture values. The view is only in the hierarchy while the notch is open on this plugin, so its `@State` starts anew each time. Keep what has to survive that, such as text that isn't sent yet, in your model. |
 | `acceptedDropTypes` | Whenever the user drags content over the notch. | The types you accept make the notch react to matching drags and switch to this plugin during one (see [Drops](resources-and-concurrency.md#file-drops)). |
 | `makeSettingsView()` | Once, the first time the plugin's settings page is shown while it is enabled. Cached like the screen. | Return the `Section`s of the plugin's settings page, or `nil` if there is nothing to configure. |
