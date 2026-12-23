@@ -2,6 +2,7 @@ import Foundation
 
 struct HookInstaller: Sendable {
     static let scriptName = "islet-hook.sh"
+    static let stalledName = "islet-hook.stalled"
     static let antigravityHookName = "islet"
     private static let scriptPlaceholder = "__ISLET_SCRIPT__"
 
@@ -59,12 +60,17 @@ struct HookInstaller: Sendable {
     private var hookScript: String {
         """
         #!/bin/sh
-        timeout="${1:-5}"
+        timeout="${1:-2}"
         event="$2"
         payload=$(cat)
         \(agent == .claudeCode ? Self.skipsCursorLines : "")\(agent == .antigravity || agent == .cursor ? "printf '{}\\n'\n" : "")title=""
         transcript=""
         name="${event:-$(printf '%s' "$payload" | sed -n 's/.*"hook_event_name":"\\([A-Za-z]*\\)".*/\\1/p')}"
+        # A tunnel to a sleeping laptop accepts events without answering, which would delay every tool call.
+        stalled="${0%/*}/\(Self.stalledName)"
+        case "$name" in
+          PreToolUse|PostToolUse|PostToolUseFailure) [ ! -e "$stalled" ] || [ -z "$(find "$stalled" -mmin -1)" ] || exit 0 ;;
+        esac
         case "$name" in
           SessionStart|UserPromptSubmit|Stop|StopFailure) transcript=$(printf '%s' "$payload" | sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p') ;;
         esac
@@ -148,6 +154,7 @@ struct HookInstaller: Sendable {
         ISLET_CONFIG
         request=$!
         wait "$request"
+        [ $? -ne 28 ] || [ "$name" = PermissionRequest ] || touch "$stalled" 2>/dev/null
         exit 0
 
         """
@@ -375,6 +382,7 @@ struct HookInstaller: Sendable {
             try settingsFile.write(settings)
         }
         try? FileManager.default.removeItem(at: scriptURL)
+        try? FileManager.default.removeItem(at: directory.appending(path: Self.stalledName))
     }
 
     private func hookEntry(for event: String) -> [String: Any] {

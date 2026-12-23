@@ -559,6 +559,32 @@ struct HookInstallerTests {
         #expect(await received.events.map(\.kind) == [.stop])
     }
 
+    @Test func toolEventsPauseWhileIsletDoesNotAnswer() throws {
+        let installer = try makeInstaller()
+        try installer.install()
+        let capture = installer.directory.appending(path: "curl-calls")
+        let fakeCurl = installer.directory.appending(path: "curl")
+        try "#!/bin/sh\ncat >/dev/null\necho call >> '\(capture.path)'\nexit 28\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        try installFakeLsof(in: installer.directory)
+        func calls(after event: String) throws -> Int {
+            _ = try runScript(installer, event: event)
+            return try String(contentsOf: capture, encoding: .utf8).split(separator: "\n").count
+        }
+
+        #expect(try calls(after: "PermissionRequest") == 1)
+        #expect(try calls(after: "PreToolUse") == 2)
+        #expect(try calls(after: "PostToolUse") == 2)
+        #expect(try calls(after: "Stop") == 3)
+
+        let stalled = installer.directory.appending(path: HookInstaller.stalledName)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -120)], ofItemAtPath: stalled.path)
+        #expect(try calls(after: "PostToolUse") == 4)
+
+        try installer.uninstall()
+        #expect(!FileManager.default.fileExists(atPath: stalled.path))
+    }
+
     private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil, environment: [String: String] = [:]) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
