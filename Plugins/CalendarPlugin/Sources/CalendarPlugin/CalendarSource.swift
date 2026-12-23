@@ -37,17 +37,16 @@ struct CalendarEvent: Sendable, Equatable, Identifiable {
         !isAllDay && start <= now && now < end
     }
 
-    func remainingMinutes(at now: Date) -> Int {
-        max(Int((end.timeIntervalSince(now) / 60).rounded(.up)), 0)
-    }
-
     func showsJoin(at now: Date) -> Bool {
         meetingURL != nil && !isAllDay && now < end && start.timeIntervalSince(now) <= Self.joinLeadTime
     }
 
     func timeLabel(at now: Date) -> String {
         if isAllDay { return "All day" }
-        if isInProgress(at: now) { return "now · \(remainingMinutes(at: now)) min left" }
+        if isInProgress(at: now) {
+            let remaining = Duration.seconds((end.timeIntervalSince(now) / 60).rounded(.up) * 60)
+            return "now · \(remaining.formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))) left"
+        }
         return "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 }
