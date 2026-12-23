@@ -22,6 +22,17 @@ struct AgentsScreen: View {
         }
     }
 
+    private func installHooks() {
+        installError = nil
+        for agent in controller.availableAgents {
+            do {
+                try controller.installHooks(for: agent)
+            } catch {
+                installError = error.localizedDescription
+            }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         if controller.store.sessions.isEmpty {
@@ -43,15 +54,9 @@ struct AgentsScreen: View {
                 } else {
                     Text("Agent hooks are not installed")
                         .foregroundStyle(.secondary)
-                    Button("Install Hooks") {
-                        do {
-                            try controller.installHooks(for: .claudeCode)
-                            installError = nil
-                        } catch {
-                            installError = error.localizedDescription
-                        }
-                    }
-                    .buttonStyle(.bordered)
+                    Button("Install Hooks", action: installHooks)
+                        .buttonStyle(.bordered)
+                        .help("Connects \(controller.availableAgents.map(\.displayName).formatted())")
                     if let installError {
                         Text(installError)
                             .font(.callout)

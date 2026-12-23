@@ -9,11 +9,13 @@ struct UsageBar: View {
         HStack(spacing: 22) {
             ForEach(usage) { usage in
                 UsageGauge(usage: usage, showsResetTime: showsResetTimes)
+                    .fixedSize()
             }
             Spacer(minLength: 0)
             if dailyCost > 0 {
                 Text("\(SessionDetails.currency(dailyCost)) today")
                     .foregroundStyle(.secondary)
+                    .fixedSize()
                     .help("Estimated at list price by Claude Code")
             }
         }

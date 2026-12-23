@@ -42,6 +42,8 @@ struct SessionRow: View {
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: isExpanded ? "Hide recent actions" : "Show recent actions", toggleExpanded)
+        .accessibilityAction(named: isMuted ? "Unmute" : "Mute", toggleMute)
+        .accessibilityAction(named: "Remove from list", dismiss)
     }
 
     private var summary: some View {
@@ -108,6 +110,7 @@ struct SessionRow: View {
                             .foregroundStyle(.tertiary)
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
                             .opacity(isHovering ? 0 : 1)
+                            .accessibilityHidden(true)
                         Button(action: dismiss) {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
