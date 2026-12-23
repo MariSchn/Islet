@@ -352,7 +352,8 @@ final class MediaController {
             return try await source.artwork(at: $0)
         }
         artworkTask = Task { [weak self] in
-            let loaded: Data?
+            var loaded: Data?
+            var isOffline = false
             do {
                 loaded = try await load(url)
             } catch is CancellationError {
@@ -360,12 +361,14 @@ final class MediaController {
                 artworkURL = nil
                 return
             } catch {
-                loaded = nil
+                isOffline = error is URLError
             }
-            let artwork = await Task.detached { loaded.flatMap(Artwork.init(data:)) }.value
+            let artwork = await Task.detached { [loaded] in loaded.flatMap(Artwork.init(data:)) }.value
             guard let self, !Task.isCancelled, artworkURL == url else { return }
             self.artwork = artwork?.image
             tint = artwork?.tint
+            // Lets the next poll try again.
+            if isOffline { artworkURL = nil }
         }
     }
 
