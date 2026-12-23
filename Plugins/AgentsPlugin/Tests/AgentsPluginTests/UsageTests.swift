@@ -141,13 +141,32 @@ struct UsageTests {
     @Test func hiddenLimitsAreDroppedAndTheBarDisappearsWithoutAny() {
         let usage = UsageLimits(fiveHour: UsageWindow(utilization: 10, resetsAt: nil), sevenDay: UsageWindow(utilization: 50, resetsAt: nil))
         var display = DisplaySettings()
-        #expect(display.visibleUsage(usage) == usage)
+        #expect(display.visibleLimits(usage).map(\.window) == [usage.fiveHour, usage.sevenDay])
         display.showsFiveHourLimit = false
-        #expect(display.visibleUsage(usage) == UsageLimits(fiveHour: nil, sevenDay: usage.sevenDay))
+        #expect(display.visibleLimits(usage).map(\.window) == [usage.sevenDay])
         display.showsWeeklyLimit = false
-        #expect(display.visibleUsage(usage) == nil)
+        #expect(display.visibleLimits(usage).isEmpty)
         display.showsFiveHourLimit = true
-        #expect(display.visibleUsage(UsageLimits(fiveHour: nil, sevenDay: usage.sevenDay)) == nil)
+        #expect(display.visibleLimits(UsageLimits(fiveHour: nil, sevenDay: usage.sevenDay)).isEmpty)
+        #expect(AgentUsage(agent: .codex, limits: [], updatedAt: nil) == nil)
+    }
+
+    @Test func theSummaryHasEveryLimitAndTheAgeOfOldValues() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let usage = try #require(AgentUsage(agent: .codex, limits: [
+            AgentUsage.Limit(name: "5-hour limit", window: UsageWindow(utilization: 83.6, resetsAt: now.addingTimeInterval(7260))),
+            AgentUsage.Limit(name: "Weekly limit", window: .unused),
+        ], updatedAt: now))
+
+        let lines = usage.summary(at: now).split(separator: "\n")
+        #expect(lines.count == 3)
+        #expect(lines[0] == "Codex")
+        #expect(lines[1].hasPrefix("5-hour limit: 84% used, resets in 2"))
+        #expect(lines[2] == "Weekly limit: 0% used")
+
+        #expect(!usage.isStale(at: now.addingTimeInterval(599)))
+        #expect(usage.isStale(at: now.addingTimeInterval(600)))
+        #expect(usage.summary(at: now.addingTimeInterval(600)).split(separator: "\n").last?.hasPrefix("Updated ") == true)
     }
 
     @MainActor

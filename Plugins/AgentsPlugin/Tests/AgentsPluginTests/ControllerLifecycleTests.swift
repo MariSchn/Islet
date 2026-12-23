@@ -91,12 +91,12 @@ struct ControllerLifecycleTests {
         request.httpMethod = "POST"
         request.setValue("Bearer t", forHTTPHeaderField: "Authorization")
         for event in ["UserPromptSubmit", "Stop"] {
-            #expect(controller.usageBarCount == 0)
+            #expect(controller.visibleUsage.isEmpty)
             request.httpBody = Data(#"{"session_id":"s","hook_event_name":"\#(event)"}"#.utf8)
             _ = try await URLSession.shared.data(for: request)
         }
-        try await waitUntil { controller.visibleUsage(of: .claudeCode) == limits }
-        #expect(controller.usageBarCount == 1)
+        try await waitUntil { controller.usage.usage(of: .claudeCode) == limits }
+        #expect(controller.visibleUsage.map(\.agent) == [.claudeCode])
         await controller.stop()
     }
 

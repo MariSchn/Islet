@@ -8,14 +8,9 @@ struct AgentsScreen: View {
 
     var body: some View {
         VStack(spacing: AgentsPlugin.rowSpacing) {
-            ForEach([AgentSession.Agent.claudeCode, .codex], id: \.self) { agent in
-                if let usage = controller.visibleUsage(of: agent) {
-                    UsageBar(agent: agent, usage: usage, updatedAt: controller.usage.updatedAt[agent], showsResetTimes: controller.display.showsResetTimes, dailyCost: agent == .claudeCode ? controller.dailyCost : 0)
-                        .frame(height: AgentsPlugin.usageBarHeight)
-                }
-            }
-            if let quota = controller.visibleAntigravityQuota {
-                AntigravityQuotaBar(quota: quota, showsResetTimes: controller.display.showsResetTimes)
+            let usage = controller.visibleUsage
+            if !usage.isEmpty {
+                UsageBar(usage: usage, showsResetTimes: controller.display.showsResetTimes, dailyCost: controller.dailyCost)
                     .frame(height: AgentsPlugin.usageBarHeight)
             }
             content

@@ -26,6 +26,7 @@ public final class NotchPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         isMovable = false
         hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
         canHide = false
         isReleasedWhenClosed = false
         appearance = NSAppearance(named: .darkAqua)

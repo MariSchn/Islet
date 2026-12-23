@@ -56,17 +56,29 @@ struct DisplaySettingsControllerTests {
 
     @Test func hidingBothLimitsRemovesTheUsageBar() async throws {
         let controller = makeController()
-        #expect(controller.usageBarCount == 1)
-        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], usageBars: controller.usageBarCount, historyLength: 8).height
+        #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["5-hour limit", "Weekly limit"]])
+        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
 
         controller.display.showsFiveHourLimit = false
-        #expect(controller.visibleUsage(of: .claudeCode)?.fiveHour == nil)
-        #expect(controller.usageBarCount == 1)
+        #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["Weekly limit"]])
 
         controller.display.showsWeeklyLimit = false
-        #expect(controller.usageBarCount == 0)
-        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], usageBars: controller.usageBarCount, historyLength: 8).height
+        #expect(controller.visibleUsage.isEmpty)
+        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
         #expect(withBar - withoutBar == AgentsPlugin.usageBarHeight + AgentsPlugin.rowSpacing)
+    }
+
+    @Test func theUsageBarShowsEveryAgentWithTheLimitThatIsClosestToRunningOut() {
+        let controller = makeController()
+        controller.usage.receive(AntigravityQuota(buckets: [
+            AntigravityQuota.Bucket(name: "3p-weekly", window: UsageWindow(utilization: 4, resetsAt: nil)),
+            AntigravityQuota.Bucket(name: "gemini-weekly", window: UsageWindow(utilization: 18, resetsAt: nil)),
+        ]))
+        controller.usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 30, resetsAt: nil), sevenDay: UsageWindow(utilization: 84, resetsAt: nil)), from: .codex)
+
+        #expect(controller.visibleUsage.map(\.agent) == [.claudeCode, .codex, .antigravity])
+        #expect(controller.visibleUsage.map(\.tightest.name) == ["5-hour limit", "Weekly limit", "Gemini"])
+        #expect(controller.visibleUsage.last?.limits.map(\.name) == ["Gemini", "3P"])
     }
 
     @Test func finishedAnnouncementsFollowTheFinishedPillSetting() {

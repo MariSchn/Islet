@@ -10,7 +10,7 @@ public final class AgentsPlugin: IsletPlugin {
     static let rowHeight: CGFloat = 68
     static let rowSpacing: CGFloat = 6
     static let rowPadding: CGFloat = 16
-    static let usageBarHeight: CGFloat = 22
+    static let usageBarHeight: CGFloat = 30
     static let contentPadding: CGFloat = 12
     static let maxVisibleRows = 4
     static let requestPadding: CGFloat = 8
@@ -23,8 +23,8 @@ public final class AgentsPlugin: IsletPlugin {
     static let planHeight: CGFloat = 140
     static let maxContentHeight = 2 * contentPadding + CGFloat(maxVisibleRows) * rowHeight + CGFloat(maxVisibleRows - 1) * rowSpacing
 
-    static func contentSize(for sessions: [AgentSession], expanded: Set<String>, usageBars: Int, historyLength: Int) -> CGSize {
-        let usage = CGFloat(usageBars) * (usageBarHeight + rowSpacing)
+    static func contentSize(for sessions: [AgentSession], expanded: Set<String>, showsUsage: Bool, historyLength: Int) -> CGSize {
+        let usage = showsUsage ? usageBarHeight + rowSpacing : 0
         guard !sessions.isEmpty else { return CGSize(width: contentWidth, height: emptyContentHeight + usage) }
         let rows = sessions.map { rowHeight(for: $0, expanded: expanded.contains($0.id), historyLength: historyLength) }.reduce(0, +) + CGFloat(sessions.count - 1) * rowSpacing
         return CGSize(width: contentWidth, height: min(2 * contentPadding + usage + rows, maxContentHeight + usage))
@@ -129,7 +129,7 @@ public final class AgentsPlugin: IsletPlugin {
         }
         context.derive(\.pillStatus) { controller.store.pillStatus(for: controller.display) }
         context.derive(\.contentSize) {
-            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, usageBars: controller.usageBarCount, historyLength: controller.display.historyLength)
+            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty, historyLength: controller.display.historyLength)
         }
         context.observe({ controller.store.sessions }) { [unowned context] _ in
             if let announcement = controller.sessionsDidChange() {

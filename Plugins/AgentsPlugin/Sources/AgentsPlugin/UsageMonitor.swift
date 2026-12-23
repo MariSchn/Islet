@@ -21,6 +21,52 @@ struct UsageWindow: Sendable, Equatable {
     }
 }
 
+extension UsageWindow {
+    func timeToReset(at date: Date) -> Duration? {
+        guard let resetsAt, resetsAt > date else { return nil }
+        return .seconds(resetsAt.timeIntervalSince(date))
+    }
+}
+
+/// The limits of one agent as the usage bar shows them.
+struct AgentUsage: Sendable, Equatable, Identifiable {
+    struct Limit: Sendable, Equatable {
+        var name: String
+        var window: UsageWindow
+    }
+
+    static let staleAge: TimeInterval = 10 * 60
+
+    let agent: AgentSession.Agent
+    let limits: [Limit]
+    /// The limit that is closest to running out.
+    let tightest: Limit
+    let updatedAt: Date?
+
+    var id: AgentSession.Agent { agent }
+
+    init?(agent: AgentSession.Agent, limits: [Limit], updatedAt: Date?) {
+        guard let tightest = limits.max(by: { $0.window.utilization < $1.window.utilization }) else { return nil }
+        self.agent = agent
+        self.limits = limits
+        self.tightest = tightest
+        self.updatedAt = updatedAt
+    }
+
+    func isStale(at date: Date) -> Bool {
+        updatedAt.map { date.timeIntervalSince($0) >= Self.staleAge } ?? false
+    }
+
+    func summary(at date: Date) -> String {
+        let limits = limits.map { limit in
+            let reset = limit.window.timeToReset(at: date).map { ", resets in \($0.formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))" } ?? ""
+            return "\(limit.name): \(Int(limit.window.utilization.rounded()))% used\(reset)"
+        }
+        let age = isStale(at: date) ? updatedAt.map { ["Updated \($0.formatted(.relative(presentation: .numeric)))"] } ?? [] : []
+        return ([agent.displayName] + limits + age).joined(separator: "\n")
+    }
+}
+
 struct UsageLimits: Sendable, Equatable {
     var fiveHour: UsageWindow?
     var sevenDay: UsageWindow?
@@ -71,7 +117,6 @@ struct AntigravityQuota: Sendable, Equatable {
 final class UsageMonitor {
     typealias Check = @Sendable (AgentSession.Agent) async -> (usage: UsageLimits, fetchedAt: Date)?
 
-    static let staleAge: TimeInterval = 10 * 60
     /// Claude Code repeats its last answer for a minute anyway.
     static let checkInterval: TimeInterval = 60
     static let cachePollInterval: Duration = .seconds(10)
@@ -112,7 +157,9 @@ final class UsageMonitor {
     }
 
     func receive(_ quota: AntigravityQuota) {
-        guard !quota.buckets.isEmpty, quota != latestAntigravity else { return }
+        guard !quota.buckets.isEmpty else { return }
+        updatedAt[.antigravity] = now()
+        guard quota != latestAntigravity else { return }
         latestAntigravity = quota
         scheduleExpiry()
     }

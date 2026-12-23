@@ -22,19 +22,21 @@ final class AgentsController {
             refreshUsage()
         }
     }
-    func visibleUsage(of agent: AgentSession.Agent) -> UsageLimits? {
-        guard usage.isEnabled, let current = usage.usage(of: agent) else { return nil }
-        return display.visibleUsage(current)
+    var visibleUsage: [AgentUsage] {
+        guard usage.isEnabled else { return [] }
+        return AgentSession.Agent.allCases.compactMap { agent in
+            let limits = agent == .antigravity ? antigravityLimits : usage.usage(of: agent).map(display.visibleLimits) ?? []
+            return AgentUsage(agent: agent, limits: limits, updatedAt: usage.updatedAt[agent])
+        }
     }
-    var usageBarCount: Int {
-        [visibleUsage(of: .claudeCode) != nil, visibleUsage(of: .codex) != nil, visibleAntigravityQuota != nil].filter { $0 }.count
+    private var antigravityLimits: [AgentUsage.Limit] {
+        (usage.antigravityQuota?.buckets ?? [])
+            .map { AgentUsage.Limit(name: $0.label, window: $0.window) }
+            .sorted { $0.window.utilization > $1.window.utilization }
     }
     var answersCodexPermissionsInTerminal: Bool {
         get { store.answersCodexPermissionsInTerminal }
         set { store.answersCodexPermissionsInTerminal = newValue }
-    }
-    var visibleAntigravityQuota: AntigravityQuota? {
-        usage.isEnabled ? usage.antigravityQuota : nil
     }
     var dailyCost: Double { usage.dailyCost }
 
