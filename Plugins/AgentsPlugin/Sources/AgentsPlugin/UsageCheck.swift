@@ -7,7 +7,8 @@ enum UsageCheck {
     static func run(for agent: AgentSession.Agent, home: URL) async -> (usage: UsageLimits, fetchedAt: Date)? {
         switch agent {
         case .claudeCode: await claudeCode(home: home)
-        case .codex, .antigravity, .cursor, .pi: nil
+        case .codex: await codex(home: home)
+        case .antigravity, .cursor, .pi: nil
         }
     }
 
@@ -21,6 +22,61 @@ enum UsageCheck {
             if !start(process) { continuation.resume() }
         }
         return (try? Data(contentsOf: home.appending(path: ".claude.json"))).flatMap(UsageLimits.cached(in:))
+    }
+
+    private struct CodexReply: Decodable {
+        struct Result: Decodable {
+            var rateLimits: Limits
+        }
+
+        struct Limits: Decodable {
+            var primary: Window?
+            var secondary: Window?
+
+            func window(minutes: Int) -> UsageWindow? {
+                [primary, secondary].compactMap { $0 }.first { $0.windowDurationMins == minutes }
+                    .map { UsageWindow(utilization: $0.usedPercent, resetsAt: $0.resetsAt.map(Date.init(timeIntervalSince1970:))) }
+            }
+        }
+
+        struct Window: Decodable {
+            var usedPercent: Double
+            var windowDurationMins: Int?
+            var resetsAt: Double?
+        }
+
+        var id: Int
+        var result: Result?
+    }
+
+    private static let codexRequests = """
+        {"id":0,"method":"initialize","params":{"clientInfo":{"name":"islet","title":"Islet","version":"1"}}}
+        {"method":"initialized"}
+        {"id":1,"method":"account/rateLimits/read","params":{"excludeResetCreditDetails":true}}
+
+        """
+
+    private static func codex(home: URL) async -> (usage: UsageLimits, fetchedAt: Date)? {
+        guard let process = process("codex", ["app-server"], home: home) else { return nil }
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        guard start(process) else { return nil }
+        // Codex exits once its input closes, answered or not.
+        let requests = input.fileHandleForWriting
+        defer { try? requests.close() }
+        // Otherwise writing to a Codex that already exited would end Islet too.
+        _ = fcntl(requests.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            try requests.write(contentsOf: Data(codexRequests.utf8))
+            for try await line in output.fileHandleForReading.bytes.lines {
+                guard let reply = try? JSONDecoder().decode(CodexReply.self, from: Data(line.utf8)), reply.id == 1 else { continue }
+                guard let limits = reply.result?.rateLimits else { return nil }
+                return (UsageLimits(fiveHour: limits.window(minutes: 5 * 60), sevenDay: limits.window(minutes: 7 * 24 * 60)), .now)
+            }
+        } catch {}
+        return nil
     }
 
     private static func process(_ name: String, _ arguments: [String], home: URL) -> Process? {

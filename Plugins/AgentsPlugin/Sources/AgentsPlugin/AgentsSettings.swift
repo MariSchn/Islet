@@ -50,7 +50,7 @@ struct AgentsSettings: View {
         .onAppear { controller.refreshInstallState() }
 
         Section {
-            Toggle("Show Claude usage limits", isOn: $controller.showsUsage)
+            Toggle("Show usage limits", isOn: $controller.showsUsage)
             if controller.showsUsage {
                 Toggle("5-hour limit", isOn: $controller.display.showsFiveHourLimit)
                     .disabled(!controller.display.showsWeeklyLimit)
@@ -76,7 +76,7 @@ struct AgentsSettings: View {
         } header: {
             Text("Usage Limits")
         } footer: {
-            Text("Claude Code reports usage limits only on Pro and Max plans: live to its status line in a terminal, and otherwise when Islet asks it after a reply or when you open the Agents screen. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
+            Text("Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro and Max plans, and also reports them live to its status line in a terminal. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
         }
 
         Section {

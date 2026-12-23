@@ -1,6 +1,18 @@
 import AppKit
 import SwiftUI
 
+extension AgentSession.Agent {
+    var logo: AgentLogo.Kind {
+        switch self {
+        case .claudeCode: .claude
+        case .codex: .codex
+        case .antigravity: .gemini
+        case .cursor: .cursor
+        case .pi: .pi
+        }
+    }
+}
+
 struct AgentLogo: View {
     enum Kind {
         case claude

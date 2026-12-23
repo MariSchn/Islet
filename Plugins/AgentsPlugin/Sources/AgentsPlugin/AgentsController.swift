@@ -27,7 +27,7 @@ final class AgentsController {
         return display.visibleUsage(current)
     }
     var usageBarCount: Int {
-        [visibleUsage(of: .claudeCode) != nil, visibleAntigravityQuota != nil].filter { $0 }.count
+        [visibleUsage(of: .claudeCode) != nil, visibleUsage(of: .codex) != nil, visibleAntigravityQuota != nil].filter { $0 }.count
     }
     var answersCodexPermissionsInTerminal: Bool {
         get { store.answersCodexPermissionsInTerminal }

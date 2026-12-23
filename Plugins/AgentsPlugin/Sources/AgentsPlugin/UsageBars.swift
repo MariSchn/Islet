@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct UsageBar: View {
+    let agent: AgentSession.Agent
     let usage: UsageLimits
     let updatedAt: Date?
     let showsResetTimes: Bool
@@ -8,7 +9,7 @@ struct UsageBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AgentLogo(.claude)
+            AgentLogo(agent.logo)
                 .frame(width: 13, height: 13)
             if let window = usage.fiveHour {
                 UsageWindowView(label: "5h", window: window, showsResetTime: showsResetTimes)
@@ -37,7 +38,7 @@ struct UsageBar: View {
         }
         .font(.system(size: 11))
         .padding(.horizontal, AgentsPlugin.rowPadding)
-        .help("Claude usage limits: share of the 5-hour and 7-day quota used, and time until each resets")
+        .help("\(agent.displayName) usage limits: share of the 5-hour and 7-day quota used, and time until each resets")
     }
 }
 
