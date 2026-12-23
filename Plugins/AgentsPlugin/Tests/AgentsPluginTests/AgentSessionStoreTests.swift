@@ -1248,6 +1248,22 @@ struct AgentSessionStoreTests {
         #expect(store.sessions.first?.state == .needsAttention("Wants to ExitPlanMode"))
     }
 
+    @Test(arguments: [true, false]) func requestsCodexReviewsItselfNeedNoAttention(answersInTerminal: Bool) async {
+        let store = AgentSessionStore()
+        store.answersCodexPermissionsInTerminal = answersInTerminal
+        var alerts: [AgentSessionStore.Alert] = []
+        store.onAlert = { alerts.append($0) }
+        let command: [String: JSONValue] = ["command": .string("npm install")]
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", prompt: "go", agent: .codex))
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "c", toolName: "Bash", toolInput: .object(command), agent: .codex))
+        let input = JSONValue.object(command.merging(["description": .string("Can I install the packages?")]) { $1 })
+        let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "c", toolName: "Bash", toolInput: input, permissionMode: "auto", agent: .codex))
+        #expect(reply == .empty)
+        #expect(store.sessions[0].state == .working)
+        #expect(store.sessions[0].activity == "$ npm install")
+        #expect(alerts.isEmpty)
+    }
+
     @Test func taskNotificationsNeitherWithdrawRequestsNorReviveDismissedSessions() async throws {
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Deploy"))

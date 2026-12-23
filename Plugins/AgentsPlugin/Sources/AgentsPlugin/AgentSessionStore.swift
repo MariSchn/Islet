@@ -195,14 +195,14 @@ final class AgentSessionStore {
             Self.record(event, in: &session, at: timestamp)
         case .permissionRequest:
             let isAnsweredInTerminal = event.agent == .codex && answersCodexPermissionsInTerminal
-            let request = isAnsweredInTerminal ? nil : event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
+            let request = event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
             if let request, event.isInAutoMode, case .permission = request.kind {
-                session.activity = event.activityDescription
+                session.activity = session.activity ?? event.activityDescription
                 if !waitsForAnswerInTerminal || event.agentID == nil {
                     session.state = .working
                 }
                 session.requestsInTerminal.append(TerminalRequest(toolName: request.toolName, toolInput: request.toolInput))
-            } else if let request {
+            } else if let request, !isAnsweredInTerminal {
                 session.pendingRequests.insert(request, at: session.pendingRequests.firstIndex { !$0.isAnswerable } ?? session.pendingRequests.endIndex)
                 session.state = .needsAttention(Self.attentionReason(for: session.pendingRequests[0]))
             } else {
