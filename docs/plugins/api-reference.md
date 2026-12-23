@@ -231,6 +231,7 @@ private struct AnimatedList: View {
 ```swift
 public actor LocalHTTPServer {
     public init(port: UInt16, maxBodySize: Int = 1 << 20, requestTimeout: Duration = .seconds(10), replyTimeout: Duration = .seconds(60), maxConnections: Int = 64)
+    public func listen(retryInterval: Duration = .seconds(5), authorize: (@Sendable (HTTPRequest) async -> Bool)? = nil, onChange: @escaping @Sendable (_ isListening: Bool) async -> Void, handler: @escaping @Sendable (HTTPRequest) async -> HTTPResponse) async
     public func start(authorize: (@Sendable (HTTPRequest) async -> Bool)? = nil, handler: @escaping @Sendable (HTTPRequest) async -> HTTPResponse) async throws
     public func stop() async
     public var isListening: Bool { get }
@@ -238,7 +239,7 @@ public actor LocalHTTPServer {
 }
 ```
 
-A small HTTP/1.1 server bound to `127.0.0.1` only, for plugins that expose a local API. `start` throws when the port is in use. Each connection carries one request and is closed after the response (no keep-alive, no TLS).
+A small HTTP/1.1 server bound to `127.0.0.1` only, for plugins that expose a local API. `listen` keeps the server up until `stop()`: while the port is in use it tries again every `retryInterval`, and `onChange` reports the result of every attempt, so the plugin can show an error while nothing arrives. It returns after the first attempt. `start` tries once and throws when the port is in use. Each connection carries one request and is closed after the response (no keep-alive, no TLS).
 
 - A request that has not arrived completely within `requestTimeout` is closed, one that cannot be parsed gets `400`, and one whose body exceeds `maxBodySize` gets `413`.
 - `authorize` runs as soon as the request head has arrived, before the body is read. When it returns `false`, the request gets `401` and the handler is not called.
@@ -248,8 +249,10 @@ A small HTTP/1.1 server bound to `127.0.0.1` only, for plugins that expose a loc
 
 ```swift
 let server = LocalHTTPServer(port: 7400)
-try await server.start { request in
+await server.listen { request in
     request.hasBearerToken(token)
+} onChange: { [weak self] isListening in
+    await self?.showServerError(!isListening)
 } handler: { request in
     .json()
 }

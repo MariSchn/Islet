@@ -60,6 +60,38 @@ struct LocalHTTPServerTests {
         #expect(await !server.isListening)
     }
 
+    @Test(.timeLimit(.minutes(1))) func listensOnceThePortIsFree() async throws {
+        let port = try freePort()
+        let other = LocalHTTPServer(port: port)
+        try await other.start { _ in .json() }
+        let server = LocalHTTPServer(port: port)
+        let (changes, continuation) = AsyncStream.makeStream(of: Bool.self)
+        var isListening = changes.makeAsyncIterator()
+
+        await server.listen(retryInterval: .milliseconds(10), onChange: { continuation.yield($0) }) { _ in .json(204) }
+        #expect(await isListening.next() == false)
+        #expect(await isListening.next() == false)
+        await other.stop()
+        while await isListening.next() == false {}
+        #expect(await server.isListening)
+        let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/")!)
+        #expect((response as? HTTPURLResponse)?.statusCode == 204)
+        await server.stop()
+    }
+
+    @Test func stoppingEndsTheAttemptsToListen() async throws {
+        let port = try freePort()
+        let other = LocalHTTPServer(port: port)
+        try await other.start { _ in .json() }
+        let server = LocalHTTPServer(port: port)
+        await server.listen(retryInterval: .milliseconds(10), onChange: { _ in }) { _ in .json() }
+        await server.stop()
+        await other.stop()
+
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await !server.isListening)
+    }
+
     @Test func rejectsInvalidAndOversizedRequests() async throws {
         let port = try freePort()
         let server = LocalHTTPServer(port: port, maxBodySize: 1024)

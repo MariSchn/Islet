@@ -38,10 +38,10 @@ actor HookServer {
         self.server = LocalHTTPServer(port: port, maxBodySize: Self.maxBodySize, requestTimeout: Self.requestTimeout, replyTimeout: Self.replyTimeout)
     }
 
-    func start() async throws {
-        try await server.start { [weak self] request in
+    func start(onChange: @escaping LocalHTTPServer.ListeningHandler = { _ in }) async {
+        await server.listen(authorize: { [weak self] request in
             await self?.isAuthorized(request) ?? false
-        } handler: { [weak self] request in
+        }, onChange: onChange) { [weak self] request in
             guard let self else { return .json(404, #"{"error":"not found"}"#) }
             return await self.respond(to: request)
         }

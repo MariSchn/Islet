@@ -59,6 +59,22 @@ struct ControllerLifecycleTests {
         await controller.stop()
     }
 
+    @Test func aPortInUseIsReportedAboveTheSessions() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let port = HookServerTests().freePort()
+        let other = HookServer(port: port, token: "other") { _ in .empty }
+        await other.start()
+        let controller = AgentsController(token: "t", home: directory, port: port, alerts: .silent)
+        await controller.start()
+        let error = try #require(controller.serverError)
+        #expect(controller.listError == nil)
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Build"))
+        #expect(controller.listError == error)
+        await controller.stop()
+        await other.stop()
+    }
+
     @Test func costsReportedOnlyThroughTheStatusLineAreNotCountedAgainAfterARelaunch() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

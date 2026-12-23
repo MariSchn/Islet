@@ -41,6 +41,8 @@ final class AgentsController {
         set { store.answersCodexPermissionsInTerminal = newValue }
     }
     var dailyCost: Double { usage.dailyCost }
+    /// Shown above the sessions, in place of the usage.
+    var listError: String? { store.sessions.isEmpty ? nil : serverError }
 
     func shouldAnnounce(_ announcement: PillAnnouncement) -> Bool {
         alerts.announcesInNotch && (announcement.priority == .attention || display.pillShowsFinished)
@@ -131,7 +133,7 @@ final class AgentsController {
             guard self?.shouldAlert(alert) ?? true else { return }
             alerter.handle(alert)
         }
-        readInstallState()
+        refreshInstallState()
     }
 
     func hookInstaller(for agent: AgentSession.Agent) -> HookInstaller {
@@ -208,12 +210,7 @@ final class AgentsController {
             while announcement(for: store.sessions) != nil {}
         }
         hasRestored = true
-        do {
-            try await server.start()
-            serverError = nil
-        } catch {
-            serverError = "Could not listen on 127.0.0.1:\(server.port). Is another app using the port?"
-        }
+        await server.start { [weak self] in await self?.serverDidChange(isListening: $0) }
         for agent in AgentSession.Agent.allCases {
             let hooks = hookInstaller(for: agent)
             if hooks.needsUpgrade { try? hooks.install() }
@@ -290,16 +287,11 @@ final class AgentsController {
         usage.stopReadingCache()
     }
 
-    func refreshInstallState() {
-        readInstallState()
-        Task { [server] in
-            if await !server.isListening, serverError == nil {
-                serverError = "The hook server stopped listening on 127.0.0.1:\(server.port). Restart Islet."
-            }
-        }
+    private func serverDidChange(isListening: Bool) {
+        serverError = isListening ? nil : "Could not listen on 127.0.0.1:\(port). Is another app using the port?"
     }
 
-    private func readInstallState() {
+    func refreshInstallState() {
         installedHooks = Set(AgentSession.Agent.allCases.filter { hookInstaller(for: $0).isInstalled })
         statusLineStates = AgentSession.Agent.allCases.reduce(into: [:]) { states, agent in
             states[agent] = statusLineInstaller(for: agent)?.state

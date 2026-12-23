@@ -129,7 +129,7 @@ public final class AgentsPlugin: IsletPlugin {
         }
         context.derive(\.pillStatus) { controller.store.pillStatus(for: controller.display) }
         context.derive(\.contentSize) {
-            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty, historyLength: controller.display.historyLength)
+            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty || controller.listError != nil, historyLength: controller.display.historyLength)
         }
         context.observe({ controller.store.sessions }) { [unowned context] _ in
             if let announcement = controller.sessionsDidChange() {
