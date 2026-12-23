@@ -27,6 +27,7 @@ public final class PluginContext {
         }
     }
     private(set) var isActive = false
+    @ObservationIgnored private var activation: UUID?
     public private(set) var announcement: PillAnnouncement?
     private(set) var pillActivity = 0
 
@@ -43,7 +44,9 @@ public final class PluginContext {
         self.announcement = announcement
     }
 
+    /// Observations made from now on last until the activation ends.
     func beginActivation() {
+        activation = UUID()
         announcement = nil
     }
 
@@ -53,6 +56,7 @@ public final class PluginContext {
 
     func endActivation() {
         isActive = false
+        activation = nil
     }
 
     func clearStatus() {
@@ -94,11 +98,16 @@ public final class PluginContext {
     }
 
     private func track(_ evaluate: @escaping @MainActor () -> (@MainActor () -> Void)?) {
+        track(evaluate, during: activation)
+    }
+
+    private func track(_ evaluate: @escaping @MainActor () -> (@MainActor () -> Void)?, during activation: UUID?) {
         let apply = withObservationTracking {
             evaluate()
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.track(evaluate)
+                guard let self, activation == nil || activation == self.activation else { return }
+                self.track(evaluate, during: activation)
             }
         }
         apply?()

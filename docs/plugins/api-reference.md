@@ -134,6 +134,8 @@ The value is applied while the plugin is active: right after `activate()` return
 
 `observe(_:initial:onChange:)` is for side effects, such as saving a setting or announcing a status change. Like SwiftUI's `onChange(of:initial:)`, `onChange` only runs when the value changes unless `initial` is `true`. Saving settings without `initial` means defaults are never written, so a changed default still reaches users who never touched the setting. Several changes within one turn of the main actor are reported once, with the latest value.
 
+What you derive or observe in the initializer lasts as long as the plugin. What you add later, for example in `activate()`, ends when the plugin is deactivated.
+
 ## PluginSettings
 
 ```swift
