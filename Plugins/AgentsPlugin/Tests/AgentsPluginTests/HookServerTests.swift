@@ -223,7 +223,7 @@ struct HookServerTests {
         request.httpBody = Data(#"{"session_id":"s","session_name":"named","rate_limits":{"five_hour":{"used_percentage":12}}}"#.utf8)
         let (_, response) = try await URLSession.shared.data(for: request)
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
-        #expect(await received.updates == [StatusLineUpdate(sessionID: "s", sessionName: "named", usage: ClaudeUsage(fiveHour: UsageWindow(utilization: 12, resetsAt: nil), sevenDay: nil))])
+        #expect(await received.updates == [StatusLineUpdate(sessionID: "s", sessionName: "named", usage: UsageLimits(fiveHour: UsageWindow(utilization: 12, resetsAt: nil), sevenDay: nil))])
 
         request.httpBody = Data("{}".utf8)
         let (_, invalid) = try await URLSession.shared.data(for: request)

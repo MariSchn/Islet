@@ -28,8 +28,8 @@ struct DisplaySettings: Sendable, Equatable {
 
     init() {}
 
-    func visibleUsage(_ usage: ClaudeUsage) -> ClaudeUsage? {
-        let visible = ClaudeUsage(fiveHour: showsFiveHourLimit ? usage.fiveHour : nil, sevenDay: showsWeeklyLimit ? usage.sevenDay : nil)
+    func visibleUsage(_ usage: UsageLimits) -> UsageLimits? {
+        let visible = UsageLimits(fiveHour: showsFiveHourLimit ? usage.fiveHour : nil, sevenDay: showsWeeklyLimit ? usage.sevenDay : nil)
         return visible.isEmpty ? nil : visible
     }
 }

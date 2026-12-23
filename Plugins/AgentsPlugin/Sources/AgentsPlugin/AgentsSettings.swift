@@ -64,7 +64,7 @@ struct AgentsSettings: View {
             if claudeStatusLine == .replaced {
                 Label("The status line was changed outside Islet, so live usage limits and session names no longer arrive. Reconnecting keeps your new status line.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-            } else if controller.showsUsage, controller.usage.usage == nil {
+            } else if controller.showsUsage, controller.usage.usage(of: .claudeCode) == nil {
                 Text("The limits appear once Claude Code checks your usage, for example with /usage.")
                     .foregroundStyle(.secondary)
             }

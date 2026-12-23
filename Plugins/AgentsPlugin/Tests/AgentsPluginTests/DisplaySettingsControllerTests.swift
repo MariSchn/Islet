@@ -8,7 +8,7 @@ struct DisplaySettingsControllerTests {
     private func makeController() -> AgentsController {
         let directory = FileManager.default.temporaryDirectory.appending(path: "DisplaySettingsControllerTests." + UUID().uuidString)
         let usage = UsageMonitor(isEnabled: true)
-        usage.receive(ClaudeUsage(fiveHour: UsageWindow(utilization: 40, resetsAt: nil), sevenDay: UsageWindow(utilization: 10, resetsAt: nil)))
+        usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 40, resetsAt: nil), sevenDay: UsageWindow(utilization: 10, resetsAt: nil)), from: .claudeCode)
         return AgentsController(token: "t", home: directory, port: 0, alerts: .silent, showsUsage: true, usage: usage)
     }
 
@@ -50,22 +50,22 @@ struct DisplaySettingsControllerTests {
     @Test func aWindowMissingFromAReportCountsAsUnused() {
         let monitor = UsageMonitor(isEnabled: true)
         let weekly = UsageWindow(utilization: 41, resetsAt: nil)
-        monitor.receive(ClaudeUsage(fiveHour: nil, sevenDay: weekly))
-        #expect(monitor.usage == ClaudeUsage(fiveHour: .unused, sevenDay: weekly))
+        monitor.receive(UsageLimits(fiveHour: nil, sevenDay: weekly), from: .claudeCode)
+        #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: .unused, sevenDay: weekly))
     }
 
     @Test func hidingBothLimitsRemovesTheUsageBar() async throws {
         let controller = makeController()
-        #expect(controller.showsUsageBar)
-        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: controller.showsUsageBar, historyLength: 8).height
+        #expect(controller.usageBarCount == 1)
+        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], usageBars: controller.usageBarCount, historyLength: 8).height
 
         controller.display.showsFiveHourLimit = false
-        #expect(controller.visibleUsage?.fiveHour == nil)
-        #expect(controller.showsUsageBar)
+        #expect(controller.visibleUsage(of: .claudeCode)?.fiveHour == nil)
+        #expect(controller.usageBarCount == 1)
 
         controller.display.showsWeeklyLimit = false
-        #expect(!controller.showsUsageBar)
-        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: controller.showsUsageBar, historyLength: 8).height
+        #expect(controller.usageBarCount == 0)
+        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], usageBars: controller.usageBarCount, historyLength: 8).height
         #expect(withBar - withoutBar == AgentsPlugin.usageBarHeight + AgentsPlugin.rowSpacing)
     }
 

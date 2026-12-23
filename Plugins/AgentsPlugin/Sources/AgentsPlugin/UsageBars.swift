@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct UsageBar: View {
-    let usage: ClaudeUsage
+    let usage: UsageLimits
     let updatedAt: Date?
     let showsResetTimes: Bool
     let dailyCost: Double

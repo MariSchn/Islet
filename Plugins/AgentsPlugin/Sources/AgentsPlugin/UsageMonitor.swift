@@ -21,24 +21,24 @@ struct UsageWindow: Sendable, Equatable {
     }
 }
 
-struct ClaudeUsage: Sendable, Equatable {
+struct UsageLimits: Sendable, Equatable {
     var fiveHour: UsageWindow?
     var sevenDay: UsageWindow?
 
     var isEmpty: Bool { fiveHour == nil && sevenDay == nil }
 
-    func current(at date: Date) -> ClaudeUsage {
-        ClaudeUsage(fiveHour: fiveHour?.current(at: date), sevenDay: sevenDay?.current(at: date))
+    func current(at date: Date) -> UsageLimits {
+        UsageLimits(fiveHour: fiveHour?.current(at: date), sevenDay: sevenDay?.current(at: date))
     }
 
     /// The usage Claude Code caches in `~/.claude.json` whenever it checks it, e.g. with /usage or in its IDE extension, which never runs the status line.
-    static func cached(in data: Data) -> (usage: ClaudeUsage, fetchedAt: Date)? {
+    static func cached(in data: Data) -> (usage: UsageLimits, fetchedAt: Date)? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let cache = object["cachedUsageUtilization"] as? [String: Any],
               let fetchedAt = cache["fetchedAtMs"] as? Double,
               let windows = cache["utilization"] as? [String: Any]
         else { return nil }
-        let usage = ClaudeUsage(fiveHour: cachedWindow(windows["five_hour"]), sevenDay: cachedWindow(windows["seven_day"]))
+        let usage = UsageLimits(fiveHour: cachedWindow(windows["five_hour"]), sevenDay: cachedWindow(windows["seven_day"]))
         return usage.isEmpty ? nil : (usage, Date(timeIntervalSince1970: fetchedAt / 1000))
     }
 
@@ -73,8 +73,8 @@ final class UsageMonitor {
     static let cachePollInterval: Duration = .seconds(10)
 
     var isEnabled: Bool
-    private(set) var updatedAt: Date?
-    private var latest: ClaudeUsage?
+    private(set) var updatedAt: [AgentSession.Agent: Date] = [:]
+    private var latest: [AgentSession.Agent: UsageLimits] = [:]
     private var latestAntigravity: AntigravityQuota?
     private var expiries = 0
     @ObservationIgnored private(set) var costs = CostTracker()
@@ -92,9 +92,9 @@ final class UsageMonitor {
         costs = CostTracker(calendar: calendar)
     }
 
-    var usage: ClaudeUsage? {
+    func usage(of agent: AgentSession.Agent) -> UsageLimits? {
         _ = expiries
-        guard let current = latest?.current(at: now()), !current.isEmpty else { return nil }
+        guard let current = latest[agent]?.current(at: now()), !current.isEmpty else { return nil }
         return current
     }
 
@@ -128,15 +128,16 @@ final class UsageMonitor {
         scheduleCostReset()
     }
 
-    func receive(_ usage: ClaudeUsage, asOf date: Date? = nil) {
+    func receive(_ usage: UsageLimits, from agent: AgentSession.Agent, asOf date: Date? = nil) {
         guard !usage.isEmpty else { return }
         let date = date ?? now()
-        if date > updatedAt ?? .distantPast {
-            updatedAt = date
+        if date > updatedAt[agent] ?? .distantPast {
+            updatedAt[agent] = date
         }
-        let merged = ClaudeUsage(fiveHour: Self.merge(latest?.fiveHour, usage.fiveHour), sevenDay: Self.merge(latest?.sevenDay, usage.sevenDay))
-        guard merged != latest else { return }
-        latest = merged
+        let known = latest[agent]
+        let merged = UsageLimits(fiveHour: Self.merge(known?.fiveHour, usage.fiveHour), sevenDay: Self.merge(known?.sevenDay, usage.sevenDay))
+        guard merged != known else { return }
+        latest[agent] = merged
         scheduleExpiry()
     }
 
@@ -156,8 +157,8 @@ final class UsageMonitor {
     }
 
     private func readCache(at url: URL) async {
-        guard isEnabled, let cached = await Task.detached(priority: .utility, operation: { (try? Data(contentsOf: url)).flatMap(ClaudeUsage.cached(in:)) }).value else { return }
-        receive(cached.usage, asOf: cached.fetchedAt)
+        guard isEnabled, let cached = await Task.detached(priority: .utility, operation: { (try? Data(contentsOf: url)).flatMap(UsageLimits.cached(in:)) }).value else { return }
+        receive(cached.usage, from: .claudeCode, asOf: cached.fetchedAt)
     }
 
     private static func merge(_ known: UsageWindow?, _ reported: UsageWindow?) -> UsageWindow {
@@ -172,7 +173,7 @@ final class UsageMonitor {
     private func scheduleExpiry() {
         expiryTask?.cancel()
         let date = now()
-        let resets = [latest?.fiveHour?.resetsAt, latest?.sevenDay?.resetsAt] + (latestAntigravity?.buckets ?? []).map(\.window.resetsAt)
+        let resets = latest.values.flatMap { [$0.fiveHour?.resetsAt, $0.sevenDay?.resetsAt] } + (latestAntigravity?.buckets ?? []).map(\.window.resetsAt)
         guard let next = resets.compactMap({ $0 }).filter({ $0 > date }).min() else { return }
         expiryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(next.timeIntervalSince(date) + 1))

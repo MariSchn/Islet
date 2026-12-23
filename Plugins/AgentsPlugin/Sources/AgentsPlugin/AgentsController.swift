@@ -19,11 +19,13 @@ final class AgentsController {
         get { usage.isEnabled }
         set { usage.isEnabled = newValue }
     }
-    var visibleUsage: ClaudeUsage? {
-        guard usage.isEnabled, let current = usage.usage else { return nil }
+    func visibleUsage(of agent: AgentSession.Agent) -> UsageLimits? {
+        guard usage.isEnabled, let current = usage.usage(of: agent) else { return nil }
         return display.visibleUsage(current)
     }
-    var showsUsageBar: Bool { visibleUsage != nil }
+    var usageBarCount: Int {
+        [visibleUsage(of: .claudeCode) != nil, visibleAntigravityQuota != nil].filter { $0 }.count
+    }
     var answersCodexPermissionsInTerminal: Bool {
         get { store.answersCodexPermissionsInTerminal }
         set { store.answersCodexPermissionsInTerminal = newValue }
@@ -91,7 +93,7 @@ final class AgentsController {
             logger.debug("Status line update for \(update.sessionID, privacy: .public): 5h \(update.usage?.fiveHour.map { "\($0.utilization)%" } ?? "absent", privacy: .public), 7d \(update.usage?.sevenDay.map { "\($0.utilization)%" } ?? "absent", privacy: .public)")
             await store.applyStatusLine(update)
             if let limits = update.usage {
-                await usage.receive(limits)
+                await usage.receive(limits, from: .claudeCode)
             }
             if let quota = update.antigravityQuota {
                 await usage.receive(quota)
