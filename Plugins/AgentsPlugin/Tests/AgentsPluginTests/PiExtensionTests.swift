@@ -84,7 +84,7 @@ struct PiExtensionTests {
     private func run(_ script: String) async throws -> (events: [HookEvent], updates: [StatusLineUpdate], pid: Int32) {
         let received = HookServerTests.Received()
         let updates = HookServerTests.ReceivedUpdates()
-        let port = try HookServerTests().freePort()
+        let port = HookServerTests().freePort()
         let server = HookServer(port: port, token: "secret") { update in
             await updates.add(update)
         } handler: { event in

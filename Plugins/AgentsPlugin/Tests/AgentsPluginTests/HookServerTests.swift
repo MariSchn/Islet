@@ -1,5 +1,6 @@
 import Foundation
 import IsletCore
+import Synchronization
 import Testing
 @testable import AgentsPlugin
 
@@ -7,7 +8,7 @@ import Testing
 struct HookServerTests {
     @Test func receivesAuthorizedEventsAndRejectsOthers() async throws {
         let received = Received()
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret", installScript: "#!/bin/sh\necho installed\n") { event in
             await received.add(event)
             return .empty
@@ -71,7 +72,7 @@ struct HookServerTests {
     }
 
     @Test func installCodesFetchTheInstallScriptOnceAndExpire() async throws {
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret", installScript: "#!/bin/sh\n") { _ in .empty }
         try await server.start()
         defer { Task { await server.stop() } }
@@ -98,7 +99,7 @@ struct HookServerTests {
         let (_, superseded) = try await URLSession.shared.data(for: install)
         #expect((superseded as? HTTPURLResponse)?.statusCode == 401)
 
-        let expiringPort = try freePort()
+        let expiringPort = freePort()
         let expiring = HookServer(port: expiringPort, token: "secret", installScript: "#!/bin/sh\n", installCodeLifetime: .zero) { _ in .empty }
         try await expiring.start()
         defer { Task { await expiring.stop() } }
@@ -110,7 +111,7 @@ struct HookServerTests {
 
     @Test func cursorSubagentEventsGoToTheConversationThatStartedThem() async throws {
         let received = Received()
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret") { event in
             await received.add(event)
             return .empty
@@ -140,7 +141,7 @@ struct HookServerTests {
 
     @Test func eventsSentWithTheRemoteTokenAreAlwaysRemote() async throws {
         let received = Received()
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret", remoteToken: "remote", installScript: "#!/bin/sh\n") { event in
             await received.add(event)
             return .empty
@@ -173,7 +174,7 @@ struct HookServerTests {
 
     @Test func repliesWaitForTheHandlerAndCancelWhenTheClientLeaves() async throws {
         let gate = Gate()
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret") { _ in
             await gate.wait()
         }
@@ -209,7 +210,7 @@ struct HookServerTests {
 
     @Test func forwardsStatusLineUpdates() async throws {
         let received = ReceivedUpdates()
-        let port = try freePort()
+        let port = freePort()
         let server = HookServer(port: port, token: "secret") { update in
             await received.add(update)
         } handler: { _ in .empty }
@@ -242,18 +243,15 @@ struct HookServerTests {
         }
     }
 
-    func freePort() throws -> UInt16 {
-        let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        defer { Darwin.close(socket) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(socket, $0, length) == 0 && getsockname(socket, $0, &length) == 0 }
+    private static let lastPort = Mutex(UInt16.random(in: 20_000..<40_000))
+
+    /// A port of its own for each test, below the range of outgoing connections.
+    /// Opening it to see whether it is free would keep it busy if another test starts a program at that moment.
+    func freePort() -> UInt16 {
+        Self.lastPort.withLock {
+            $0 += 1
+            return $0
         }
-        try #require(bound)
-        return UInt16(bigEndian: address.sin_port)
     }
 
     actor Received {
