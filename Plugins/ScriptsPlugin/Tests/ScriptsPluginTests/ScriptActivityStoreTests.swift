@@ -33,9 +33,11 @@ struct ScriptActivityStoreTests {
         store.upsert(request("b"))
         clock.advance(5)
         store.upsert(request("a", text: "two", progress: 0.3))
-        #expect(store.activities.map(\.id) == ["b", "a"])
-        #expect(store.newestFirst.first?.text == "two")
-        #expect(store.newestFirst.first?.progress == 0.3)
+        #expect(store.newestFirst.map(\.id) == ["b", "a"])
+        #expect(store.pillStatus?.text == "t")
+        #expect(store.newestFirst.last?.text == "two")
+        #expect(store.newestFirst.last?.progress == 0.3)
+        #expect(store.newestFirst.last?.updatedAt == clock.now)
         #expect(store.activities.last?.symbol == "bolt.fill")
         store.remove(id: "b")
         store.remove(id: "missing")
@@ -76,9 +78,12 @@ struct ScriptActivityStoreTests {
         #expect(store.activities.count == ScriptActivityStore.limit)
         #expect(store.activities.first?.id == "a5")
         #expect(store.activities.last?.id == "a54")
+        store.upsert(request("a5"))
+        store.upsert(request("a55"))
+        #expect(store.activities.map(\.id).prefix(2) == ["a5", "a7"])
     }
 
-    @Test func pillPrefersPriorityThenRecency() {
+    @Test func pillPrefersPriorityThenTheNewestActivity() {
         let store = ScriptActivityStore()
         #expect(store.pillStatus == nil)
         store.upsert(request("a", text: "first", priority: .info))
@@ -91,7 +96,7 @@ struct ScriptActivityStoreTests {
         store.upsert(request("e", text: "louder", priority: .attention))
         #expect(store.pillStatus?.text == "louder")
         store.upsert(request("c", text: "loud again", priority: .attention))
-        #expect(store.pillStatus?.text == "loud again")
+        #expect(store.pillStatus?.text == "louder")
     }
 
     @Test func pillRingShowsProgress() throws {
