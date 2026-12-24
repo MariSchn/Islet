@@ -732,35 +732,49 @@ struct HookInstallerTests {
         #expect(installer.sshConfigSnippet == "RemoteForward 7365 127.0.0.1:7365")
     }
 
-    @Test func remoteInstallCommandOnlyRunsTheExpectedScript() throws {
-        let installer = try makeInstaller()
+    @Test func remoteInstallCommandOnlyRunsTheExpectedScript() async throws {
         let script = "#!/bin/sh\necho installed\n"
-        let command = installer.remoteInstallCommand(code: "c0de", scriptHash: HookServer.hash(script))
-        #expect(command.contains("Bearer c0de"))
-        #expect(!command.contains("deadbeef"))
-        #expect(command.contains("127.0.0.1:7365/install"))
+        let port = HookServerTests().freePort()
+        let installer = HookInstaller(directory: .temporaryDirectory, port: port, token: "deadbeef")
+        let server = HookServer(port: port, token: "deadbeef", installScript: script) { _ in .empty }
+        await server.start()
 
-        let verifier = try #require(command.components(separatedBy: " | ").last)
-        func run(_ input: String) throws -> (status: Int32, output: String) {
-            let process = Process()
-            process.executableURL = URL(filePath: "/bin/sh")
-            process.arguments = ["-c", verifier]
-            let stdin = Pipe(), stdout = Pipe()
-            process.standardInput = stdin
-            process.standardOutput = stdout
-            process.standardError = Pipe()
-            try process.run()
-            stdin.fileHandleForWriting.write(Data(input.utf8))
-            try stdin.fileHandleForWriting.close()
-            process.waitUntilExit()
-            return (process.terminationStatus, String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+        let command = installer.remoteInstallCommand(code: await server.issueInstallCode(), scriptHash: HookServer.hash(script))
+        #expect(!command.contains("deadbeef"))
+        #expect(try await runCommand(command) == "installed\n")
+        #expect(try await runCommand(command).contains("expired or was replaced"))
+        let replaced = installer.remoteInstallCommand(code: await server.issueInstallCode(), scriptHash: HookServer.hash("other"))
+        #expect(try await runCommand(replaced) == "Islet: unexpected install script, not running it\n")
+
+        await server.stop()
+        #expect(try await runCommand(command).contains("could not reach Islet"))
+    }
+
+    @Test func remoteInstallCommandStopsWaitingForADeadTunnel() async throws {
+        let port = HookServerTests().freePort()
+        let server = LocalHTTPServer(port: port)
+        try await server.start { _ in
+            try? await Task.sleep(for: .seconds(30))
+            return .json(200)
         }
-        #expect(try run(script) == (0, "installed\n"))
-        #expect(try run("#!/bin/sh\necho evil\n").status != 0)
-        #expect(try run("#!/bin/sh\necho evil\n").output.isEmpty)
-        #expect(try run("").status != 0)
-        #expect(try run(#"{"error":"unauthorized"}"#).status != 0)
-        #expect(try run(#"{"error":"unauthorized"}"#).output.isEmpty)
+        let command = HookInstaller(directory: .temporaryDirectory, port: port, token: "deadbeef").remoteInstallCommand(code: "c0de", scriptHash: "")
+        #expect(command.contains(#""-m","10""#))
+        #expect(try await runCommand(command.replacing(#""-m","10""#, with: #""-m","1""#)).contains("port \(port) on this machine does not answer"))
+        await server.stop()
+    }
+
+    private func runCommand(_ command: String) async throws -> String {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", command]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            process.terminationHandler = { _ in continuation.resume() }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     }
 
     @Test func installAndUninstallKeepUserHooksThatShareAGroup() throws {

@@ -40,8 +40,9 @@ struct HookInstaller: Sendable {
     }
 
     func remoteInstallCommand(code: String, scriptHash: String) -> String {
-        let verify = #"import hashlib,subprocess,sys; s=sys.stdin.buffer.read(); sys.exit("Islet: could not reach Islet, is the SSH tunnel up?" if not s else "Islet: this install command expired or was replaced, copy a new one in Islet" if s.startswith(b"{") else "Islet: unexpected install script, not running it" if hashlib.sha256(s).hexdigest()!="\#(scriptHash)" else subprocess.run(["sh"],input=s).returncode)"#
-        return "printf 'header = \"Authorization: Bearer \(code)\"\\n' | curl -q --noproxy '*' -s -K - http://127.0.0.1:\(port)\(HookServer.installPath) | python3 -c '\(verify)'"
+        let stalled = "Islet: port \(port) on this machine does not answer. An old SSH connection probably still holds it. To close all your SSH connections to this machine, run: pkill -u $USER sshd. Then connect again and retry."
+        let install = #"import hashlib,subprocess as p,sys; r=p.run(["curl","-q","--noproxy","*","-s","-m","10","-K","-","http://127.0.0.1:\#(port)\#(HookServer.installPath)"],stdout=p.PIPE); s=r.stdout; sys.exit("\#(stalled)" if r.returncode==28 else "Islet: could not reach Islet, is the SSH tunnel up?" if not s else "Islet: this install command expired or was replaced, copy a new one in Islet" if s.startswith(b"{") else "Islet: unexpected install script, not running it" if hashlib.sha256(s).hexdigest()!="\#(scriptHash)" else p.run(["sh"],input=s).returncode)"#
+        return "printf 'header = \"Authorization: Bearer \(code)\"\\n' | python3 -c '\(install)'"
     }
 
     var sshConfigSnippet: String {
