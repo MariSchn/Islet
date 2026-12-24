@@ -446,6 +446,35 @@ struct HookInstallerTests {
         #expect(call.contains("X-Islet-Branch: feature/x"))
     }
 
+    @Test func scriptReportsWhetherCodexReviewsPermissionRequestsItself() throws {
+        let installer = try makeInstaller(agent: .codex)
+        try installer.install()
+        let rollout = installer.directory.appending(path: "rollout.jsonl")
+        let capture = installer.directory.appending(path: "curl-call")
+        let fakeCurl = installer.directory.appending(path: "curl")
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(capture.path)'\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        try installFakeLsof(in: installer.directory)
+        func turn(_ policy: String, _ reviewer: String) -> String {
+            #"{"type":"turn_context","payload":{"cwd":"/p","approval_policy":\#(policy),"approvals_reviewer":"\#(reviewer)"}}"#
+        }
+        let quoted = #"{"type":"response_item","payload":{"text":"{\"type\":\"turn_context\",\"approvals_reviewer\":\"auto_review\"}"}}"#
+
+        for (lines, event, expected) in [
+            ([turn(#""on-request""#, "user"), turn(#""on-request""#, "auto_review")], "PermissionRequest", "auto"),
+            ([turn(#"{"granular":{"rules":true}}"#, "guardian_subagent")], "PermissionRequest", "auto"),
+            ([turn(#""on-request""#, "auto_review"), turn(#""on-request""#, "user"), quoted], "PermissionRequest", ""),
+            ([turn(#""untrusted""#, "auto_review")], "PermissionRequest", ""),
+            ([], "PermissionRequest", ""),
+            ([turn(#""on-request""#, "auto_review")], "PostToolUse", ""),
+        ] {
+            try (lines.joined(separator: "\n") + "\n").write(to: rollout, atomically: true, encoding: .utf8)
+            _ = try runScript(installer, event: event, transcript: rollout)
+            let call = try String(contentsOf: capture, encoding: .utf8).components(separatedBy: "\n")
+            #expect(call.contains("X-Islet-Permission-Mode: \(expected)"), "\(event) \(lines)")
+        }
+    }
+
     @Test func killingTheScriptAbortsTheRequest() throws {
         let installer = try makeInstaller()
         try installer.install()
@@ -512,7 +541,7 @@ struct HookInstallerTests {
         #expect(FileManager.default.fileExists(atPath: capture.path))
     }
 
-    private func runScript(_ installer: HookInstaller, event: String) throws -> String {
+    private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [installer.scriptURL.path]
@@ -522,7 +551,7 @@ struct HookInstallerTests {
         process.standardInput = input
         process.standardOutput = output
         try process.run()
-        input.fileHandleForWriting.write(Data(#"{"session_id":"a","hook_event_name":"\#(event)"}"#.utf8))
+        input.fileHandleForWriting.write(Data(#"{"session_id":"a","transcript_path":"\#(transcript?.path ?? "")","hook_event_name":"\#(event)"}"#.utf8))
         try input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

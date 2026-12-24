@@ -78,7 +78,7 @@ struct HookInstaller: Sendable {
         if [ -n "$transcript" ] && [ -f "$transcript" ]; then
           branch=$(head -n 1 "$transcript" | sed -nE 's/.*"git":\\{[^}]*"branch":"([^"]*)".*/\\1/p')
         fi
-        \(agent == .antigravity ? Self.antigravityBranchLines : "")terminal="${__CFBundleIdentifier:-$TERM_PROGRAM}"
+        \(agent == .antigravity ? Self.antigravityBranchLines : "")\(agent == .codex ? Self.codexAutoReviewLines : "")terminal="${__CFBundleIdentifier:-$TERM_PROGRAM}"
         tty=""
         agent_pid=""
         pid=$$
@@ -133,6 +133,7 @@ struct HookInstaller: Sendable {
           -H "X-Islet-Branch: $branch" \\
           -H "X-Islet-Model: $model" \\
           -H "X-Islet-Effort: $effort" \\
+          -H "X-Islet-Permission-Mode: $permission_mode" \\
           --data-binary @- \(agent == .antigravity ? ">/dev/null " : "")2>/dev/null 3<<'ISLET_CONFIG' &
         header = "Authorization: Bearer \(token)"
         ISLET_CONFIG
@@ -160,6 +161,20 @@ struct HookInstaller: Sendable {
           PreInvocation|Stop)
             workspace=$(printf '%s' "$payload" | sed -n 's/.*"workspacePaths":\\["\\([^"]*\\)".*/\\1/p')
             [ -n "$workspace" ] && branch=$(git -C "$workspace" branch --show-current 2>/dev/null) ;;
+        esac
+
+        """
+
+    // Codex asks its hooks before its automatic reviewer decides, and only the rollout tells who reviews.
+    private static let codexAutoReviewLines = """
+        permission_mode=""
+        case "$name" in
+          PermissionRequest)
+            rollout=$(printf '%s' "$payload" | sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p')
+            case "$(grep '"type":"turn_context"' "$rollout" 2>/dev/null | tail -n 1)" in
+              *'"approval_policy":"untrusted"'*) ;;
+              *'"approvals_reviewer":"auto_review"'*|*'"approvals_reviewer":"guardian_subagent"'*) permission_mode=auto ;;
+            esac ;;
         esac
 
         """

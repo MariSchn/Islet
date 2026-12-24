@@ -29,6 +29,9 @@ struct HookEventTests {
         #expect(auto.isInAutoMode)
         #expect(auto.agentType == "Explore")
         #expect(!event.isInAutoMode)
+        for (header, isAuto) in [("auto", true), ("", false)] {
+            #expect(try HookEvent.decode(Data(#"{"session_id":"a","hook_event_name":"PermissionRequest","permission_mode":"default"}"#.utf8), agent: "codex", permissionMode: header).isInAutoMode == isAuto)
+        }
     }
 
     @Test func decodesTheBackgroundTaskFromTheToolResponse() throws {

@@ -195,18 +195,18 @@ final class AgentSessionStore {
             Self.record(event, in: &session, at: timestamp)
         case .permissionRequest:
             let isAnsweredInTerminal = event.agent == .codex && answersCodexPermissionsInTerminal
-            let request = isAnsweredInTerminal ? nil : event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
+            let request = event.toolName.flatMap { PendingRequest(toolName: $0, toolInput: event.toolInput, agentType: event.agentType, permissionSuggestions: event.permissionSuggestions) }
             if let request, event.isInAutoMode, case .permission = request.kind {
-                session.activity = event.activityDescription
+                session.activity = session.activity ?? event.activityDescription
                 if !waitsForAnswerInTerminal || event.agentID == nil {
                     session.state = .working
                 }
                 session.requestsInTerminal.append(TerminalRequest(toolName: request.toolName, toolInput: request.toolInput))
-            } else if let request {
+            } else if let request, !isAnsweredInTerminal {
                 session.pendingRequests.insert(request, at: session.pendingRequests.firstIndex { !$0.isAnswerable } ?? session.pendingRequests.endIndex)
                 session.state = .needsAttention(Self.attentionReason(for: session.pendingRequests[0]))
             } else {
-                session.state = .needsAttention(event.activityDescription.map { "Wants to \($0)" } ?? "Needs permission")
+                session.state = .needsAttention(event.activityDescription.map(Self.attentionReason) ?? "Needs permission")
                 if let toolName = event.toolName {
                     session.requestsInTerminal.append(TerminalRequest(toolName: toolName, toolInput: event.toolInput))
                 }
@@ -578,9 +578,14 @@ final class AgentSessionStore {
         decisions.removeValue(forKey: requestID)?.resume(returning: decision)
     }
 
+    /// Codex describes a command with a question, such as "Do you want to push the branch?".
+    private static func attentionReason(for activity: String) -> String {
+        activity.contains("?") ? activity : "Wants to \(activity)"
+    }
+
     private static func attentionReason(for request: PendingRequest) -> String {
         switch request.kind {
-        case .permission(let tool, _): request.activityDescription.map { "Wants to \($0)" } ?? "Wants to use \(tool)"
+        case .permission(let tool, _): request.activityDescription.map(attentionReason) ?? "Wants to use \(tool)"
         case .question(let questions): questions.count == 1 ? "Has a question" : "Has \(questions.count) questions"
         }
     }
