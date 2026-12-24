@@ -250,7 +250,7 @@ No. The hook only forwards events to Islet and gives up within a second if Islet
 <details>
 <summary><b>Why are my usage limits not showing?</b></summary>
 <br>
-Connect the agent and turn on <b>Show usage limits</b> under <b>Settings › Agents</b>, and make sure <code>claude</code> and <code>codex</code> are in <code>~/.local/bin</code>, <code>/opt/homebrew/bin</code> or <code>/usr/local/bin</code>. Claude Code only reports limits for Pro and Max plans.
+Connect the agent and turn on <b>Show usage limits</b> under <b>Settings › Agents</b>, and make sure <code>claude</code> and <code>codex</code> are in <code>~/.local/bin</code>, <code>/opt/homebrew/bin</code> or <code>/usr/local/bin</code>. Claude Code only reports limits for Pro, Max and Ultra plans.
 </details>
 
 <details>

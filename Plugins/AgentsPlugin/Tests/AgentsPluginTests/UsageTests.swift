@@ -87,6 +87,28 @@ struct UsageTests {
     }
 
     @MainActor
+    @Test func anIdleSessionRepeatingItsStatusLineIsNoNewReport() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var clock = start
+        let monitor = UsageMonitor(isEnabled: true, now: { clock })
+        let old = UsageLimits(fiveHour: UsageWindow(utilization: 97, resetsAt: start.addingTimeInterval(3600)), sevenDay: nil)
+        let reset = UsageLimits(fiveHour: UsageWindow(utilization: 0, resetsAt: start.addingTimeInterval(3600)), sevenDay: nil)
+        monitor.receive(old, fromStatusLineOf: "idle", cost: 2)
+        #expect(monitor.updatedAt[.claudeCode] == start)
+        monitor.receive(reset, from: .claudeCode, asOf: start.addingTimeInterval(60))
+
+        clock = start.addingTimeInterval(90)
+        monitor.receive(old, fromStatusLineOf: "idle", cost: 2)
+        #expect(monitor.updatedAt[.claudeCode] == start.addingTimeInterval(60))
+        #expect(monitor.usage(of: .claudeCode)?.fiveHour == reset.fiveHour)
+
+        monitor.receive(reset, fromStatusLineOf: "working", cost: 1)
+        clock = start.addingTimeInterval(120)
+        monitor.receive(reset, fromStatusLineOf: "working", cost: 1.5)
+        #expect(monitor.updatedAt[.claudeCode] == clock)
+    }
+
+    @MainActor
     @Test func theMonitorReadsClaudeCodesCacheOnlyWhileEnabled() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "UsageTests." + UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -171,6 +193,13 @@ struct UsageTests {
     func theFiveHourLimitHasPriorityWhileItIsInUse(fiveHour: Double, weekly: Double, shown: String) {
         let limits = DisplaySettings().visibleLimits(UsageLimits(fiveHour: UsageWindow(utilization: fiveHour, resetsAt: nil), sevenDay: UsageWindow(utilization: weekly, resetsAt: nil)))
         #expect(AgentUsage(agent: .claudeCode, limits: limits, updatedAt: nil)?.headline.name == shown)
+    }
+
+    @Test(arguments: DisplaySettings.UsagePriority.allCases)
+    func theUsedUpLimitThatResetsLastIsShown(priority: DisplaySettings.UsagePriority) {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let limits = DisplaySettings().visibleLimits(UsageLimits(fiveHour: UsageWindow(utilization: 100, resetsAt: now.addingTimeInterval(3600)), sevenDay: UsageWindow(utilization: 100, resetsAt: now.addingTimeInterval(86_400))))
+        #expect(AgentUsage(agent: .claudeCode, limits: limits, priority: priority, updatedAt: nil)?.headline.name == "Weekly limit")
     }
 
     @Test func theSummaryHasEveryLimitAndTheAgeOfOldValues() throws {
