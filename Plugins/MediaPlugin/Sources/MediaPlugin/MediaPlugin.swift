@@ -28,13 +28,13 @@ public final class MediaPlugin: IsletPlugin {
     private let context: PluginContext
     let controller: MediaController
     let outputs = AudioOutputs()
-    private(set) var player: MediaPlayer
 
     public init(context: PluginContext) {
         self.context = context
         let stored = MediaPlayer(setting: context.settings.value(forKey: Self.playerKey))
-        player = MediaPlayer.offered().contains(stored) ? stored : .automatic
+        let player = MediaPlayer.offered().contains(stored) ? stored : .automatic
         let controller = MediaController(sources: player.makeSources(), showsPill: context.settings.value(forKey: Self.showsPillKey) ?? true)
+        controller.player = player
         self.controller = controller
         controller.onCommandError = { [unowned context] message in
             context.announce(PillAnnouncement(text: message, systemImage: "exclamationmark.triangle.fill"))
@@ -42,6 +42,10 @@ public final class MediaPlugin: IsletPlugin {
         context.derive(\.pillStatus) { controller.pillStatus }
         context.derive(\.contentSize) {
             Self.contentSize(isBrowsing: controller.isBrowsingPlaylists, playlistCount: controller.playlists.count)
+        }
+        context.observe({ controller.player }) { [settings = context.settings] player in
+            settings.set(player.rawValue, forKey: Self.playerKey)
+            controller.replaceSources(player.makeSources())
         }
         context.observe({ controller.showsPill }) { [settings = context.settings] in settings.set($0, forKey: Self.showsPillKey) }
         context.observe({ [unowned context] in context.isScreenVisible }) { controller.isScreenVisible = $0 }
@@ -62,16 +66,7 @@ public final class MediaPlugin: IsletPlugin {
     }
 
     public func makeSettingsView() -> AnyView? {
-        AnyView(MediaSettings(controller: controller, player: player) { [weak self] player in
-            self?.select(player)
-        })
-    }
-
-    func select(_ player: MediaPlayer) {
-        guard player != self.player else { return }
-        self.player = player
-        context.settings.set(player.rawValue, forKey: Self.playerKey)
-        controller.replaceSources(player.makeSources())
+        AnyView(MediaSettings(controller: controller))
     }
 }
 
@@ -118,19 +113,16 @@ enum MediaPlayer: String, CaseIterable, Identifiable {
 
 private struct MediaSettings: View {
     @Bindable var controller: MediaController
-    @State var player: MediaPlayer
-    let onPlayerChange: (MediaPlayer) -> Void
 
     var body: some View {
         Section {
-            Picker(selection: $player) {
+            Picker(selection: $controller.player) {
                 ForEach(MediaPlayer.offered()) { player in
                     Text(player.displayName).tag(player)
                 }
             } label: {
                 SettingLabel("Player", info: "Automatic follows whichever player is playing. macOS asks once for permission to control \(permissionName).")
             }
-            .onChange(of: player) { onPlayerChange(player) }
             Toggle("Show the current track in the collapsed notch", isOn: $controller.showsPill)
         } header: {
             Text("Playback")
@@ -138,6 +130,6 @@ private struct MediaSettings: View {
     }
 
     private var permissionName: String {
-        player == .automatic ? "Spotify or Music" : player.displayName
+        controller.player == .automatic ? "Spotify or Music" : controller.player.displayName
     }
 }

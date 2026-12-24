@@ -200,6 +200,19 @@ struct NotchControllerTests {
         try await waitUntil { !controller.isExpanded }
     }
 
+    @Test func closingTheNotchUnderThePointerDoesNotOpenItAgain() async throws {
+        let controller = makeController()
+        controller.isHovering = true
+        controller.expand()
+        controller.isEditingText = true
+
+        controller.collapse()
+        controller.isEditingText = false
+        controller.lostKeyFocus()
+        try await Task.sleep(for: settle)
+        #expect(!controller.isExpanded)
+    }
+
     @Test func explicitCollapseCancelsPendingExpand() async throws {
         let controller = makeController()
 

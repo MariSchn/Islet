@@ -62,7 +62,7 @@ public final class NotchController {
     /// Keeps the notch open without the pointer, so that nothing typed is lost.
     public var isEditingText = false {
         didSet {
-            if isEditingText != oldValue { scheduleHoverUpdate() }
+            if isEditingText != oldValue, isExpanded { scheduleHoverUpdate() }
         }
     }
     public var isDragTargeted = false {
@@ -254,7 +254,8 @@ public final class NotchController {
 
     public func lostKeyFocus() {
         isPinned = false
-        scheduleHoverUpdate()
+        // Closing the notch gives up the focus too, and must not open it again under the pointer.
+        if isExpanded { scheduleHoverUpdate() }
     }
 
     public func expand() {
