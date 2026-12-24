@@ -2,6 +2,7 @@ import Foundation
 
 struct HookInstaller: Sendable {
     static let scriptName = "islet-hook.sh"
+    static let stalledName = "islet-hook.stalled"
     static let antigravityHookName = "islet"
     private static let scriptPlaceholder = "__ISLET_SCRIPT__"
 
@@ -59,17 +60,22 @@ struct HookInstaller: Sendable {
     private var hookScript: String {
         """
         #!/bin/sh
-        timeout="${1:-5}"
+        timeout="${1:-2}"
         event="$2"
         payload=$(cat)
         \(agent == .claudeCode ? Self.skipsCursorLines : "")\(agent == .antigravity || agent == .cursor ? "printf '{}\\n'\n" : "")title=""
         transcript=""
         name="${event:-$(printf '%s' "$payload" | sed -n 's/.*"hook_event_name":"\\([A-Za-z]*\\)".*/\\1/p')}"
+        # A tunnel to a sleeping laptop accepts events without answering, which would delay every tool call.
+        stalled="${0%/*}/\(Self.stalledName)"
+        case "$name" in
+          PreToolUse|PostToolUse|PostToolUseFailure) [ ! -e "$stalled" ] || [ -z "$(find "$stalled" -mmin -1)" ] || exit 0 ;;
+        esac
         case "$name" in
           SessionStart|UserPromptSubmit|Stop|StopFailure) transcript=$(printf '%s' "$payload" | sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p') ;;
         esac
         if [ -n "$transcript" ] && [ -f "$transcript" ]; then
-          titles=$(grep -oE '"(customTitle|aiTitle)":"([^"\\\\]|\\\\.)*"' "$transcript" 2>/dev/null)
+          titles=$(LC_ALL=C grep -E '^\\{"type":"(custom|ai)-title"' "$transcript" 2>/dev/null | grep -oE '"(customTitle|aiTitle)":"([^"\\\\]|\\\\.)*"')
           title=$(printf '%s\\n' "$titles" | grep '^"customTitle"' | tail -n 1)
           [ -n "$title" ] || title=$(printf '%s\\n' "$titles" | grep '^"aiTitle"' | tail -n 1)
           title=$(printf '%s' "$title" | sed 's/^"[A-Za-z]*":"//; s/"$//; s/\\\\"/"/g; s/\\\\\\\\/\\\\/g')
@@ -92,17 +98,21 @@ struct HookInstaller: Sendable {
             set -f
             while [ "$pid" -gt 1 ]; do
               set -- $(ps -o ppid=,tty=,comm= -p "$pid" 2>/dev/null)
-              [ -n "$1" ] || break
-              case "$2" in ""|"?"|"??") ;; *) tty="/dev/$2" ;; esac
+              [ $# -ge 2 ] || break
+              parent=$1
+              case "$2" in "?"|"??") ;; *) tty="/dev/$2" ;; esac
+              shift 2
+              command="$*"
+              command="${command##*/}"
               if [ -z "$agent_pid" ]; then
-                case "${3##*/}" in \(agent == .cursor ? "Cursor|" : "")claude|claude-*|node|bun|codex|codex-*|agy|[0-9]*.[0-9]*.[0-9]*) agent_pid=$pid ;; esac
+                case "${command%% *}" in \(agent == .cursor ? "Cursor|" : "")claude|claude-*|node|bun|codex|codex-*|agy|[0-9]*.[0-9]*.[0-9]*) agent_pid=$pid ;; esac
               fi
               if [ -z "$terminal" ] && [ "$(uname)" = Darwin ]; then
                 vars=$(ps -E -o command= -p "$pid" 2>/dev/null | tr ' ' '\n')
                 terminal=$(printf '%s\n' "$vars" | sed -n 's/^__CFBundleIdentifier=//p' | head -n 1)
                 [ -n "$terminal" ] || terminal=$(printf '%s\n' "$vars" | sed -n 's/^TERM_PROGRAM=//p' | head -n 1)
               fi
-              pid=$1
+              pid=$parent
             done
             ;;
         esac
@@ -122,7 +132,7 @@ struct HookInstaller: Sendable {
         esac
         request=""
         trap '[ -n "$request" ] && kill "$request" 2>/dev/null; exit 0' HUP INT TERM
-        printf '%s' "$payload" | curl -sf --connect-timeout 1 -m "$timeout" -K /dev/fd/3 -X POST "http://127.0.0.1:\(port)\(HookServer.hookPath)" \\
+        printf '%s' "$payload" | curl -q --noproxy '*' -sf --connect-timeout 1 -m "$timeout" -K /dev/fd/3 -X POST "http://127.0.0.1:\(port)\(HookServer.hookPath)" \\
           -H "Content-Type: application/json" \\
           -H "Expect:" \\
           -H "X-Islet-Agent: \(agent.rawValue)" \\
@@ -144,6 +154,7 @@ struct HookInstaller: Sendable {
         ISLET_CONFIG
         request=$!
         wait "$request"
+        [ $? -ne 28 ] || [ "$name" = PermissionRequest ] || touch "$stalled" 2>/dev/null
         exit 0
 
         """
@@ -218,7 +229,7 @@ struct HookInstaller: Sendable {
 
     func remoteInstallCommand(code: String, scriptHash: String) -> String {
         let verify = #"import hashlib,subprocess,sys; s=sys.stdin.buffer.read(); sys.exit("Islet: could not reach Islet, is the SSH tunnel up?" if not s else "Islet: this install command expired or was replaced, copy a new one in Islet" if s.startswith(b"{") else "Islet: unexpected install script, not running it" if hashlib.sha256(s).hexdigest()!="\#(scriptHash)" else subprocess.run(["sh"],input=s).returncode)"#
-        return "printf 'header = \"Authorization: Bearer \(code)\"\\n' | curl -s -K - http://127.0.0.1:\(port)\(HookServer.installPath) | python3 -c '\(verify)'"
+        return "printf 'header = \"Authorization: Bearer \(code)\"\\n' | curl -q --noproxy '*' -s -K - http://127.0.0.1:\(port)\(HookServer.installPath) | python3 -c '\(verify)'"
     }
 
     var sshConfigSnippet: String {
@@ -371,6 +382,7 @@ struct HookInstaller: Sendable {
             try settingsFile.write(settings)
         }
         try? FileManager.default.removeItem(at: scriptURL)
+        try? FileManager.default.removeItem(at: directory.appending(path: Self.stalledName))
     }
 
     private func hookEntry(for event: String) -> [String: Any] {

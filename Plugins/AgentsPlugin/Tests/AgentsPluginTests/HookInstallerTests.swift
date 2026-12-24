@@ -316,7 +316,8 @@ struct HookInstallerTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
         let payload = #"{"session_id":"a","hook_event_name":"Stop","transcript_path":"\#(transcript.path)"}"#
 
-        let agent = installer.directory.appending(path: "claude")
+        let agent = installer.directory.appending(path: "Application Support/claude")
+        try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: agent, withDestinationURL: URL(filePath: "/bin/bash"))
         let process = Process()
         process.executableURL = agent
@@ -389,7 +390,7 @@ struct HookInstallerTests {
         let fakeCurl = installer.directory.appending(path: "curl")
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(capture.path)'\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
-        let cursor = installer.directory.appending(path: "Cursor")
+        let cursor = installer.directory.appending(path: "Cursor Helper (Plugin)")
         try FileManager.default.createSymbolicLink(at: cursor, withDestinationURL: URL(filePath: "/bin/bash"))
         let process = Process()
         process.executableURL = cursor
@@ -542,11 +543,53 @@ struct HookInstallerTests {
         #expect(FileManager.default.fileExists(atPath: capture.path))
     }
 
-    private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil) throws -> String {
+    @Test func scriptReachesIsletDirectlyWhenAProxyIsConfigured() async throws {
+        let received = HookServerTests.Received()
+        let installer = HookInstaller(directory: try makeInstaller().directory, port: HookServerTests().freePort(), token: "secret")
+        let server = HookServer(port: installer.port, token: installer.token) { event in
+            await received.add(event)
+            return .empty
+        }
+        try await server.start()
+        defer { Task { await server.stop() } }
+        try installer.install()
+        try "proxy = http://127.0.0.1:1\n".write(to: installer.directory.appending(path: ".curlrc"), atomically: true, encoding: .utf8)
+
+        _ = try runScript(installer, event: "Stop", environment: ["HOME": installer.directory.path, "http_proxy": "http://127.0.0.1:1"])
+        #expect(await received.events.map(\.kind) == [.stop])
+    }
+
+    @Test func toolEventsPauseWhileIsletDoesNotAnswer() throws {
+        let installer = try makeInstaller()
+        try installer.install()
+        let capture = installer.directory.appending(path: "curl-calls")
+        let fakeCurl = installer.directory.appending(path: "curl")
+        try "#!/bin/sh\ncat >/dev/null\necho call >> '\(capture.path)'\nexit 28\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        try installFakeLsof(in: installer.directory)
+        func calls(after event: String) throws -> Int {
+            _ = try runScript(installer, event: event)
+            return try String(contentsOf: capture, encoding: .utf8).split(separator: "\n").count
+        }
+
+        #expect(try calls(after: "PermissionRequest") == 1)
+        #expect(try calls(after: "PreToolUse") == 2)
+        #expect(try calls(after: "PostToolUse") == 2)
+        #expect(try calls(after: "Stop") == 3)
+
+        let stalled = installer.directory.appending(path: HookInstaller.stalledName)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -120)], ofItemAtPath: stalled.path)
+        #expect(try calls(after: "PostToolUse") == 4)
+
+        try installer.uninstall()
+        #expect(!FileManager.default.fileExists(atPath: stalled.path))
+    }
+
+    private func runScript(_ installer: HookInstaller, event: String, transcript: URL? = nil, environment: [String: String] = [:]) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [installer.scriptURL.path]
-        process.environment = ["PATH": installer.directory.path + ":/usr/bin:/bin"]
+        process.environment = environment.merging(["PATH": installer.directory.path + ":/usr/bin:/bin"]) { $1 }
         let input = Pipe()
         let output = Pipe()
         process.standardInput = input

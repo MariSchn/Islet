@@ -89,9 +89,9 @@ struct IsletCommand: Sendable, Equatable {
           fi
           token=$(cat "$token_file")
           if [ -n "$3" ]; then
-            printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sf --connect-timeout 1 -m 5 -K - -X "$1" -H "Content-Type: application/json" -H "Expect:" --data-binary "$3" "http://127.0.0.1:$port$2" >/dev/null 2>&1
+            printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -q --noproxy '*' -sf --connect-timeout 1 -m 5 -K - -X "$1" -H "Content-Type: application/json" -H "Expect:" --data-binary "$3" "http://127.0.0.1:$port$2" >/dev/null 2>&1
           else
-            printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sf --connect-timeout 1 -m 5 -K - -X "$1" "http://127.0.0.1:$port$2" >/dev/null 2>&1
+            printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -q --noproxy '*' -sf --connect-timeout 1 -m 5 -K - -X "$1" "http://127.0.0.1:$port$2" >/dev/null 2>&1
           fi
           status=$?
           if [ "$status" -ne 0 ]; then

@@ -154,7 +154,7 @@ struct StatusLineInstaller: Sendable {
         #!/bin/sh
         input=$(cat)
         dir=$(dirname "$0")
-        printf '%s' "$input" | curl -sf --connect-timeout 1 -m 2 -K /dev/fd/3 -X POST "http://127.0.0.1:\(port)\(HookServer.statusLinePath)" \\
+        printf '%s' "$input" | curl -q --noproxy '*' -sf --connect-timeout 1 -m 2 -K /dev/fd/3 -X POST "http://127.0.0.1:\(port)\(HookServer.statusLinePath)" \\
           -H "Content-Type: application/json" \\
           -H "Expect:" \\
           -H "X-Islet-Agent: \(agent.rawValue)" \\
