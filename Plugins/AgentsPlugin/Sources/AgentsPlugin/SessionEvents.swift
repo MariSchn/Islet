@@ -112,7 +112,7 @@ extension AgentSession {
         let call = pendingRequests.remove(at: index).call
         guard decision == .deny else { return }
         activity = "Denied \(call.name)"
-        if let entry = activities.firstIndex(of: call, in: \.openCall) {
+        if let entry = activities.lastIndex(of: call, in: \.openCall) {
             activities[entry].complete(didFail: true)
         }
     }
@@ -146,7 +146,8 @@ extension AgentSession {
     private mutating func continueTurn(on event: HookEvent) {
         let isResult = event.kind == .postToolUse || event.kind == .postToolUseFailure
         if event.agentID == nil {
-            notice = nil
+            // Pi tells when a question is answered, and can run other tools next to it.
+            if event.agent != .pi || event.kind == .elicitationResult { notice = nil }
             if turn != .interrupted || !isResult { turn = .working }
         } else if turn == .starting || turn == .interrupted && !isResult && !isInBackground(ToolCall(event)) {
             turn = .working
@@ -162,16 +163,16 @@ extension AgentSession {
         completeActivities { !isInBackground($0) }
     }
 
-    /// Whether a call outlives the turn. Only subagents that work in the background do, and those that they start.
+    /// Whether a call outlives the turn. Only subagents that work in the background do, and those that they start. Codex's always do.
     private var isInBackground: (ToolCall) -> Bool {
-        let hasTasks = !backgroundTasks.isEmpty
-        return { hasTasks && $0.agentID != nil }
+        let hasAgents = agent == .codex || backgroundTasks.contains(where: \.runsAgents)
+        return { hasAgents && $0.agentID != nil }
     }
 
     private mutating func ask(_ event: HookEvent, inTerminal: Bool) {
         var call = ToolCall(event)
         // Prompts come without the ID that the call had when it started.
-        if call.id == nil, let entry = activities.firstIndex(of: call, in: \.openCall) {
+        if call.id == nil, let entry = activities.lastIndex(of: call, in: \.openCall) {
             call.id = activities[entry].call.id
         }
         if let task = backgroundTasks.firstIndex(where: { $0.id == call.agentID }) {
@@ -205,7 +206,9 @@ extension AgentSession {
     /// An agent that starts another tool has its answers, except to permission requests: tools of one reply can run side by side.
     private mutating func closeRequests(answeredBefore event: HookEvent) {
         let isAnswered = { (call: ToolCall) in call.agentID == event.agentID && !call.isAskedInPassing }
-        requestsInTerminal.removeAll { isAnswered($0.call) }
+        // The transcript shows when a permission request is answered in the terminal.
+        let hasTranscript = agent == .claudeCode && !isRemote && transcriptPath != nil
+        requestsInTerminal.removeAll { isAnswered($0.call) && ($0.call.isQuestion || $0.call.id == nil || !hasTranscript) }
         if event.toolName != "AskUserQuestion" {
             pendingRequests.removeAll { $0.call.isQuestion && isAnswered($0.call) }
         }
@@ -214,8 +217,8 @@ extension AgentSession {
     private mutating func closeRequest(answeredBy event: HookEvent) {
         let call = ToolCall(event)
         if !call.isAskedInPassing {
-            if let index = pendingRequests.firstIndex(of: call, in: \.call) { pendingRequests.remove(at: index) }
-            if let index = requestsInTerminal.firstIndex(of: call, in: \.call) { requestsInTerminal.remove(at: index) }
+            if let index = pendingRequests.lastIndex(of: call, in: \.call) { pendingRequests.remove(at: index) }
+            if let index = requestsInTerminal.lastIndex(of: call, in: \.call) { requestsInTerminal.remove(at: index) }
         }
         if call.name == "Agent" || call.name == "Task", event.toolResponse?.status != "async_launched", let agentID = event.toolResponse?.agentID {
             endWork(ofAgents: [agentID])
@@ -242,7 +245,7 @@ extension AgentSession {
     private mutating func record(_ event: HookEvent, at timestamp: Date) {
         let isComplete = event.kind != .preToolUse
         let didFail = event.kind == .postToolUseFailure || event.kind == .permissionDenied
-        if isComplete, let entry = activities.firstIndex(of: ToolCall(event), in: \.openCall) {
+        if isComplete, let entry = activities.lastIndex(of: ToolCall(event), in: \.openCall) {
             activities[entry].complete(didFail: didFail)
             return
         }

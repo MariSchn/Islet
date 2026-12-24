@@ -312,6 +312,14 @@ struct AgentSessionStoreTests {
         clock = clock.addingTimeInterval(AgentSessionStore.remoteExpiry + 1)
         store.removeExitedSessions { _ in true }
         #expect(store.sessions.isEmpty)
+
+        store.apply(HookEvent(kind: .notification, sessionID: "asking", message: "Needs permission", notificationType: "permission_prompt", host: "devbox"))
+        clock = clock.addingTimeInterval(AgentSessionStore.remoteExpiry + 1)
+        store.removeExitedSessions { _ in true }
+        #expect(store.sessions.count == 1)
+        clock = clock.addingTimeInterval(AgentSessionStore.remoteAttentionExpiry)
+        store.removeExitedSessions { _ in true }
+        #expect(store.sessions.isEmpty)
     }
 
     @Test func unknownEventsAreIgnored() async {
@@ -1124,6 +1132,75 @@ struct AgentSessionStoreTests {
         #expect(await reply.value == .empty)
         #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "s1", toolName: "Bash", host: "devbox"))
+        #expect(store.sessions[0].state == .working)
+    }
+
+    @Test func aDevServerDoesNotKeepThePromptOfAStoppedSubagentOpen() async throws {
+        let store = AgentSessionStore(localHost: { "mac" })
+        let server = try JSONDecoder().decode(HookEvent.self, from: Data(#"{"session_id":"s1","hook_event_name":"Stop","background_tasks":[{"id":"b1","type":"shell","description":"dev server"}]}"#.utf8))
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s1", prompt: "Start the server", host: "devbox"))
+        store.apply(server)
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s1", prompt: "Explore", host: "devbox"))
+        let reply = Task { await store.handle(HookEvent(kind: .permissionRequest, sessionID: "s1", toolName: "Bash", agentID: "explore-1", host: "devbox")) }
+        try await waitForPendingRequest(in: store)
+        reply.cancel()
+        #expect(await reply.value == .empty)
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s1", prompt: "Something else", host: "devbox"))
+        #expect(store.sessions[0].state == .working)
+        store.apply(server)
+        #expect(store.sessions[0].state == .done)
+    }
+
+    @Test func aStoppedCodexTurnStaysStoppedWhileItsSubagentsGoOn() async throws {
+        let store = AgentSessionStore()
+        let make: JSONValue = .object(["command": .string("make")])
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", prompt: "Build it", agent: .codex))
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "c", toolName: "Bash", toolInput: make, agentID: "sub", agent: .codex))
+        store.markInterrupted("c")
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "c", toolName: "Bash", toolInput: make, agentID: "sub", agent: .codex))
+        #expect(store.sessions[0].state == .interrupted)
+
+        let reply = Task { await store.handle(HookEvent(kind: .permissionRequest, sessionID: "c", toolName: "Bash", toolInput: make, agentID: "sub", agent: .codex)) }
+        try await waitForPendingRequest(in: store)
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", prompt: "Go on", agent: .codex))
+        store.apply(HookEvent(kind: .stop, sessionID: "c", agent: .codex))
+        store.decide(try #require(store.sessions[0].pendingRequest).id, .allow)
+        #expect(await reply.value != .empty)
+    }
+
+    @Test func aRetriedCallIsNotTakenForTheOneThatWasDenied() {
+        let store = AgentSessionStore()
+        let push: JSONValue = .object(["command": .string("git push")])
+        for id in ["c1", "c2"] {
+            store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Bash", toolInput: push, toolUseID: id))
+            store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: push, permissionMode: "auto"))
+            #expect(store.sessions[0].askingCalls.map(\.id) == [id])
+            store.closeRequests(answeredIn: "a", calls: [id])
+            #expect(store.sessions[0].state == .working)
+        }
+    }
+
+    @Test func aPromptInTheTerminalStaysWhileACallNextToItRuns() {
+        let store = AgentSessionStore()
+        func apply(_ kind: HookEvent.Kind, page: String, id: String? = nil) {
+            store.apply(HookEvent(kind: kind, sessionID: "a", transcriptPath: "/nonexistent.jsonl", toolName: "WebFetch", toolInput: .object(["url": .string(page)]), toolUseID: id, permissionMode: "auto"))
+        }
+        apply(.preToolUse, page: "a.com", id: "c1")
+        apply(.permissionRequest, page: "a.com")
+        apply(.preToolUse, page: "b.com", id: "c2")
+        apply(.postToolUse, page: "b.com", id: "c2")
+        #expect(store.sessions[0].state == .needsAttention("Wants to Fetch a.com"))
+        store.closeRequests(answeredIn: "a", calls: ["c1"])
+        #expect(store.sessions[0].state == .working)
+    }
+
+    @Test func aQuestionFromPiStaysWhileAToolNextToItFinishes() {
+        let store = AgentSessionStore()
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "p", prompt: "Set up the project", agent: .pi))
+        store.apply(HookEvent(kind: .notification, sessionID: "p", message: "Which database?", notificationType: "elicitation_dialog", agent: .pi))
+        store.apply(HookEvent(kind: .postToolUse, sessionID: "p", toolName: "Bash", agent: .pi))
+        #expect(store.sessions[0].state == .needsAttention("Which database?"))
+        store.apply(HookEvent(kind: .elicitationResult, sessionID: "p", agent: .pi))
         #expect(store.sessions[0].state == .working)
     }
 

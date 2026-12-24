@@ -7,6 +7,8 @@ import Observation
 final class AgentSessionStore {
     static let unreachableTimeout: TimeInterval = 5 * 60
     static let remoteExpiry: TimeInterval = 12 * 60 * 60
+    /// An agent that needs the user may still wait after a weekend.
+    static let remoteAttentionExpiry: TimeInterval = 3 * 24 * 60 * 60
     static let replyTimeout = TimeInterval(HookServer.replyTimeout.components.seconds) - 10
 
     enum Alert: Sendable, Equatable {
@@ -357,6 +359,7 @@ final class AgentSessionStore {
 
     func removeExitedSessions(isRunning: (Int32) -> Bool) {
         let cutoff = now().addingTimeInterval(-Self.remoteExpiry)
+        let attentionCutoff = now().addingTimeInterval(-Self.remoteAttentionExpiry)
         hiddenSessions = hiddenSessions.filter { _, session in
             guard !session.isRemote, let pid = session.pid else { return session.updatedAt > cutoff }
             return isRunning(pid)
@@ -366,7 +369,7 @@ final class AgentSessionStore {
             return isRunning(pid)
         }
         let exited = sessions.filter { session in
-            if session.isRemote { return session.updatedAt <= cutoff && !session.state.requiresAttention }
+            if session.isRemote { return session.updatedAt <= (session.state.requiresAttention ? attentionCutoff : cutoff) }
             guard let pid = session.pid else { return false }
             return !isRunning(pid) || (session.updatedAt <= cutoff && pid == t3CodePID(for: session))
         }

@@ -161,6 +161,11 @@ struct HookEvent: Sendable, Equatable, Decodable {
         if let permissionMode, !permissionMode.isEmpty { event.permissionMode = permissionMode }
         // Codex saves no transcript of hidden threads, such as those in which its editor extension and T3 Code predict the next prompt.
         if agent == .codex, event.transcriptPath == nil { event.kind = .other }
+        // Its subagents have a transcript and a first prompt of their own.
+        if agent == .codex, event.agentID != nil {
+            event.transcriptPath = nil
+            if event.kind == .userPromptSubmit { event.kind = .other }
+        }
         if agent == .claudeCode {
             let payloadModel = event.model
             event.model = (payloadModel ?? model.flatMap { $0.isEmpty ? nil : $0 }).map(SessionDetails.claudeModelName(id:))
