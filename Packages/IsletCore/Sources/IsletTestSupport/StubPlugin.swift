@@ -13,6 +13,7 @@ public final class StubPlugin: IsletPlugin {
     public var activationDelay: Duration = .zero
     public var activationError: (any Error)?
     public var pillAfterActivation: PillStatus?
+    public var onActivate: () -> Void = {}
 
     public init(context: PluginContext) {
         self.context = context
@@ -20,6 +21,7 @@ public final class StubPlugin: IsletPlugin {
 
     public func activate() async throws {
         activations += 1
+        onActivate()
         if activationDelay > .zero {
             try? await Task.sleep(for: activationDelay)
         }

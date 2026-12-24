@@ -45,6 +45,20 @@ struct PluginRegistryTests {
         #expect(registry.entries.allSatisfy { !$0.state.isActive })
     }
 
+    @Test func aPluginThatHangsWhileStoppingDoesNotHoldUpTheOthers() async throws {
+        let registry = harness.makeRegistry()
+        let first = try await harness.registerStub(in: registry) { $0.deactivationDelay = .seconds(5) }
+        let second = try await harness.registerSecond(in: registry)
+
+        Task { await registry.deactivateAll() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while second.deactivations == 0 {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+        #expect(first.deactivations == 1)
+    }
+
     @Test func rejectsDuplicateAndInvalidIDs() async throws {
         let registry = harness.makeRegistry()
         try await harness.registerStub(in: registry)
@@ -73,6 +87,38 @@ struct PluginRegistryTests {
             return
         }
         #expect(error as? StubError == StubError())
+    }
+
+    @Test func aPluginThatFailsToStartShowsNothingAndGetsNoDrops() async throws {
+        let registry = harness.makeRegistry()
+        let stub = try await harness.registerStub(in: registry) { stub in
+            stub.acceptedDropTypes = [.fileURL]
+            stub.activationError = StubError()
+            stub.onActivate = {
+                stub.context.pillStatus = PillStatus(text: "connecting")
+                stub.context.announce(PillAnnouncement(text: "Connecting"))
+            }
+        }
+        #expect(stub.context.pillStatus == nil)
+        #expect(stub.context.announcement == nil)
+        #expect(registry.dropTarget(for: [.fileURL]) == nil)
+
+        stub.context.pillStatus = PillStatus(text: "late")
+        #expect(registry.activePill(.mostImportant) == nil)
+    }
+
+    @Test func turningAPluginOffAndOnQuicklyClearsItsOldPill() async throws {
+        let registry = harness.makeRegistry()
+        let stub = try await harness.registerStub(in: registry) { $0.deactivationDelay = .milliseconds(20) }
+        stub.context.pillStatus = PillStatus(text: "old")
+
+        let disabling = Task { await registry.setEnabled(false, for: "test.stub") }
+        while registry.isEnabled("test.stub") { await Task.yield() }
+        await registry.setEnabled(true, for: "test.stub")
+        await disabling.value
+
+        #expect(stub.activations == 2)
+        #expect(stub.context.pillStatus == nil)
     }
 
     @Test func disablingDeactivatesClearsPillAndMovesSelection() async throws {
@@ -523,6 +569,15 @@ struct PluginRegistryTests {
 
         await registry.setEnabled(false, for: "test.second")
         #expect(registry.dropTarget(for: [.fileURL]) == nil)
+    }
+
+    @Test func theSelectedPluginIsPreferredAsDropTarget() async throws {
+        let registry = harness.makeRegistry()
+        try await harness.registerStub(in: registry) { $0.acceptedDropTypes = [.fileURL, .plainText] }
+        try await harness.registerSecond(in: registry) { $0.acceptedDropTypes = [.fileURL] }
+        registry.select("test.second")
+        #expect(registry.dropTarget(for: [.fileURL])?.id == "test.second")
+        #expect(registry.dropTarget(for: [.plainText])?.id == "test.stub")
     }
 
     @Test func dropTargetMatchesByConformance() async throws {

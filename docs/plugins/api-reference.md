@@ -27,7 +27,7 @@ public protocol IsletPlugin: AnyObject {
 | Member | Called | Purpose |
 | --- | --- | --- |
 | `activate()` | When the plugin is registered while enabled, and each time the user enables it again. | Start work: load state, start timers, servers or observers, set `contentSize` and `pillStatus`. Throwing puts the plugin in the failed state (see [Lifecycle](#lifecycle)). |
-| `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, the host waits at most 2 seconds for all plugins together. |
+| `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, all plugins are deactivated at the same time, and the host waits at most 2 seconds for them. |
 | `makeScreen()` | Once, the first time the host needs the screen. The result is cached for the lifetime of the app. | Return the expanded view. Because it is built only once, it has to observe your model rather than capture values. The view is only in the hierarchy while the notch is open on this plugin, so its `@State` starts anew each time. Keep what has to survive that, such as text that isn't sent yet, in your model. |
 | `acceptedDropTypes` | Whenever the user drags content over the notch. | The types you accept make the notch react to matching drags and switch to this plugin during one (see [Drops](resources-and-concurrency.md#file-drops)). |
 | `makeSettingsView()` | Once, the first time the plugin's settings page is shown while it is enabled. Cached like the screen. | Return the `Section`s of the plugin's settings page, or `nil` if there is nothing to configure. |
@@ -51,7 +51,8 @@ public enum PluginState: Sendable {
 - Registration creates the context, calls your factory, then awaits `activate()` if the plugin is enabled.
 - Enabling and disabling in Settings › Plugins calls `activate()` and `deactivate()`. Transitions for one plugin never overlap: a toggle waits for the previous transition to finish, and `activate()` is not called again while already active.
 - While the state is not `.active`, the notch shows a spinner instead of your screen. After a failed `activate()` it shows "<displayName> failed to start: <error.localizedDescription>". The next time the plugin is enabled, `activate()` runs again.
-- After `deactivate()` the host clears the plugin's `pillStatus` and announcement. `contentSize` is kept.
+- After `deactivate()`, which is also called when `activate()` throws, the host clears the plugin's `pillStatus` and announcement. `contentSize` is kept.
+- Only active plugins show a pill and announcements and receive drops.
 - The plugin object, its context and its cached views live until the app quits.
 
 ## PluginManifest
@@ -132,6 +133,8 @@ public init(context: PluginContext) {
 The value is applied while the plugin is active: right after `activate()` returns, and again whenever an `@Observable` property the closure read changes. Updates land on the next turn of the main actor and only when the value differs from the current one. A derived property is also restored if something else overwrites it while the plugin is active; after `deactivate()` nothing is applied, so the host's clearing of the pill sticks until the plugin is enabled again. Values that don't come from observable state, such as the current time, are not tracked: read an observable property that you change when they should be recomputed, as `TimerStore` does with the `now` it advances every second while a timer runs.
 
 `observe(_:initial:onChange:)` is for side effects, such as saving a setting or announcing a status change. Like SwiftUI's `onChange(of:initial:)`, `onChange` only runs when the value changes unless `initial` is `true`. Saving settings without `initial` means defaults are never written, so a changed default still reaches users who never touched the setting. Several changes within one turn of the main actor are reported once, with the latest value.
+
+What you derive or observe in the initializer lasts as long as the plugin. What you add later, for example in `activate()`, ends when the plugin is deactivated.
 
 ## PluginSettings
 

@@ -39,10 +39,11 @@ struct PluginContextTests {
 
     @Test func derivedPropertiesAreOnlyAppliedWhileThePluginIsActive() async throws {
         let registry = harness.makeRegistry()
-        let stub = try await harness.registerStub(in: registry)
         let counter = Counter()
-        stub.context.derive(\.pillStatus) { PillStatus(text: "\(counter.value)") }
-        #expect(stub.context.pillStatus?.text == "0")
+        let stub = try await harness.registerStub(in: registry) {
+            $0.context.derive(\.pillStatus) { PillStatus(text: "\(counter.value)") }
+        }
+        try await waitUntil { stub.context.pillStatus?.text == "0" }
 
         await registry.setEnabled(false, for: StubPlugin.manifest.id)
         counter.value = 1
@@ -51,6 +52,30 @@ struct PluginContextTests {
 
         await registry.setEnabled(true, for: StubPlugin.manifest.id)
         try await waitUntil { stub.context.pillStatus?.text == "1" }
+    }
+
+    @Test func observationsMadeWhileActivatingEndWithTheActivation() async throws {
+        let registry = harness.makeRegistry()
+        let counter = Counter()
+        var seen: [Int] = []
+        let stub = try await harness.registerStub(in: registry) { stub in
+            stub.onActivate = {
+                stub.context.observe({ counter.value }) { seen.append($0) }
+                stub.context.derive(\.pillStatus) { PillStatus(text: "\(counter.value) in activation \(stub.activations)") }
+            }
+        }
+        counter.value = 1
+        try await waitUntil { seen == [1] && stub.context.pillStatus?.text == "1 in activation 1" }
+
+        await registry.setEnabled(false, for: StubPlugin.manifest.id)
+        counter.value = 2
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(seen == [1])
+
+        await registry.setEnabled(true, for: StubPlugin.manifest.id)
+        counter.value = 3
+        try await waitUntil { stub.context.pillStatus?.text == "3 in activation 2" }
+        #expect(seen == [1, 3])
     }
 
     @Test func observersRunOnlyOnRealChanges() async throws {
