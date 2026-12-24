@@ -28,7 +28,7 @@ final class AgentsController {
         guard usage.isEnabled else { return [] }
         return AgentSession.Agent.allCases.compactMap { agent in
             let limits = agent == .antigravity ? antigravityLimits : usage.usage(of: agent).map(display.visibleLimits) ?? []
-            return AgentUsage(agent: agent, limits: limits, updatedAt: usage.updatedAt[agent])
+            return AgentUsage(agent: agent, limits: limits, priority: display.usagePriority, updatedAt: usage.updatedAt[agent])
         }
     }
     private var antigravityLimits: [AgentUsage.Limit] {

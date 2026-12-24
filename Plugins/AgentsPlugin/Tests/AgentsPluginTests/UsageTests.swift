@@ -167,6 +167,12 @@ struct UsageTests {
         #expect(AgentUsage(agent: .codex, limits: [], updatedAt: nil) == nil)
     }
 
+    @Test(arguments: [(30, 84, "5-hour limit"), (0, 84, "Weekly limit"), (30, 100, "Weekly limit"), (0, 0, "5-hour limit")])
+    func theFiveHourLimitHasPriorityWhileItIsInUse(fiveHour: Double, weekly: Double, shown: String) {
+        let limits = DisplaySettings().visibleLimits(UsageLimits(fiveHour: UsageWindow(utilization: fiveHour, resetsAt: nil), sevenDay: UsageWindow(utilization: weekly, resetsAt: nil)))
+        #expect(AgentUsage(agent: .claudeCode, limits: limits, updatedAt: nil)?.headline.name == shown)
+    }
+
     @Test func theSummaryHasEveryLimitAndTheAgeOfOldValues() throws {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let usage = try #require(AgentUsage(agent: .codex, limits: [

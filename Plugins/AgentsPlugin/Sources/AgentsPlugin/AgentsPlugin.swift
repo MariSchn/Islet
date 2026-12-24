@@ -80,6 +80,7 @@ public final class AgentsPlugin: IsletPlugin {
     private static let remoteTokenKey = "remoteHookToken"
     private static let usageKey = "showUsage"
     private static let codexPermissionsInTerminalKey = "codexPermissionsInTerminal"
+    private static let usagePriorityKey = "usagePriority"
     private static let pillContentKey = "pillContent"
     private static let historyLengthKey = "historyLength"
     private static let alertKeys: [(key: String, value: WritableKeyPath<AlertSettings, Bool>)] = [
@@ -107,6 +108,7 @@ public final class AgentsPlugin: IsletPlugin {
         let token = Self.storedToken(forKey: Self.tokenKey, in: settings)
         let remoteToken = Self.storedToken(forKey: Self.remoteTokenKey, in: settings)
         var display = Self.load(DisplaySettings(), Self.displayKeys, from: settings)
+        display.usagePriority = settings.value(forKey: Self.usagePriorityKey).flatMap(DisplaySettings.UsagePriority.init(rawValue:)) ?? display.usagePriority
         display.pillContent = settings.value(forKey: Self.pillContentKey).flatMap(DisplaySettings.PillContent.init(rawValue:)) ?? display.pillContent
         display.historyLength = settings.value(forKey: Self.historyLengthKey) ?? display.historyLength
         let controller = AgentsController(
@@ -128,6 +130,7 @@ public final class AgentsPlugin: IsletPlugin {
         context.observe({ controller.alerts }) { Self.save($0, Self.alertKeys, to: settings) }
         context.observe({ controller.display }) { display in
             Self.save(display, Self.displayKeys, to: settings)
+            settings.set(display.usagePriority.rawValue, forKey: Self.usagePriorityKey)
             settings.set(display.pillContent.rawValue, forKey: Self.pillContentKey)
             settings.set(display.historyLength, forKey: Self.historyLengthKey)
         }
