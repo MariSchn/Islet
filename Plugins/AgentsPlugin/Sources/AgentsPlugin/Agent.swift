@@ -62,7 +62,7 @@ extension AgentSession.Agent {
                 remoteHookFolder: "${CODEX_HOME:-$HOME/.codex}",
                 hookFile: "hooks.json",
                 hooks: .groups(["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"]),
-                settingsNote: "Codex also needs its hooks feature turned on in ~/.codex/config.toml, and the hooks trusted once with /hooks. Codex shows a permission prompt either in Islet or in its terminal or editor, never both. When you answer them there, Islet still tells you when Codex needs you."
+                settingsNote: "Codex also needs its hooks feature turned on in ~/.codex/config.toml, and the hooks trusted once with /hooks."
             )
         case .antigravity:
             AgentProfile(

@@ -1,4 +1,5 @@
 import AppKit
+import IsletCore
 import SwiftUI
 
 struct GeneralSettings: View {
@@ -26,18 +27,18 @@ struct GeneralSettings: View {
             if let error = loginItem.error {
                 Text(error).foregroundStyle(.red)
             }
-            Toggle("Show Islet in the menu bar", isOn: $settings.showsMenuBarIcon)
+            Toggle(isOn: $settings.showsMenuBarIcon) {
+                SettingLabel("Show Islet in the menu bar", info: "Without the icon, open the settings from the gear in the notch, or open Islet again from Finder or Spotlight.")
+            }
         } header: {
             Text("Startup and Menu Bar")
-        } footer: {
-            Text("Without the menu bar icon, open the settings from the gear in the notch, or open Islet again from Finder or Spotlight.")
         }
         Section {
-            Toggle("Switch to a plugin that accepts what you drag", isOn: $settings.switchesToDropTargetOnDrag)
+            Toggle(isOn: $settings.switchesToDropTargetOnDrag) {
+                SettingLabel("Switch to a plugin that accepts what you drag", info: "Drag files, links or text over the notch and the Shelf opens to take them.")
+            }
         } header: {
             Text("Drag and Drop")
-        } footer: {
-            Text("Drag files, links or text over the notch and the Shelf opens to take them.")
         }
         if let updater {
             UpdateSettings(updater: updater)
@@ -46,8 +47,6 @@ struct GeneralSettings: View {
             LabeledContent("Notch and general settings") {
                 Button("Reset…") { confirmsReset = true }
             }
-        } footer: {
-            Text("Plugin settings are kept.")
         }
         .onAppear { loginItem.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -56,7 +55,7 @@ struct GeneralSettings: View {
         .confirmationDialog("Reset the notch and general settings?", isPresented: $confirmsReset) {
             Button("Reset", role: .destructive) { reset() }
         } message: {
-            Text("This restores the settings on the General and Notch pages to their defaults.")
+            Text("This restores the settings on the General and Notch pages to their defaults. Plugin settings are kept.")
         }
     }
 

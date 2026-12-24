@@ -1,4 +1,5 @@
 import AppKit
+import IsletCore
 import SwiftUI
 
 struct AgentsSettings: View {
@@ -13,12 +14,14 @@ struct AgentsSettings: View {
     var body: some View {
         Section {
             ForEach(controller.availableAgents, id: \.self) { agent in
-                AgentRow(agent: agent.displayName, isInstalled: controller.installedHooks.contains(agent), error: $error) {
+                AgentRow(agent: agent, isInstalled: controller.installedHooks.contains(agent), error: $error) {
                     try controller.toggleHooks(for: agent)
                 }
             }
             if controller.isAvailable(.codex) {
-                Toggle("Answer Codex permission prompts in the terminal", isOn: $controller.answersCodexPermissionsInTerminal)
+                Toggle(isOn: $controller.answersCodexPermissionsInTerminal) {
+                    SettingLabel("Answer Codex permission prompts in the terminal", info: "Codex shows a permission prompt either in Islet or in its terminal or editor, never both. When you answer them there, Islet still tells you when Codex needs you.")
+                }
             }
             if let serverError = controller.serverError {
                 Label(serverError, systemImage: "exclamationmark.triangle.fill")
@@ -29,34 +32,33 @@ struct AgentsSettings: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Connected Agents")
+            SettingLabel("Connected Agents", info: "Connecting adds a small script to the agent's settings folder, so the agent reports its sessions to Islet. Nothing leaves your Mac.")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Connecting adds a small script to the agent's settings folder, so the agent reports its sessions to Islet. Restart sessions that are already running. Nothing leaves your Mac.")
-                ForEach(controller.availableAgents, id: \.self) { agent in
-                    Text(agent.profile.settingsNote)
-                }
-            }
+            Text("After connecting an agent, restart its running sessions.")
         }
         .onAppear { controller.refreshInstallState() }
 
         Section {
-            Toggle("Show usage limits", isOn: $controller.showsUsage)
+            Toggle(isOn: $controller.showsUsage) {
+                SettingLabel("Show usage limits", info: "Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro and Max plans.")
+            }
             if controller.showsUsage {
                 Toggle("5-hour limit", isOn: $controller.display.showsFiveHourLimit)
                     .disabled(!controller.display.showsWeeklyLimit)
                 Toggle("Weekly limit", isOn: $controller.display.showsWeeklyLimit)
                     .disabled(!controller.display.showsFiveHourLimit)
                 if controller.display.showsFiveHourLimit, controller.display.showsWeeklyLimit {
-                    Picker("Percentage shown", selection: $controller.display.usagePriority) {
+                    Picker(selection: $controller.display.usagePriority) {
                         ForEach(DisplaySettings.UsagePriority.allCases) { priority in
                             Text(priority.displayName).tag(priority)
                         }
+                    } label: {
+                        SettingLabel("Percentage shown", info: "While no 5-hour window is in use, or once the weekly limit is used up, the weekly limit is shown either way.")
                     }
                 }
                 Toggle("Time until the limits reset", isOn: $controller.display.showsResetTimes)
             }
-            StatusLineRow(title: "Claude Code status line", state: claudeStatusLine, original: controller.statusLineInstaller(for: .claudeCode)?.originalCommand, error: $error) {
+            StatusLineRow(title: "Claude Code status line", info: "In a terminal, Claude Code reports limits and session names live to its status line. Islet reads them there and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.", state: claudeStatusLine, error: $error) {
                 try controller.toggleStatusLine(for: .claudeCode)
             }
             if claudeStatusLine == .replaced {
@@ -67,14 +69,12 @@ struct AgentsSettings: View {
                     .foregroundStyle(.secondary)
             }
             if controller.isAvailable(.antigravity), let state = controller.statusLineStates[.antigravity] {
-                StatusLineRow(title: "Antigravity status line", state: state, original: controller.statusLineInstaller(for: .antigravity)?.originalCommand, error: $error) {
+                StatusLineRow(title: "Antigravity status line", info: "Antigravity reports its limits only to its status line in a terminal. Your own status line stays the same.", state: state, error: $error) {
                     try controller.toggleStatusLine(for: .antigravity)
                 }
             }
         } header: {
             Text("Usage Limits")
-        } footer: {
-            Text("Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro and Max plans, and also reports them live to its status line in a terminal. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
         }
 
         Section {
@@ -84,29 +84,29 @@ struct AgentsSettings: View {
             Toggle("Notify me when an agent finishes", isOn: $controller.alerts.finishedNotification)
             Toggle("Announce status changes below the notch", isOn: $controller.alerts.announcesInNotch)
         } header: {
-            Text("Alerts")
-        } footer: {
-            Text("An agent needs you when it asks for permission, has a question or waits for input. Clicking a notification shows the session in its terminal.")
+            SettingLabel("Alerts", info: "An agent needs you when it asks for permission, has a question or waits for input.")
         }
 
         Section {
-            Picker("Show", selection: $controller.display.pillContent) {
+            Picker(selection: $controller.display.pillContent) {
                 ForEach(DisplaySettings.PillContent.allCases) { content in
                     Text(content.displayName).tag(content)
                 }
+            } label: {
+                SettingLabel("Show", info: "The status ring counts sessions that need you, are working, have finished or are idle. The notch always shows an agent that needs you.")
             }
             if controller.display.pillContent == .ring {
-                Picker("Finished sessions", selection: $controller.display.ringKeepsFinishedSessions) {
+                Picker(selection: $controller.display.ringKeepsFinishedSessions) {
                     Text("Stay green until the next prompt").tag(true)
                     Text("Turn gray once seen").tag(false)
+                } label: {
+                    SettingLabel("Finished sessions", info: "A finished session counts as seen once you open the Agents screen in the notch.")
                 }
             }
             Toggle("Show while agents are working", isOn: $controller.display.pillShowsWorking)
             Toggle("Show when an agent has finished", isOn: $controller.display.pillShowsFinished)
         } header: {
             Text("Collapsed Notch")
-        } footer: {
-            Text("The status ring counts sessions that need you, are working, have finished or are idle. The notch always shows an agent that needs you. A finished agent counts as seen once you open the Agents screen in the notch.")
         }
 
         Section {
@@ -121,15 +121,13 @@ struct AgentsSettings: View {
         }
 
         Section {
-            CopyableCommand(title: "SSH config line", preview: controller.sshConfigSnippet) { [snippet = controller.sshConfigSnippet] in snippet }
-            CopyableCommand(title: "Install command", preview: controller.remoteInstallCommandPreview, makeText: controller.makeRemoteInstallCommand)
+            CopyableCommand(title: "SSH config line", info: "To follow agents on another machine over SSH, add \"\(controller.sshConfigSnippet)\" to its Host entry in ~/.ssh/config and connect again.") { [snippet = controller.sshConfigSnippet] in snippet }
+            CopyableCommand(title: "Install command", info: "Run it on the remote machine while you are connected, and again after an update of Islet. A copied command works once within \(Int(HookServer.installCodeLifetime.components.seconds / 60)) minutes.", makeText: controller.makeRemoteInstallCommand)
             LabeledContent("Disconnect every remote machine") {
                 Button("Reset Remote Access…") { confirmsRemoteReset = true }
             }
         } header: {
             Text("Remote Machines")
-        } footer: {
-            Text("Follow agents running over SSH: add the config line to the machine's Host entry in ~/.ssh/config, connect, and run the install command there once. Each copied command works once within \(Int(HookServer.installCodeLifetime.components.seconds / 60)) minutes, and copying again replaces it. Sessions show their host and are marked unreachable when no updates arrive for \(Int(AgentSessionStore.unreachableTimeout / 60)) minutes.")
         }
         .confirmationDialog("Reset remote access?", isPresented: $confirmsRemoteReset) {
             Button("Reset", role: .destructive) { Task { await controller.resetRemoteAccess() } }
@@ -140,7 +138,7 @@ struct AgentsSettings: View {
 }
 
 private struct AgentRow: View {
-    let agent: String
+    let agent: AgentSession.Agent
     let isInstalled: Bool
     @Binding var error: String?
     let toggle: () throws -> Void
@@ -160,13 +158,8 @@ private struct AgentRow: View {
                 Circle()
                     .fill(isInstalled ? Color.green : Color.secondary.opacity(0.4))
                     .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(agent)
-                    Text(isInstalled ? "Connected" : "Not connected")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                    .accessibilityLabel(isInstalled ? "Connected" : "Not connected")
+                SettingLabel(agent.displayName, info: agent.profile.settingsNote)
             }
         }
     }
@@ -174,18 +167,10 @@ private struct AgentRow: View {
 
 private struct StatusLineRow: View {
     let title: String
+    let info: String
     let state: StatusLineInstaller.State
-    let original: String?
     @Binding var error: String?
     let perform: () throws -> Void
-
-    private var status: String {
-        switch state {
-        case .installed, .outdated: "Connected"
-        case .notInstalled: "Not connected"
-        case .replaced: "Changed outside Islet"
-        }
-    }
 
     private var action: String {
         switch state {
@@ -207,16 +192,11 @@ private struct StatusLineRow: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                Text(status)
-                    .font(.caption)
-                    .foregroundStyle(state == .replaced ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                if state == .installed, let original {
-                    Text("Shows your status line: \(original)")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                SettingLabel(title, info: info)
+                if state == .replaced {
+                    Text("Changed outside Islet")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
             }
         }
@@ -225,7 +205,7 @@ private struct StatusLineRow: View {
 
 private struct CopyableCommand: View {
     let title: String
-    let preview: String
+    let info: String
     let makeText: () async -> String
     @State private var copied = false
 
@@ -242,14 +222,7 @@ private struct CopyableCommand: View {
                 }
             }
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(preview)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            SettingLabel(title, info: info)
         }
     }
 }

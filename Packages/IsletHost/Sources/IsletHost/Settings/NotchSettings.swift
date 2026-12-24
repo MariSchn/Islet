@@ -29,13 +29,10 @@ struct NotchSettings: View {
         return "\(display.name) (\(index + 1))"
     }
 
-    private var placementSummary: String {
-        let shown = settings.displayPlacement.displays(among: displays)
-        switch shown.count {
-        case 0: return "No display is connected."
-        case 1: return "Shown on \(shown[0].name)."
-        default: return "Shown on \(shown.count) displays."
-        }
+    /// Where the notch is while the chosen display is disconnected.
+    private var fallbackDisplay: NotchDisplay? {
+        guard case .display(let id, _) = settings.displayPlacement, !displays.contains(where: { $0.persistentID == id }) else { return nil }
+        return settings.displayPlacement.displays(among: displays).first
     }
 
     var body: some View {
@@ -46,11 +43,11 @@ struct NotchSettings: View {
                 }
             }
             .pickerStyle(.segmented)
-            Toggle("Always draw the notch shape", isOn: $settings.drawsIdleNotchShape)
+            Toggle(isOn: $settings.drawsIdleNotchShape) {
+                SettingLabel("Always draw the notch shape", info: "Avoids a brief flash when you switch Spaces.")
+            }
         } header: {
             Text("Appearance")
-        } footer: {
-            Text("Larger sizes also enlarge the plugins. Drawing the shape all the time avoids a brief flash when you switch Spaces.")
         }
         Section {
             Picker("Open on", selection: $settings.openTrigger) {
@@ -59,48 +56,56 @@ struct NotchSettings: View {
                 }
             }
             .pickerStyle(.segmented)
-            Picker("Keyboard shortcut", selection: $settings.openShortcut) {
+            Picker(selection: $settings.openShortcut) {
                 ForEach(NotchShortcut.allCases) { shortcut in
                     Text(shortcut.displayName).tag(shortcut)
                 }
+            } label: {
+                SettingLabel("Keyboard shortcut", info: "Opens the notch on the display with the pointer. Use ← and → to switch plugins and Esc to close it.")
             }
             if isShortcutUsedByMacOS {
                 Label("macOS uses this shortcut too. If it doesn't open the notch, choose a different one, or turn it off in System Settings under Keyboard › Keyboard Shortcuts.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
-            Toggle("Open the plugin whose announcement is showing", isOn: $settings.opensAnnouncingPlugin)
+            Toggle(isOn: $settings.opensAnnouncingPlugin) {
+                SettingLabel("Open the plugin whose announcement is showing", info: "While an announcement like \"Agent finished\" shows below the notch, opening it shows the plugin that made it, unless something more important needs you.")
+            }
         } header: {
             Text("Opening")
-        } footer: {
-            Text("The shortcut opens the notch on the display with the pointer. Use ← and → to switch plugins and Esc to close it. While an announcement like \"Agent finished\" shows below the notch, opening it shows the plugin that made it, unless something more important needs you.")
         }
         Section {
-            Picker("Show", selection: $settings.pillSelection) {
+            Picker(selection: $settings.pillSelection) {
                 ForEach(PillSelection.allCases) { selection in
                     Text(selection.displayName).tag(selection)
                 }
+            } label: {
+                SettingLabel("Show", info: "\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown.")
             }
-            Picker("Other activities", selection: $settings.pillSplit) {
+            Picker(selection: $settings.pillSplit) {
                 ForEach(PillSplit.allCases) { split in
                     Text(split.displayName).tag(split)
                 }
+            } label: {
+                SettingLabel("Other activities", info: "Up to three of them split off into circles on the side you choose.")
             }
             .pickerStyle(.segmented)
         } header: {
             Text("Collapsed Notch")
-        } footer: {
-            Text("\(settings.pillSelection.summary) Anything that needs you, like a permission request, is always shown. Up to three of the other activities split off into circles on the side you choose.")
         }
         Section {
-            Picker("Show on", selection: $settings.displayPlacement) {
+            Picker(selection: $settings.displayPlacement) {
                 ForEach(placementOptions, id: \.self) { placement in
                     Text(label(for: placement)).tag(placement)
                 }
+            } label: {
+                SettingLabel("Show on", info: "Displays without a notch get a virtual one. A chosen display falls back to the built-in display while it is disconnected.")
             }
         } header: {
             Text("Displays")
         } footer: {
-            Text("\(placementSummary) Displays without a notch get a virtual one. A chosen display falls back to the built-in display while it is disconnected.")
+            if let fallbackDisplay {
+                Text("Shown on \(fallbackDisplay.name) until the chosen display is connected again.")
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             displays = NotchDisplay.connected()

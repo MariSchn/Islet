@@ -1,4 +1,5 @@
 import AppKit
+import IsletCore
 import SwiftUI
 
 struct ScriptsSettings: View {
@@ -20,12 +21,7 @@ struct ScriptsSettings: View {
                     controller.isCommandInstalled ? controller.removeCommand() : controller.installCommand()
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("islet command")
-                    Text(controller.isCommandInstalled ? "Installed in \(controller.command.url.deletingLastPathComponent().path)" : "Not installed")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                SettingLabel("islet command", info: "Wrap a command with islet run to show it in the notch while it runs, and get an announcement when it ends. Run islet without arguments for all commands. It is installed in ~/.local/bin, which has to be in your PATH.")
             }
             if let error = controller.commandError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -34,8 +30,6 @@ struct ScriptsSettings: View {
             CodeRow(code: example)
         } header: {
             Text("Command-Line Tool")
-        } footer: {
-            Text("Wrap a command with islet run to show it in the notch while it runs, and get an announcement when it ends. Run islet without arguments for all commands. Make sure ~/.local/bin is in your PATH.")
         }
 
         Section {
@@ -53,9 +47,7 @@ struct ScriptsSettings: View {
             }
             CodeRow(code: curlExample)
         } header: {
-            Text("HTTP API")
-        } footer: {
-            Text("Any tool can post activities and announcements with the token from the token file as a bearer token. The islet command uses the same API.")
+            SettingLabel("HTTP API", info: "Any tool can post activities and announcements with the token from the token file as a bearer token. The islet command uses the same API.")
         }
         .confirmationDialog("Regenerate the token?", isPresented: $confirmsRegenerate) {
             Button("Regenerate", role: .destructive) { controller.regenerateToken() }

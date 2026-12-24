@@ -119,15 +119,13 @@ private struct SystemSettings: View {
             }
         } header: {
             Text("Show")
-        } footer: {
-            Text("Battery only appears on Macs with a battery.")
         }
         Section {
-            Toggle("Always show CPU usage", isOn: $monitor.alwaysShowsCPU)
+            Toggle(isOn: $monitor.alwaysShowsCPU) {
+                SettingLabel("Always show CPU usage", info: "Otherwise the collapsed notch only shows system information while an alert is active.")
+            }
         } header: {
             Text("Collapsed Notch")
-        } footer: {
-            Text("Otherwise the collapsed notch only shows system information while an alert is active.")
         }
         Section {
             ValueStepper("CPU usage above", value: $monitor.thresholds.cpuPercent, in: 50...95, step: 5, unit: "%")
@@ -136,9 +134,7 @@ private struct SystemSettings: View {
             ValueStepper("Urgent at or below", value: batteryAttentionPercent, in: 5...50, step: 5, unit: "%")
             ValueStepper("Free disk space below", value: $monitor.thresholds.diskFreeGigabytes, in: 1...500, step: 1, unit: "GB")
         } header: {
-            Text("Alerts")
-        } footer: {
-            Text("High memory pressure and a hot Mac always raise an alert. Each alert is announced once, and again only after it has been clear for a minute.")
+            SettingLabel("Alerts", info: "High memory pressure and a hot Mac always raise an alert. Each alert is announced once, and again only after it has been clear for a minute.")
         }
     }
 

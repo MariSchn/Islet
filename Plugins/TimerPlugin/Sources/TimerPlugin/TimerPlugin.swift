@@ -121,9 +121,7 @@ private struct TimerSettings: View {
             MinuteStepper("Long break", value: $store.pomodoroSettings.longBreakMinutes, in: 1...60)
             Toggle("Start the next phase automatically", isOn: $store.pomodoroSettings.startsNextPhaseAutomatically)
         } header: {
-            Text("Pomodoro")
-        } footer: {
-            Text("A long break follows every \(PomodoroSettings.workPhasesPerLongBreak) work phases. New durations apply from the next phase.")
+            SettingLabel("Pomodoro", info: "A long break follows every \(PomodoroSettings.workPhasesPerLongBreak) work phases. New durations apply from the next phase.")
         }
     }
 }

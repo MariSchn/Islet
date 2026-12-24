@@ -123,17 +123,17 @@ private struct MediaSettings: View {
 
     var body: some View {
         Section {
-            Picker("Player", selection: $player) {
+            Picker(selection: $player) {
                 ForEach(MediaPlayer.offered()) { player in
                     Text(player.displayName).tag(player)
                 }
+            } label: {
+                SettingLabel("Player", info: "Automatic follows whichever player is playing. macOS asks once for permission to control \(permissionName).")
             }
             .onChange(of: player) { onPlayerChange(player) }
             Toggle("Show the current track in the collapsed notch", isOn: $controller.showsPill)
         } header: {
             Text("Playback")
-        } footer: {
-            Text("Automatic follows whichever player is playing. macOS asks once for permission to control \(permissionName).")
         }
     }
 

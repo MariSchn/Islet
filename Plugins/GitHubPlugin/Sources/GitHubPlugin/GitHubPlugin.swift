@@ -78,11 +78,11 @@ private struct GitHubSettings: View {
 
     var body: some View {
         Section {
-            Toggle("Show the status of your checks in the collapsed notch", isOn: $controller.showsPill)
+            Toggle(isOn: $controller.showsPill) {
+                SettingLabel("Show the status of your checks in the collapsed notch", info: "A ring with the CI state of your pull requests. It turns orange when checks fail or someone requests your review.")
+            }
         } header: {
             Text("Collapsed Notch")
-        } footer: {
-            Text("A ring with the CI state of your pull requests. It turns orange when checks fail or someone requests your review. Islet uses the GitHub CLI, so install it with `brew install gh` and log in with `gh auth login`.")
         }
     }
 }

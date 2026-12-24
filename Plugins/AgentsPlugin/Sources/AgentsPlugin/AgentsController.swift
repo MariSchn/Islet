@@ -152,10 +152,6 @@ final class AgentsController {
         HookInstaller.remoteInstallScript(for: AgentSession.Agent.allCases.map { HookInstaller(agent: $0, home: URL(filePath: "/"), port: port, token: token) })
     }
 
-    var remoteInstallCommandPreview: String {
-        hookInstaller(for: .claudeCode).remoteInstallCommand(code: "<one-time code>", scriptHash: "<hash>")
-    }
-
     func makeRemoteInstallCommand() async -> String {
         let code = await server.issueInstallCode()
         return hookInstaller(for: .claudeCode).remoteInstallCommand(code: code, scriptHash: await server.installScriptHash ?? "")
