@@ -512,6 +512,17 @@ struct NotchControllerTests {
         #expect(registry.selectedID == "test.stub")
     }
 
+    @Test func announcementsAreShownOnOneLine() async throws {
+        let harness = Harness()
+        let registry = harness.makeRegistry()
+        let controller = makeController()
+        controller.attach(registry)
+        let stub = try await harness.registerStub(in: registry)
+        stub.context.announce(PillAnnouncement(text: "Wants to $ cat <<'EOF'\n  hello\nEOF"))
+        await Task.yield()
+        #expect(controller.announcement?.text == "Wants to $ cat <<'EOF' hello EOF")
+    }
+
     @Test func openingKeepsToThePillWhenTurnedOffOrWhenThePillIsMoreImportant() async throws {
         let harness = Harness()
         let registry = harness.makeRegistry()

@@ -190,8 +190,9 @@ public final class NotchController {
     private func receive(_ announcements: [PillAnnouncement]) {
         let fresh = announcements.filter { !seenAnnouncementIDs.contains($0.id) }
         seenAnnouncementIDs = Set(announcements.map(\.id))
-        guard let latest = fresh.max(by: { $0.priority < $1.priority }), !isExpanded else { return }
+        guard var latest = fresh.max(by: { $0.priority < $1.priority }), !isExpanded else { return }
         if let current = announcement, current.priority > latest.priority { return }
+        latest.text = latest.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         announcement = latest
         announcementTask?.cancel()
         let duration = announcementDuration
