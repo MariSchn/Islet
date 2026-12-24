@@ -222,6 +222,16 @@ private struct AnimatedList: View {
 }
 ```
 
+## SettingLabel
+
+```swift
+public struct SettingLabel: View {
+    public init(_ title: String, info: String)
+}
+```
+
+The title of a setting or a section with an info symbol. Resting the pointer on it or clicking the symbol shows `info`. Use it as the label of a `Toggle`, `Picker` or `LabeledContent`, or as a section header. See [Settings page](settings-and-storage.md#settings-page).
+
 ## Utilities
 
 - `Duration.milliseconds: Double`: a `Duration` as fractional milliseconds.

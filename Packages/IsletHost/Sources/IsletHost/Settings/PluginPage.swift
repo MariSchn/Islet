@@ -20,10 +20,6 @@ struct PluginPage: View {
                     Label("\(entry.manifest.displayName) could not start: \(error.localizedDescription)", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
-            } footer: {
-                if !registry.isEnabled(entry.id) {
-                    Text("\(entry.manifest.displayName) is turned off and doesn't run.")
-                }
             }
             if registry.isEnabled(entry.id), let view = entry.settingsView {
                 view

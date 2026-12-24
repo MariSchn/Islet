@@ -65,8 +65,6 @@ struct CalendarSettings: View {
                     LabeledContent("Calendar access is turned off for Islet.") {
                         Button("Open Privacy Settings") { EventKitSource.openPrivacySettings() }
                     }
-                } footer: {
-                    Text("Turn on Islet under Privacy & Security › Calendars.")
                 }
                 .onAppear { controller.reload() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

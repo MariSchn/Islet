@@ -40,19 +40,19 @@ private struct CounterSettings: View {
 
     var body: some View {
         Section {
-            LabeledContent("Step") {
+            LabeledContent {
                 Stepper("\(step.wrappedValue)", value: step, in: 1...10)
+            } label: {
+                SettingLabel("Step", info: "How much each click adds.")
             }
         } header: {
             Text("Counting")
-        } footer: {
-            Text("How much each click adds.")
         }
     }
 }
 ```
 
-Give each section a header, keep footers to one or two sentences, and put the current value next to a stepper rather than into its label.
+Give each section a header, and put the current value next to a stepper rather than into its label. Prefer titles that need no explanation, and put details into a [`SettingLabel`](api-reference.md#settinglabel) instead of a caption or footer. Keep visible text for warnings and for what people have to do.
 
 Like the screen, the settings view is built once and cached, so it has to read live state rather than capture it. It appears anew each time the page is chosen or the settings window opens, so `.onAppear` is the place to look up state that can change outside Islet, such as a permission or an installed file.
 

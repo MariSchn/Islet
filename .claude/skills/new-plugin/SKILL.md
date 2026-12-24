@@ -106,7 +106,7 @@ Replace the counter with the real feature, keeping these rules:
 - Persist preferences with `context.settings` and save them with `context.observe`; put data files in `context.storageDirectory`.
 - Log through `context.logger`, never `print` or `NSLog`.
 - If the height depends on content, compute it in a static function from the same constants the views use and derive `contentSize` from it. Test it against the real screen with `unusedHeight(of:showing:)` from `IsletTestSupport` (`docs/plugins/testing.md`).
-- Return `makeSettingsView()` only when there is something to configure, and set `acceptedDropTypes` only for plugins that handle dropped content. The settings view returns `Section`s with headers, not a `Form`; the host wraps them in a grouped form below the plugin's header and on/off switch.
+- Return `makeSettingsView()` only when there is something to configure, and set `acceptedDropTypes` only for plugins that handle dropped content. The settings view returns `Section`s with headers, not a `Form`; the host wraps them in a grouped form below the plugin's header and on/off switch. Details of a setting go into a `SettingLabel`, not into a caption or footer.
 
 ## 3. Add tests
 

@@ -32,8 +32,6 @@ struct PluginList: View {
                 .accessibilityAction(named: "Move up") { registry.move(entry.id, by: -1) }
                 .accessibilityAction(named: "Move down") { registry.move(entry.id, by: 1) }
             }
-        } footer: {
-            Text("Drag a plugin by its handle to change its place in the notch. Turned off plugins stop running.")
         }
     }
 

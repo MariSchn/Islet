@@ -76,16 +76,16 @@ private struct ShelfSettings: View {
 
     var body: some View {
         Section {
-            Picker("Keep a copy of dropped files", selection: $store.copyMode) {
+            Picker(selection: $store.copyMode) {
                 ForEach(ShelfCopyMode.allCases) { mode in
                     Text(mode.title).tag(mode)
                 }
+            } label: {
+                SettingLabel("Keep a copy of dropped files", info: "Without a copy, the shelf points to the original file, which can move or disappear. Copies are deleted when you remove the item.")
             }
             Toggle("Show the number of items in the collapsed notch", isOn: $store.showsCountPill)
         } header: {
             Text("Shelf")
-        } footer: {
-            Text("Without a copy, the shelf points to the original file, which can move or disappear. Copies are deleted when you remove the item.")
         }
     }
 }
