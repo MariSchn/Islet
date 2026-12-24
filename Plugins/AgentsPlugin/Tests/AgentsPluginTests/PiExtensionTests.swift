@@ -101,7 +101,7 @@ struct PiExtensionTests {
             await received.add(event)
             return .empty
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
         let installer = makeInstaller(port: port)
         defer { try? FileManager.default.removeItem(at: installer.directory) }

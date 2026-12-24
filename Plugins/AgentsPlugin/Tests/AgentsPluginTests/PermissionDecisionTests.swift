@@ -16,6 +16,22 @@ struct PermissionDecisionTests {
         #expect(PermissionDecision.allowAlways.reply(for: request) == PermissionDecision.allow.reply(for: request))
     }
 
+    @Test func requestsShowWhatIsAllowed() throws {
+        let patch = "*** Begin Patch\n*** Delete File: a.swift\n*** End Patch"
+        let calls: [(name: String, input: [String: JSONValue], detail: String?)] = [
+            ("Shell", ["command": .string("rm -rf build")], "rm -rf build"),
+            ("apply_patch", ["command": .string(patch)], patch),
+            ("Edit", ["file_path": .string("/tmp/a.swift"), "new_string": .string("x")], "/tmp/a.swift"),
+            ("mcp__db__query", ["sql": .string("SELECT 1;\nDROP TABLE users"), "limit": .number(1)], #"{"limit":1,"sql":"SELECT 1;\nDROP TABLE users"}"#),
+            ("Read", ["path": .string("/etc/passwd")], #"{"path":"/etc/passwd"}"#),
+            ("mcp__db__reconnect", [:], nil),
+        ]
+        for call in calls {
+            let request = try #require(PendingRequest(ToolCall(name: call.name, input: .object(call.input))))
+            #expect(request.kind == .permission(tool: call.name, detail: call.detail))
+        }
+    }
+
     @Test func describesWhereTheRuleIsSaved() throws {
         let rules = [("Bash", "rm -rf node_modules" as String?), ("Read", nil)]
         let destinations = [

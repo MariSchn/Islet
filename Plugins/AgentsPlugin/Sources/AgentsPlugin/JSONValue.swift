@@ -37,6 +37,12 @@ enum JSONValue: Sendable, Equatable, Codable {
         }
     }
 
+    var json: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
     subscript(key: String) -> JSONValue? {
         if case .object(let object) = self { return object[key] }
         return nil

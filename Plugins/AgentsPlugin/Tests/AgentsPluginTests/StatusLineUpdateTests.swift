@@ -95,6 +95,16 @@ struct StatusLineUpdateTests {
         #expect(flag.details.contextPercentage == nil)
     }
 
+    @Test func absurdNumbersAreHarmless() throws {
+        let json = #"{"session_id":"s","context_window":{"used_percentage":1e300},"cost":{"total_cost_usd":1,"total_lines_added":1e300,"total_duration_ms":1e300},"rate_limits":{"five_hour":{"used_percentage":-1e300,"resets_at":1e300}}}"#
+        let update = try StatusLineUpdate.decode(Data(json.utf8))
+        #expect(SessionDetails.percentText(try #require(update.details.contextPercentage)).count == 301)
+        #expect(update.details.duration == nil)
+        #expect(update.details.sessionSummary?.hasPrefix("$1.00") == true)
+        let limit = AgentUsage.Limit(name: "5h", window: try #require(update.usage?.fiveHour))
+        #expect(AgentUsage(agent: .claudeCode, limits: [limit], updatedAt: nil)?.summary(at: .now).hasSuffix("% used") == true)
+    }
+
     @Test func decodesWorktreesAndPullRequests() throws {
         let linked = try StatusLineUpdate.decode(Data(#"{"session_id":"s","workspace":{"git_worktree":"feature-xyz"}}"#.utf8))
         #expect(linked.details.worktree == "feature-xyz")

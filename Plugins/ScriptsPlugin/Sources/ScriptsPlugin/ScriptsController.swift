@@ -47,17 +47,18 @@ final class ScriptsController {
             installCommand()
         }
         api.isAccepting = true
-        do {
-            let api = api
-            try await server.start { request in
-                await api.isAuthorized(request)
-            } handler: { request in
-                await api.respond(to: request)
-            }
-            serverError = nil
-        } catch {
-            serverError = "Could not listen on 127.0.0.1:\(port). Is another app using the port?"
+        let api = api
+        await server.listen { request in
+            await api.isAuthorized(request)
+        } onChange: { [weak self] in
+            await self?.serverDidChange(isListening: $0)
+        } handler: { request in
+            await api.respond(to: request)
         }
+    }
+
+    private func serverDidChange(isListening: Bool) {
+        serverError = isListening ? nil : "Could not listen on 127.0.0.1:\(port). Is another app using the port?"
     }
 
     func stop() async {

@@ -55,6 +55,22 @@ struct UsageTests {
     }
 
     @MainActor
+    @Test func anOldCheckFromBeforeAWindowStartedDoesNotReplaceIt() {
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        let monitor = UsageMonitor(isEnabled: true, now: { clock })
+        let running = UsageLimits(fiveHour: UsageWindow(utilization: 62, resetsAt: clock.addingTimeInterval(3600)), sevenDay: .unused)
+        let unused = UsageLimits(fiveHour: .unused, sevenDay: .unused)
+        monitor.receive(unused, from: .claudeCode, asOf: clock.addingTimeInterval(-7200))
+        monitor.receive(running, from: .claudeCode)
+        monitor.receive(unused, from: .claudeCode, asOf: clock.addingTimeInterval(-7200))
+        #expect(monitor.usage(of: .claudeCode) == running)
+
+        clock += 120
+        monitor.receive(unused, from: .claudeCode, asOf: clock)
+        #expect(monitor.usage(of: .claudeCode) == unused)
+    }
+
+    @MainActor
     @Test func onlyANewerCheckLowersLimitsThatWereResetEarly() {
         let clock = Date(timeIntervalSince1970: 1_000_000)
         let monitor = UsageMonitor(isEnabled: true, now: { clock })

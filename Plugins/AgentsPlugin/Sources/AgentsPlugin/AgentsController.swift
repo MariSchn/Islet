@@ -41,6 +41,8 @@ final class AgentsController {
         set { store.answersCodexPermissionsInTerminal = newValue }
     }
     var dailyCost: Double { usage.dailyCost }
+    /// Shown above the sessions, in place of the usage.
+    var listError: String? { store.sessions.isEmpty ? nil : serverError }
 
     func shouldAnnounce(_ announcement: PillAnnouncement) -> Bool {
         alerts.announcesInNotch && (announcement.priority == .attention || display.pillShowsFinished)
@@ -131,7 +133,7 @@ final class AgentsController {
             guard self?.shouldAlert(alert) ?? true else { return }
             alerter.handle(alert)
         }
-        readInstallState()
+        refreshInstallState()
     }
 
     func hookInstaller(for agent: AgentSession.Agent) -> HookInstaller {
@@ -205,15 +207,10 @@ final class AgentsController {
         if let snapshot = hasRestored ? store.snapshot() : persistence?.load() {
             store.restore(snapshot, bootTime: ProcessMonitor.bootTime, isRunning: ProcessMonitor.isRunning)
             if let costs = snapshot.costs { usage.restore(costs) }
-            _ = announcements(for: store.sessions)
+            while announcement(for: store.sessions) != nil {}
         }
         hasRestored = true
-        do {
-            try await server.start()
-            serverError = nil
-        } catch {
-            serverError = "Could not listen on 127.0.0.1:\(server.port). Is another app using the port?"
-        }
+        await server.start { [weak self] in await self?.serverDidChange(isListening: $0) }
         for agent in AgentSession.Agent.allCases {
             let hooks = hookInstaller(for: agent)
             if hooks.needsUpgrade { try? hooks.install() }
@@ -248,23 +245,18 @@ final class AgentsController {
     func sessionsDidChange() -> PillAnnouncement? {
         pruneSessionState()
         alerter.withdrawResolvedNotifications(for: store.sessions)
-        let announcement = announcements(for: store.sessions).max { $0.priority < $1.priority }
+        let announcement = announcement(for: store.sessions)
         transcripts.track(store.sessions)
         questions.track(store.sessions)
         scheduleSave()
         return announcement
     }
 
-    private func announcements(for sessions: [AgentSession]) -> [PillAnnouncement] {
-        var announcements: [PillAnnouncement] = []
-        if let announcement = announcer.announcement(for: sessions, muted: mutedSessionIDs), shouldAnnounce(announcement) {
-            announcements.append(announcement)
-        }
-        let details = contextAlert.announcements(for: sessions, muted: mutedSessionIDs) + reviewAlert.announcements(for: sessions, muted: mutedSessionIDs)
-        if alerts.announcesInNotch {
-            announcements += details
-        }
-        return announcements
+    /// The notch shows one at a time, so an alert that has to wait is left for a later change.
+    private func announcement(for sessions: [AgentSession]) -> PillAnnouncement? {
+        if let announcement = announcer.announcement(for: sessions, muted: mutedSessionIDs), shouldAnnounce(announcement) { return announcement }
+        let alert = contextAlert.announcement(for: sessions, muted: mutedSessionIDs) ?? reviewAlert.announcement(for: sessions, muted: mutedSessionIDs)
+        return alerts.announcesInNotch ? alert : nil
     }
 
     private func scheduleSave() {
@@ -295,16 +287,11 @@ final class AgentsController {
         usage.stopReadingCache()
     }
 
-    func refreshInstallState() {
-        readInstallState()
-        Task { [server] in
-            if await !server.isListening, serverError == nil {
-                serverError = "The hook server stopped listening on 127.0.0.1:\(server.port). Restart Islet."
-            }
-        }
+    private func serverDidChange(isListening: Bool) {
+        serverError = isListening ? nil : "Could not listen on 127.0.0.1:\(port). Is another app using the port?"
     }
 
-    private func readInstallState() {
+    func refreshInstallState() {
         installedHooks = Set(AgentSession.Agent.allCases.filter { hookInstaller(for: $0).isInstalled })
         statusLineStates = AgentSession.Agent.allCases.reduce(into: [:]) { states, agent in
             states[agent] = statusLineInstaller(for: agent)?.state

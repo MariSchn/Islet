@@ -4,6 +4,14 @@ import Network
 public actor LocalHTTPServer {
     public typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
     public typealias Authorizer = @Sendable (HTTPRequest) async -> Bool
+    public typealias ListeningHandler = @Sendable (_ isListening: Bool) async -> Void
+
+    private struct Listening {
+        let retryInterval: Duration
+        let authorize: Authorizer?
+        let onChange: ListeningHandler
+        let handler: Handler
+    }
 
     private struct Client {
         let connection: NWConnection
@@ -19,6 +27,8 @@ public actor LocalHTTPServer {
     private var handler: Handler?
     private var authorizer: Authorizer?
     private var listener: NWListener?
+    private var listening: Listening?
+    private var retry: Task<Void, Never>?
     private var clients: [ObjectIdentifier: Client] = [:]
     private let queue: DispatchQueue
 
@@ -33,6 +43,33 @@ public actor LocalHTTPServer {
 
     public var isListening: Bool {
         listener != nil
+    }
+
+    /// Listens until `stop()`, trying again every `retryInterval` while the port can't be used. Returns after the first attempt; `onChange` gets the result of every attempt.
+    public func listen(retryInterval: Duration = .seconds(5), authorize: Authorizer? = nil, onChange: @escaping ListeningHandler, handler: @escaping Handler) async {
+        listening = Listening(retryInterval: retryInterval, authorize: authorize, onChange: onChange, handler: handler)
+        await tryToListen()
+    }
+
+    private func tryToListen() async {
+        guard let listening else { return }
+        do {
+            try await start(authorize: listening.authorize, handler: listening.handler)
+            await listening.onChange(true)
+        } catch is CancellationError {
+        } catch {
+            await listenLater()
+        }
+    }
+
+    private func listenLater() async {
+        guard let listening else { return }
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: listening.retryInterval)
+            guard !Task.isCancelled else { return }
+            await self?.tryToListen()
+        }
+        await listening.onChange(false)
     }
 
     public func start(authorize: Authorizer? = nil, handler: @escaping Handler) async throws {
@@ -65,6 +102,8 @@ public actor LocalHTTPServer {
     }
 
     public func stop() async {
+        listening = nil
+        retry?.cancel()
         for id in clients.keys {
             close(id)
         }
@@ -95,7 +134,7 @@ public actor LocalHTTPServer {
                     if resumed.claim() {
                         continuation.resume(throwing: error)
                     } else if let self {
-                        Task { await self.listenerDidFail() }
+                        Task { await self.didFail(listener) }
                     }
                 case .cancelled:
                     if resumed.claim() { continuation.resume(throwing: CancellationError()) }
@@ -107,8 +146,10 @@ public actor LocalHTTPServer {
         }
     }
 
-    private func listenerDidFail() {
-        listener = nil
+    private func didFail(_ listener: NWListener) async {
+        guard self.listener === listener else { return }
+        self.listener = nil
+        await listenLater()
     }
 
     private func accept(_ connection: NWConnection) {

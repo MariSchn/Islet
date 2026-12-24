@@ -59,7 +59,7 @@ struct StatusLineUpdate: Sendable, Equatable {
     }
 
     private static func duration(from object: [String: Any]) -> Duration? {
-        double(costObject(object)?["total_duration_ms"]).map { Duration.milliseconds($0) }
+        double(costObject(object)?["total_duration_ms"]).flatMap { (0...1e12).contains($0) ? .milliseconds($0) : nil }
     }
 
     private static func worktree(from object: [String: Any]) -> String? {

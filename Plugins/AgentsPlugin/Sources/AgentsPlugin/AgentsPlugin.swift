@@ -63,13 +63,17 @@ public final class AgentsPlugin: IsletPlugin {
     static func questionDetailHeight(for questions: [PendingRequest.Question]) -> CGFloat {
         guard !questions.contains(where: { $0.header != nil }) else { return questionDetailHeight }
         let font = NSFont.systemFont(ofSize: 12)
-        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let lineHeight = lineHeight(of: font)
         let width = contentWidth - 2 * contentPadding - 2 * rowPadding - (questions.count > 1 ? 22 : 0)
         let isMultiline = questions.contains { question in
             NSAttributedString(string: question.text, attributes: [.font: font])
                 .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height > lineHeight
         }
         return isMultiline ? 2 * lineHeight : lineHeight
+    }
+
+    static func lineHeight(of font: NSFont) -> CGFloat {
+        ceil(font.ascender - font.descender + font.leading)
     }
 
     private static let tokenKey = "hookToken"
@@ -129,7 +133,7 @@ public final class AgentsPlugin: IsletPlugin {
         }
         context.derive(\.pillStatus) { controller.store.pillStatus(for: controller.display) }
         context.derive(\.contentSize) {
-            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty, historyLength: controller.display.historyLength)
+            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty || controller.listError != nil, historyLength: controller.display.historyLength)
         }
         context.observe({ controller.store.sessions }) { [unowned context] _ in
             if let announcement = controller.sessionsDidChange() {

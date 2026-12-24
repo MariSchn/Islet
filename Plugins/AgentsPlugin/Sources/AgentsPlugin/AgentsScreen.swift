@@ -9,11 +9,27 @@ struct AgentsScreen: View {
     var body: some View {
         VStack(spacing: AgentsPlugin.rowSpacing) {
             let usage = controller.visibleUsage
-            if !usage.isEmpty {
+            if let error = controller.listError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .frame(height: AgentsPlugin.usageBarHeight)
+            } else if !usage.isEmpty {
                 UsageBar(usage: usage, showsResetTimes: controller.display.showsResetTimes, dailyCost: controller.dailyCost)
                     .frame(height: AgentsPlugin.usageBarHeight)
             }
             content
+        }
+    }
+
+    private func installHooks() {
+        installError = nil
+        for agent in controller.availableAgents {
+            do {
+                try controller.installHooks(for: agent)
+            } catch {
+                installError = error.localizedDescription
+            }
         }
     }
 
@@ -38,15 +54,9 @@ struct AgentsScreen: View {
                 } else {
                     Text("Agent hooks are not installed")
                         .foregroundStyle(.secondary)
-                    Button("Install Hooks") {
-                        do {
-                            try controller.installHooks(for: .claudeCode)
-                            installError = nil
-                        } catch {
-                            installError = error.localizedDescription
-                        }
-                    }
-                    .buttonStyle(.bordered)
+                    Button("Install Hooks", action: installHooks)
+                        .buttonStyle(.bordered)
+                        .help("Connects \(controller.availableAgents.map(\.displayName).formatted())")
                     if let installError {
                         Text(installError)
                             .font(.callout)

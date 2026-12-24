@@ -13,12 +13,13 @@ struct HookServerTests {
             await received.add(event)
             return .empty
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
 
         let second = HookServer(port: port, token: "other") { _ in .empty }
-        await #expect(throws: (any Error).self) { try await second.start() }
+        await second.start()
         #expect(await !second.isListening)
+        await second.stop()
 
         let url = URL(string: "http://127.0.0.1:\(port)/hook")!
         var request = URLRequest(url: url)
@@ -64,7 +65,7 @@ struct HookServerTests {
 
         await server.stop()
         #expect(await !server.isListening)
-        try await server.start()
+        await server.start()
         request.httpBody = Data(#"{"session_id":"t","hook_event_name":"Stop"}"#.utf8)
         let (_, again) = try await URLSession.shared.data(for: request)
         #expect((again as? HTTPURLResponse)?.statusCode == 200)
@@ -74,7 +75,7 @@ struct HookServerTests {
     @Test func installCodesFetchTheInstallScriptOnceAndExpire() async throws {
         let port = freePort()
         let server = HookServer(port: port, token: "secret", installScript: "#!/bin/sh\n") { _ in .empty }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
         let code = await server.issueInstallCode()
         #expect(code != "secret")
@@ -101,7 +102,7 @@ struct HookServerTests {
 
         let expiringPort = freePort()
         let expiring = HookServer(port: expiringPort, token: "secret", installScript: "#!/bin/sh\n", installCodeLifetime: .zero) { _ in .empty }
-        try await expiring.start()
+        await expiring.start()
         defer { Task { await expiring.stop() } }
         var expired = URLRequest(url: URL(string: "http://127.0.0.1:\(expiringPort)/install")!)
         expired.setValue("Bearer \(await expiring.issueInstallCode())", forHTTPHeaderField: "Authorization")
@@ -116,7 +117,7 @@ struct HookServerTests {
             await received.add(event)
             return .empty
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
 
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/hook")!)
@@ -146,7 +147,7 @@ struct HookServerTests {
             await received.add(event)
             return .empty
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
 
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/hook")!)
@@ -178,7 +179,7 @@ struct HookServerTests {
         let server = HookServer(port: port, token: "secret") { _ in
             await gate.wait()
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
 
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/hook")!)
@@ -214,7 +215,7 @@ struct HookServerTests {
         let server = HookServer(port: port, token: "secret") { update in
             await received.add(update)
         } handler: { _ in .empty }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
 
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/statusline")!)

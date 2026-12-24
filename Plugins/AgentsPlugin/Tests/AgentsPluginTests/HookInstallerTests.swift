@@ -550,7 +550,7 @@ struct HookInstallerTests {
             await received.add(event)
             return .empty
         }
-        try await server.start()
+        await server.start()
         defer { Task { await server.stop() } }
         try installer.install()
         try "proxy = http://127.0.0.1:1\n".write(to: installer.directory.appending(path: ".curlrc"), atomically: true, encoding: .utf8)
