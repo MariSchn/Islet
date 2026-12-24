@@ -4,7 +4,7 @@ import Testing
 @testable import AgentsPlugin
 
 @MainActor
-struct InterruptionMonitorTests {
+struct TranscriptMonitorTests {
     static let interrupted = #"{"parentUuid":"a","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]},"uuid":"b"}"#
     static let deniedTool = #"{"isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#
     static let assistantQuote = #"{"isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#
@@ -15,22 +15,22 @@ struct InterruptionMonitorTests {
     static let progress = #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Working on it"}]}}"#
 
     @Test func recognizesOnlyTheAgentsOwnInterruptionEntries() {
-        #expect(InterruptionMonitor.containsInterruption(Data((Self.progress + "\n" + Self.interrupted + "\n").utf8)))
-        #expect(InterruptionMonitor.containsInterruption(Data((Self.deniedTool + "\n").utf8)))
-        #expect(InterruptionMonitor.containsInterruption(Data((Self.codexInterrupted + "\n").utf8)))
-        #expect(!InterruptionMonitor.containsInterruption(Data((Self.codexReplaced + "\n").utf8)))
-        #expect(!InterruptionMonitor.containsInterruption(Data((Self.assistantQuote + "\n").utf8)))
-        #expect(!InterruptionMonitor.containsInterruption(Data((Self.promptQuote + "\n").utf8)))
-        #expect(!InterruptionMonitor.containsInterruption(Data((Self.sidechain + "\n").utf8)))
-        #expect(!InterruptionMonitor.containsInterruption(Data("[Request interrupted by user] not json\n".utf8)))
+        #expect(TranscriptMonitor.containsInterruption(Data((Self.progress + "\n" + Self.interrupted + "\n").utf8)))
+        #expect(TranscriptMonitor.containsInterruption(Data((Self.deniedTool + "\n").utf8)))
+        #expect(TranscriptMonitor.containsInterruption(Data((Self.codexInterrupted + "\n").utf8)))
+        #expect(!TranscriptMonitor.containsInterruption(Data((Self.codexReplaced + "\n").utf8)))
+        #expect(!TranscriptMonitor.containsInterruption(Data((Self.assistantQuote + "\n").utf8)))
+        #expect(!TranscriptMonitor.containsInterruption(Data((Self.promptQuote + "\n").utf8)))
+        #expect(!TranscriptMonitor.containsInterruption(Data((Self.sidechain + "\n").utf8)))
+        #expect(!TranscriptMonitor.containsInterruption(Data("[Request interrupted by user] not json\n".utf8)))
     }
 
     @Test func reportsFailedCodexTurns() throws {
-        let transcript = FileManager.default.temporaryDirectory.appending(path: "InterruptionMonitorTests.\(UUID().uuidString).jsonl")
+        let transcript = FileManager.default.temporaryDirectory.appending(path: "TranscriptMonitorTests.\(UUID().uuidString).jsonl")
         try Data().write(to: transcript)
         defer { try? FileManager.default.removeItem(at: transcript) }
         let store = AgentSessionStore()
-        let monitor = InterruptionMonitor { store.markInterrupted($0) } onFailure: { store.apply($0) }
+        let monitor = TranscriptMonitor { store.markInterrupted($0) } onFailure: { store.apply($0) }
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", transcriptPath: transcript.path, prompt: "x", agent: .codex))
         monitor.track(store.sessions)
 
@@ -46,11 +46,11 @@ struct InterruptionMonitorTests {
     }
 
     @Test func readsPastLinesLongerThanTheReadLimit() throws {
-        let transcript = FileManager.default.temporaryDirectory.appending(path: "InterruptionMonitorTests.\(UUID().uuidString).jsonl")
+        let transcript = FileManager.default.temporaryDirectory.appending(path: "TranscriptMonitorTests.\(UUID().uuidString).jsonl")
         try Data().write(to: transcript)
         defer { try? FileManager.default.removeItem(at: transcript) }
         var interrupted: [String] = []
-        let monitor = InterruptionMonitor { interrupted.append($0) }
+        let monitor = TranscriptMonitor { interrupted.append($0) }
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "local", transcriptPath: transcript.path, prompt: "x"))
         monitor.track(store.sessions)
@@ -62,7 +62,7 @@ struct InterruptionMonitorTests {
     }
 
     @Test func reportsInterruptionsAppendedWhileASessionWorks() throws {
-        let transcript = FileManager.default.temporaryDirectory.appending(path: "InterruptionMonitorTests.\(UUID().uuidString).jsonl")
+        let transcript = FileManager.default.temporaryDirectory.appending(path: "TranscriptMonitorTests.\(UUID().uuidString).jsonl")
         try Data((Self.interrupted + "\n").utf8).write(to: transcript)
         defer { try? FileManager.default.removeItem(at: transcript) }
         func append(_ text: String) throws {
@@ -73,7 +73,7 @@ struct InterruptionMonitorTests {
         }
 
         var interrupted: [String] = []
-        let monitor = InterruptionMonitor { interrupted.append($0) }
+        let monitor = TranscriptMonitor { interrupted.append($0) }
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "local", transcriptPath: transcript.path, prompt: "x"))
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "remote", transcriptPath: transcript.path, prompt: "x", host: "elsewhere"))
@@ -111,13 +111,42 @@ struct InterruptionMonitorTests {
         #expect(interrupted == ["local", "local"])
     }
 
+    nonisolated static let started = #"{"type":"call-started","sessionId":"s","toolUseId":"call_1","name":"Bash","input":{"command":"touch one"}}"#
+    nonisolated static let denied = #"{"isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"No","is_error":true,"tool_use_id":"call_1"}]}}"#
+    static let askingHook = #"{"isSidechain":false,"type":"attachment","attachment":{"type":"hook_success","hookName":"PreToolUse:Bash","toolUseID":"call_1","hookEvent":"PreToolUse"}}"#
+
+    @Test(arguments: [nil, "a1"], [started, denied]) func promptsAnsweredOutsideIsletCloseOnceTheTranscriptShowsIt(agentID: String?, answer: String) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TranscriptMonitorTests.\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let transcript = agentID == nil ? "s.jsonl" : "s/subagents/agent-a1.jsonl"
+        let url = folder.appending(path: transcript)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((Self.progress + "\n").utf8).write(to: url)
+
+        let store = AgentSessionStore()
+        let monitor = TranscriptMonitor { store.markInterrupted($0) } onAnswer: { store.closeRequests(answeredIn: $0, calls: $1) }
+        let input: JSONValue = .object(["command": .string("touch one")])
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s", transcriptPath: folder.appending(path: "s.jsonl").path, prompt: "go"))
+        store.apply(HookEvent(kind: .preToolUse, sessionID: "s", toolName: "Bash", toolInput: input, toolUseID: "call_1", agentID: agentID))
+        store.apply(HookEvent(kind: .permissionRequest, sessionID: "s", toolName: "Bash", toolInput: input, agentID: agentID))
+        monitor.track(store.sessions)
+
+        try Data((Self.progress + "\n" + Self.askingHook + "\n").utf8).write(to: url)
+        monitor.poll()
+        #expect(store.sessions[0].state == .needsAttention("Wants to $ touch one"))
+
+        try Data((Self.progress + "\n" + Self.askingHook + "\n" + answer + "\n").utf8).write(to: url)
+        monitor.poll()
+        #expect(store.sessions[0].state == .working)
+    }
+
     @Test func anInterruptionBeforeTheNextPromptDoesNotEndTheNewTurn() throws {
-        let transcript = FileManager.default.temporaryDirectory.appending(path: "InterruptionMonitorTests.\(UUID().uuidString).jsonl")
+        let transcript = FileManager.default.temporaryDirectory.appending(path: "TranscriptMonitorTests.\(UUID().uuidString).jsonl")
         try Data((Self.progress + "\n").utf8).write(to: transcript)
         defer { try? FileManager.default.removeItem(at: transcript) }
         var clock = Date(timeIntervalSince1970: 1_000_000)
         var interrupted: [String] = []
-        let monitor = InterruptionMonitor { interrupted.append($0) }
+        let monitor = TranscriptMonitor { interrupted.append($0) }
         let store = AgentSessionStore(now: { clock })
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s", transcriptPath: transcript.path, prompt: "first"))
         monitor.track(store.sessions)

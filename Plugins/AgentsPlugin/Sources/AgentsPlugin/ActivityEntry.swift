@@ -1,42 +1,39 @@
-import CryptoKit
 import Foundation
 
 struct ActivityEntry: Identifiable, Sendable, Equatable, Codable {
     static let limit = 10
 
     let id: UUID
-    let toolName: String
-    let inputDigest: String
+    private(set) var call: ToolCall
     let title: String
     let detail: String?
     let startedAt: Date
-    var isComplete: Bool
-    var didFail: Bool
+    private(set) var isComplete: Bool
+    private(set) var didFail: Bool
 
     init(event: HookEvent, at timestamp: Date, isComplete: Bool, didFail: Bool = false) {
         id = UUID()
-        toolName = event.toolName ?? "Tool"
-        inputDigest = Self.digest(of: event.toolInput)
-        title = event.activityDescription ?? toolName
-        detail = Self.detail(for: event.toolName ?? "", input: event.toolInput)
+        call = ToolCall(event)
+        title = event.activityDescription ?? call.name
+        detail = Self.detail(for: call.name, input: call.input)
         startedAt = timestamp
         self.isComplete = isComplete
         self.didFail = didFail
+        if isComplete { call.input = nil }
     }
 
-    static func digest(of input: JSONValue?) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        var input = input
-        if case .object(var fields)? = input, fields.removeValue(forKey: "answers") != nil {
-            input = .object(fields)
-        }
-        let data = (try? encoder.encode(input)) ?? Data()
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    var openCall: ToolCall? {
+        isComplete ? nil : call
+    }
+
+    mutating func complete(didFail: Bool) {
+        isComplete = true
+        self.didFail = didFail
+        call.input = nil
     }
 
     var systemImage: String {
-        switch toolName {
+        switch call.name {
         case "Read": "doc.text"
         case "Edit", "MultiEdit", "NotebookEdit": "pencil"
         case "Write": "doc.badge.plus"
@@ -89,15 +86,14 @@ struct ActivityEntry: Identifiable, Sendable, Equatable, Codable {
 
 extension ActivityEntry {
     private enum LegacyKeys: String, CodingKey {
-        case toolInput
+        case toolName
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        toolName = try container.decode(String.self, forKey: .toolName)
-        inputDigest = try container.decodeIfPresent(String.self, forKey: .inputDigest)
-            ?? Self.digest(of: try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(JSONValue.self, forKey: .toolInput))
+        call = try container.decodeIfPresent(ToolCall.self, forKey: .call)
+            ?? ToolCall(name: decoder.container(keyedBy: LegacyKeys.self).decode(String.self, forKey: .toolName))
         title = try container.decode(String.self, forKey: .title)
         detail = try container.decodeIfPresent(String.self, forKey: .detail)
         startedAt = try container.decode(Date.self, forKey: .startedAt)

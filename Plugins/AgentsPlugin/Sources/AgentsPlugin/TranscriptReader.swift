@@ -16,10 +16,32 @@ enum TranscriptReader {
     }
 
     static func finishedTasks(at path: String, among tasks: [BackgroundTask]) -> [String] {
-        guard let handle = openRegularFile(at: path) else { return [] }
+        mappedFile(at: path).map { Array(BackgroundTask.finishedIDs(of: tasks, in: $0)) } ?? []
+    }
+
+    static func answeredCalls(at path: String, among calls: [ToolCall]) -> Set<String> {
+        Dictionary(grouping: calls, by: \.agentID).reduce(into: []) { answered, asking in
+            guard let data = mappedFile(at: transcript(ofAgent: asking.key, in: path)) else { return }
+            answered.formUnion(answeredCalls(in: data, among: asking.value))
+        }
+    }
+
+    /// IDs of the calls that have started or ended. Claude Code writes neither line before the user has answered.
+    static func answeredCalls(in lines: Data, among calls: [ToolCall]) -> Set<String> {
+        Set(calls.compactMap(\.id).filter { id in
+            [#""toolUseId":"\#(id)""#, #""tool_use_id":"\#(id)""#].contains { lines.range(of: Data($0.utf8)) != nil }
+        })
+    }
+
+    /// Claude Code keeps the transcripts of subagents in a folder next to the main one.
+    static func transcript(ofAgent agentID: String?, in path: String) -> String {
+        agentID.map { "\((path as NSString).deletingPathExtension)/subagents/agent-\($0).jsonl" } ?? path
+    }
+
+    private static func mappedFile(at path: String) -> Data? {
+        guard let handle = openRegularFile(at: path) else { return nil }
         try? handle.close()
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return [] }
-        return Array(BackgroundTask.finishedIDs(of: tasks, in: data))
+        return try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)
     }
 
     static func firstLine(at path: String) -> Data? {

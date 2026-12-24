@@ -30,28 +30,24 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
         case question([Question])
     }
 
-    let id: UUID
-    let toolName: String
-    let toolInput: JSONValue?
-    let agentType: String?
+    let id = UUID()
+    let call: ToolCall
     let kind: Kind
     let alwaysAllowRule: JSONValue?
+    let attentionReason: String
 
-    init?(id: UUID = UUID(), toolName: String, toolInput: JSONValue?, agentType: String? = nil, permissionSuggestions: [JSONValue]? = nil) {
-        self.id = id
-        self.toolName = toolName
-        self.toolInput = toolInput
-        self.agentType = agentType
-        switch toolName {
-        case _ where toolName == "AskUserQuestion" || Self.codexQuestionTools.contains(toolName):
-            guard let questions = Self.questions(from: toolInput, requiresOptions: toolName == "AskUserQuestion"), !questions.isEmpty else { return nil }
+    init?(_ call: ToolCall, permissionSuggestions: [JSONValue]? = nil) {
+        self.call = call
+        if call.isQuestion {
+            guard let questions = Self.questions(from: call.input, requiresOptions: call.name == "AskUserQuestion"), !questions.isEmpty else { return nil }
             kind = .question(questions)
             alwaysAllowRule = nil
-        case "ExitPlanMode":
-            return nil
-        default:
-            kind = .permission(tool: toolName, detail: Self.permissionDetail(tool: toolName, input: toolInput))
+            attentionReason = questions.count == 1 ? call.attentionReason : "Has \(questions.count) questions"
+        } else {
+            guard call.name != "ExitPlanMode" else { return nil }
+            kind = .permission(tool: call.name, detail: Self.permissionDetail(of: call))
             alwaysAllowRule = Self.alwaysAllowRule(in: permissionSuggestions)
+            attentionReason = call.attentionReason
         }
     }
 
@@ -89,19 +85,8 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
         }
     }
 
-    static let codexQuestionTools: Set = ["request_user_input", "request_user_input_async"]
-
     var isAnswerable: Bool {
-        !Self.codexQuestionTools.contains(toolName)
-    }
-
-    var isQuestion: Bool {
-        if case .question = kind { return true }
-        return false
-    }
-
-    var activityDescription: String? {
-        HookEvent(kind: .permissionRequest, sessionID: "", toolName: toolName, toolInput: toolInput).activityDescription
+        !ToolCall.codexQuestionTools.contains(call.name)
     }
 
     private static func questions(from input: JSONValue?, requiresOptions: Bool) -> [Question]? {
@@ -115,17 +100,23 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
         }
     }
 
-    private static func permissionDetail(tool: String, input: JSONValue?) -> String? {
-        switch tool {
-        case "Bash", "shell", "exec_command": HookEvent.command(in: input)
-        case "Read", "Edit", "MultiEdit", "Write": input?["file_path"]?.stringValue
-        case "NotebookEdit": input?["notebook_path"]?.stringValue
-        case "WebFetch": input?["url"]?.stringValue
-        case "WebSearch": input?["query"]?.stringValue
-        case "Task", "Agent": input?["description"]?.stringValue
+    private static func permissionDetail(of call: ToolCall) -> String? {
+        switch call.name {
+        case "Bash", "shell", "exec_command": call.command
+        case "Read", "Edit", "MultiEdit", "Write": call.input?["file_path"]?.stringValue
+        case "NotebookEdit": call.input?["notebook_path"]?.stringValue
+        case "WebFetch": call.input?["url"]?.stringValue
+        case "WebSearch": call.input?["query"]?.stringValue
+        case "Task", "Agent": call.input?["description"]?.stringValue
         default: nil
         }
     }
+}
+
+/// A prompt that only the agent's own window can answer.
+struct TerminalRequest: Sendable, Equatable, Codable {
+    var call: ToolCall
+    var reason = "Waiting for your answer in the terminal"
 }
 
 enum PermissionDecision: Sendable, Equatable {
@@ -148,7 +139,7 @@ enum PermissionDecision: Sendable, Equatable {
             decision = ["behavior": .string("deny"), "message": .string("The user denied this request in Islet.")]
         case .answers(let answers):
             var input: [String: JSONValue] = [:]
-            if case .object(let object)? = request.toolInput { input = object }
+            if case .object(let object)? = request.call.input { input = object }
             input["answers"] = .object(answers.mapValues { JSONValue.string($0) })
             decision = ["behavior": .string("allow"), "updatedInput": .object(input)]
         }

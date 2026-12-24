@@ -26,7 +26,7 @@ struct ReviewAlertTests {
     }
 
     private static func session(number: Int, reviewState: String?) -> AgentSession {
-        var session = AgentSession(id: "s", agent: .claudeCode, host: nil, cwd: "/tmp/proj", task: nil, activity: nil, state: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        var session = AgentSession(id: "s", agent: .claudeCode, host: nil, cwd: "/tmp/proj", task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         session.details.pullRequest = SessionDetails.PullRequest(number: number, url: "https://example.com/\(number)", reviewState: reviewState, isMergeRequest: false)
         return session
     }

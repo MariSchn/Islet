@@ -159,7 +159,7 @@ struct SessionRow: View {
         case .starting: return "Ready"
         case .working: return session.activity ?? "Working…"
         case .needsAttention(let reason): return reason
-        case .waiting: return BackgroundTask.label(for: session.backgroundTasks)
+        case .waiting: return BackgroundTask.label(for: session.awaitedTasks)
         case .done: return "Finished"
         case .interrupted: return "Interrupted"
         case .failed(let reason): return reason

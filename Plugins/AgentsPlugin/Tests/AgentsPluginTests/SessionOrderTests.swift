@@ -4,23 +4,23 @@ import Testing
 
 @MainActor
 struct SessionOrderTests {
-    private func session(_ id: String, _ state: AgentSession.State, unreachable: Bool = false) -> AgentSession {
-        var session = AgentSession(id: id, agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, state: state, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+    private func session(_ id: String, _ turn: AgentSession.Turn, notice: String? = nil, unreachable: Bool = false) -> AgentSession {
+        var session = AgentSession(id: id, agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: turn, notice: notice, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
         session.isUnreachable = unreachable
         return session
     }
 
     @Test func groupsByUrgencyAndKeepsTheOrderWithinAGroup() {
         let sessions = [
-            session("done1", .done),
+            session("done1", .ended),
             session("work1", .working),
             session("int", .interrupted),
             session("fail", .failed("x")),
             session("start", .starting),
             session("work2", .working),
             session("gone", .working, unreachable: true),
-            session("ask", .needsAttention("y")),
-            session("done2", .done),
+            session("ask", .working, notice: "y"),
+            session("done2", .ended),
         ]
         #expect(SessionOrder.sorted(sessions).map(\.id) == ["fail", "ask", "work1", "work2", "start", "done1", "done2", "int", "gone"])
     }
@@ -44,9 +44,9 @@ struct SessionOrderTests {
     }
 
     @Test func frozenOrderKeepsPositionsAndAppendsNewSessions() {
-        let sessions = [session("a", .needsAttention("x")), session("b", .working), session("c", .working)]
+        let sessions = [session("a", .working, notice: "x"), session("b", .working), session("c", .working)]
         let frozen = ["b", "a", "c"]
-        let later = sessions + [session("d", .needsAttention("y"))]
+        let later = sessions + [session("d", .working, notice: "y")]
         #expect(SessionOrder.applying(frozen: frozen, to: SessionOrder.sorted(later)).map(\.id) == ["b", "a", "c", "d"])
         #expect(SessionOrder.applying(frozen: ["b", "gone", "a"], to: SessionOrder.sorted(sessions)).map(\.id) == ["b", "a", "c"])
         #expect(SessionOrder.applying(frozen: nil, to: SessionOrder.sorted(sessions)).map(\.id) == ["a", "b", "c"])

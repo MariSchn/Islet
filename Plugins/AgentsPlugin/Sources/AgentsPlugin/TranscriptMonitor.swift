@@ -1,47 +1,58 @@
 import Foundation
 
+/// Reads what no hook reports from the transcripts of local sessions: stopped and failed turns, and prompts answered outside Islet.
 @MainActor
-final class InterruptionMonitor {
+final class TranscriptMonitor {
     static let markers: Set<String> = ["[Request interrupted by user]", "[Request interrupted by user for tool use]"]
     static let pollInterval: Duration = .seconds(1)
     private static let markerPrefix = Data("[Request interrupted by user".utf8)
     private static let codexInterruption = Data(#""turn_aborted""#.utf8)
     private static let codexCompletion = Data(#""task_complete""#.utf8)
 
+    private struct Source: Hashable {
+        let sessionID: String
+        let agentID: String?
+    }
+
     private struct Watch {
         let path: String
-        let turnStartedAt: Date
+        let turnStartedAt: Date?
+        var askingCalls: [ToolCall] = []
         var offset: UInt64
     }
 
-    private var watches: [String: Watch] = [:]
+    private var watches: [Source: Watch] = [:]
     private var task: Task<Void, Never>?
     private let onInterrupt: (String) -> Void
     private let onFailure: (HookEvent) -> Void
+    private let onAnswer: (_ sessionID: String, _ calls: Set<String>) -> Void
 
-    init(onInterrupt: @escaping (String) -> Void, onFailure: @escaping (HookEvent) -> Void = { _ in }) {
+    init(onInterrupt: @escaping (String) -> Void, onFailure: @escaping (HookEvent) -> Void = { _ in }, onAnswer: @escaping (_ sessionID: String, _ calls: Set<String>) -> Void = { _, _ in }) {
         self.onInterrupt = onInterrupt
         self.onFailure = onFailure
+        self.onAnswer = onAnswer
     }
 
     func track(_ sessions: [AgentSession]) {
-        var next: [String: Watch] = [:]
-        for session in sessions where !session.isRemote && Self.canBeInterrupted(session.state) {
-            guard let path = session.transcriptPath else { continue }
-            if let existing = watches[session.id], existing.path == path, existing.turnStartedAt == session.turnStartedAt {
-                next[session.id] = existing
-            } else {
-                next[session.id] = Watch(path: path, turnStartedAt: session.turnStartedAt, offset: Self.size(of: path))
+        var next: [Source: Watch] = [:]
+        for session in sessions where !session.isRemote {
+            guard let transcript = session.transcriptPath else { continue }
+            let askingCalls = Dictionary(grouping: session.askingCalls, by: \.agentID)
+            for agentID in Set(askingCalls.keys).union(session.turn == .working ? [nil] : []) {
+                let source = Source(sessionID: session.id, agentID: agentID)
+                let path = TranscriptReader.transcript(ofAgent: agentID, in: transcript)
+                let turnStartedAt = agentID == nil ? session.turnStartedAt : nil
+                var watch = Watch(path: path, turnStartedAt: turnStartedAt, offset: 0)
+                if let existing = watches[source], existing.path == path, existing.turnStartedAt == turnStartedAt {
+                    watch.offset = existing.offset
+                } else {
+                    watch.offset = Self.size(of: path)
+                }
+                watch.askingCalls = askingCalls[agentID] ?? []
+                next[source] = watch
             }
         }
         watches = next
-    }
-
-    private static func canBeInterrupted(_ state: AgentSession.State) -> Bool {
-        switch state {
-        case .working, .needsAttention: true
-        case .starting, .waiting, .done, .interrupted, .failed: false
-        }
     }
 
     func start() {
@@ -62,13 +73,16 @@ final class InterruptionMonitor {
     }
 
     func poll() {
-        for (id, watch) in watches {
+        for (source, watch) in watches {
             guard let (lines, offset) = Self.readCompleteLines(of: watch) else { continue }
-            watches[id]?.offset = offset
-            if Self.containsInterruption(lines) {
-                onInterrupt(id)
-            } else if let failure = Self.codexFailure(in: lines, sessionID: id) {
+            watches[source]?.offset = offset
+            if source.agentID == nil, Self.containsInterruption(lines) {
+                onInterrupt(source.sessionID)
+            } else if source.agentID == nil, let failure = Self.codexFailure(in: lines, sessionID: source.sessionID) {
                 onFailure(failure)
+            } else {
+                let answered = TranscriptReader.answeredCalls(in: lines, among: watch.askingCalls)
+                if !answered.isEmpty { onAnswer(source.sessionID, answered) }
             }
         }
     }

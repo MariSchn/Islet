@@ -111,6 +111,28 @@ struct SessionPersistenceTests {
         #expect(restored.sessions.first { $0.id == "w" }?.state == .working)
     }
 
+    @Test func restoredPromptsCloseWhenTheTranscriptHasTheAnswer() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let transcript = directory.appending(path: "s.jsonl")
+        try Data((TranscriptMonitorTests.started + "\n").utf8).write(to: transcript)
+        let store = AgentSessionStore(localHost: { "mac" })
+        for (session, call) in [("answered", "call_1"), ("open", "call_2")] {
+            store.apply(HookEvent(kind: .preToolUse, sessionID: session, transcriptPath: transcript.path, toolName: "Bash", toolUseID: call, pid: 1))
+            store.apply(HookEvent(kind: .permissionRequest, sessionID: session, toolName: "Bash"))
+        }
+
+        let restored = AgentSessionStore(localHost: { "mac" })
+        restored.restore(store.snapshot(), isRunning: { _ in true })
+        let deadline = ContinuousClock.now + .seconds(2)
+        while restored.sessions.first(where: { $0.id == "answered" })?.state != .interrupted {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+        #expect(restored.sessions.first { $0.id == "open" }?.state == .needsAttention("Waiting for your answer in the terminal"))
+    }
+
     @Test func corruptFileIsRenamedAndLoadsNothing() throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -136,7 +158,7 @@ struct SessionPersistenceTests {
         #expect(snapshot.sessions.map(\.id) == ["s"])
     }
 
-    @Test func loadsSessionsSavedBeforeDigestsAndDismissals() throws {
+    @Test func loadsSessionsSavedByOlderVersions() throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = populatedStore()
@@ -145,10 +167,15 @@ struct SessionPersistenceTests {
         json["sessions"] = try #require(json["sessions"] as? [[String: Any]]).map { session in
             var session = session
             session["hasStatusLineModel"] = nil
+            session["requestsInTerminal"] = nil
+            session["turn"] = nil
+            session["backgroundTasks"] = [["id": "b1", "label": "Waiting: build"]]
+            session["state"] = session["id"] as? String == "local" ? ["needsAttention": ["_0": "Wants to ExitPlanMode"]] : ["working": [:]]
             session["activities"] = (session["activities"] as? [[String: Any]] ?? []).map { activity in
                 var activity = activity
-                activity["inputDigest"] = nil
-                activity["toolInput"] = ["file_path": "/a/b.swift"]
+                activity["call"] = nil
+                activity["toolName"] = "Read"
+                activity["inputDigest"] = "0a1b"
                 return activity
             }
             return session
@@ -159,7 +186,7 @@ struct SessionPersistenceTests {
 
         let restored = AgentSessionStore(localHost: { "mac" })
         restored.restore(try #require(persistence.load()), isRunning: { _ in true })
-        #expect(restored.sessions.count == 2)
+        #expect(restored.sessions.map { $0.backgroundTasks.map(\.id) } == [["b1"], ["b1"]])
         restored.apply(HookEvent(kind: .postToolUse, sessionID: "local", toolName: "Read", toolInput: .object(["file_path": .string("/a/b.swift")]), pid: 100))
         #expect(restored.sessions.first { $0.id == "local" }?.activities.map(\.isComplete) == [true])
     }

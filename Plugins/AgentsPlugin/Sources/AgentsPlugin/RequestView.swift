@@ -10,14 +10,14 @@ struct RequestView: View {
         case .permission(_, let detail):
             VStack(alignment: .leading, spacing: AgentsPlugin.requestSpacing) {
                 ScrollView {
-                    Text(detail ?? request.toolName)
+                    Text(detail ?? request.call.name)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .frame(height: AgentsPlugin.requestDetailHeight)
-                .help(detail ?? request.toolName)
+                .help(detail ?? request.call.name)
                 HStack(spacing: AgentsPlugin.requestSpacing) {
                     RequestButton("Allow", systemImage: "checkmark", tint: .green) { decide(.allow) }
                     if request.alwaysAllowRule != nil {
