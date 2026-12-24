@@ -114,7 +114,10 @@ final class AgentsController {
         self.alerter = alerter
         self.alerts = alerts
         self.display = display
-        interruptions = InterruptionMonitor { store.markInterrupted($0) }
+        interruptions = InterruptionMonitor { store.markInterrupted($0) } onFailure: { failure in
+            usage.refresh(failure.agent)
+            store.apply(failure)
+        }
         questions = CursorQuestionMonitor(database: CursorQuestionMonitor.database(in: home)) { store.setAskingQuestion($0, $1) }
         processes = ProcessMonitor { store.removeExitedSessions(isRunning: ProcessMonitor.isRunning) }
         alerter.onOpenSession = { [weak self] in self?.showTerminal(forSession: $0) }
@@ -176,8 +179,14 @@ final class AgentsController {
             terminal(for: session)?.activate(tty: nil, cwd: nil)
             return
         }
-        let directory = session.pid.flatMap(ProcessTree.terminalDirectory) ?? session.cwd
-        terminal(for: session)?.activate(tty: session.tty, cwd: directory)
+        terminal(for: session)?.activate(tty: session.tty, cwd: Self.windowDirectory(of: session))
+    }
+
+    static func windowDirectory(of session: AgentSession) -> String? {
+        guard let pid = session.pid else { return session.cwd }
+        if let directory = ProcessTree.terminalDirectory(of: pid) { return directory }
+        // Editor extensions run Claude Code in the workspace's folder, while the session's folder follows its `cd` commands.
+        return (session.agent == .claudeCode ? ProcessTree.workingDirectory(of: pid) : nil) ?? session.cwd
     }
 
     func showTerminal(forSession id: String) {

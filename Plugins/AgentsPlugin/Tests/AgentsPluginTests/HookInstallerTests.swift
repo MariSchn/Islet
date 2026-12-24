@@ -239,7 +239,7 @@ struct HookInstallerTests {
         }
     }
 
-    @Test func scriptReportsTheModelAndEffortOfTheLastReplyInTheTranscript() throws {
+    @Test(arguments: ["Stop", "PostToolUse"]) func scriptReportsModelEffortAndContextOfTheLastReplyInTheTranscript(event: String) throws {
         let installer = try makeInstaller()
         try installer.install()
         let transcript = installer.directory.appending(path: "transcript.jsonl")
@@ -249,13 +249,13 @@ struct HookInstallerTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
         let replies = """
         {"type":"assistant","message":{"model":"claude-sonnet-5-5","content":[]},"effort":"low"}
-        {"parentUuid":"p","message":{"model":"claude-opus-5-5","content":[{"type":"tool_use","input":{"effort":"max"}}]},"type":"assistant","advisorModel":"claude-opus-5-5","effort":"high","perTurnEffort":"high"}
+        {"parentUuid":"p","message":{"model":"claude-opus-5-5","content":[{"type":"tool_use","input":{"effort":"max"}}],"usage":{"input_tokens":2,"cache_creation_input_tokens":3700,"cache_read_input_tokens":40000,"output_tokens":9}},"type":"assistant","advisorModel":"claude-opus-5-5","effort":"high","perTurnEffort":"high"}
         {"type":"assistant","message":{"model":"<synthetic>","content":[]}}
         {"type":"user","message":{"role":"user","content":"{\\"type\\":\\"assistant\\",\\"message\\":{\\"model\\":\\"fake\\"}}"}}
 
         """
         let withoutEffort = #"{"message":{"model":"claude-haiku-4-5-20251001","content":[{"type":"tool_use","input":{"effort":"max"}}]},"type":"assistant"}"# + "\n"
-        for (contents, model, effort) in [(replies, "claude-opus-5-5", "high"), (replies + withoutEffort, "claude-haiku-4-5-20251001", "")] {
+        for (contents, model, effort, tokens) in [(replies, "claude-opus-5-5", "high", "43702"), (replies + withoutEffort, "claude-haiku-4-5-20251001", "", "")] {
             try contents.write(to: transcript, atomically: true, encoding: .utf8)
             let process = Process()
             process.executableURL = URL(filePath: "/bin/sh")
@@ -264,12 +264,13 @@ struct HookInstallerTests {
             let input = Pipe()
             process.standardInput = input
             try process.run()
-            input.fileHandleForWriting.write(Data(#"{"session_id":"a","hook_event_name":"Stop","transcript_path":"\#(transcript.path)"}"#.utf8))
+            input.fileHandleForWriting.write(Data(#"{"session_id":"a","hook_event_name":"\#(event)","transcript_path":"\#(transcript.path)"}"#.utf8))
             try input.fileHandleForWriting.close()
             process.waitUntilExit()
             let call = try String(contentsOf: capture, encoding: .utf8).components(separatedBy: "\n")
             #expect(call.contains("X-Islet-Model: \(model)"))
             #expect(call.contains("X-Islet-Effort: \(effort)"))
+            #expect(call.contains("X-Islet-Context-Tokens: \(tokens)"))
         }
     }
 
@@ -283,7 +284,7 @@ struct HookInstallerTests {
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(capture.path)'\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
         try installFakeLsof(in: installer.directory)
-        for (event, expectedTitle) in [("PreToolUse", ""), ("PostToolUseFailure", ""), ("PermissionRequest", ""), ("Notification", ""), ("UserPromptSubmit", "named"), ("Stop", "named")] {
+        for (event, expectedTitle) in [("PreToolUse", ""), ("PostToolUse", ""), ("PostToolUseFailure", ""), ("PermissionRequest", ""), ("Notification", ""), ("UserPromptSubmit", "named"), ("Stop", "named")] {
             let process = Process()
             process.executableURL = URL(filePath: "/bin/sh")
             process.arguments = [installer.scriptURL.path]

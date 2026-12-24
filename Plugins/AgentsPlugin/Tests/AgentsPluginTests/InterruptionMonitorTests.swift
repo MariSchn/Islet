@@ -10,15 +10,39 @@ struct InterruptionMonitorTests {
     static let assistantQuote = #"{"isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#
     static let promptQuote = #"{"isSidechain":false,"type":"user","message":{"role":"user","content":"Why does [Request interrupted by user] appear?"}}"#
     static let sidechain = #"{"isSidechain":true,"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#
+    static let codexInterrupted = #"{"timestamp":"2026-12-23T10:00:00.000Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"t","root_turn_id":"t","reason":"interrupted","duration_ms":900}}"#
+    static let codexReplaced = #"{"type":"event_msg","payload":{"type":"turn_aborted","turn_id":"t","reason":"replaced"}}"#
     static let progress = #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Working on it"}]}}"#
 
     @Test func recognizesOnlyTheAgentsOwnInterruptionEntries() {
         #expect(InterruptionMonitor.containsInterruption(Data((Self.progress + "\n" + Self.interrupted + "\n").utf8)))
         #expect(InterruptionMonitor.containsInterruption(Data((Self.deniedTool + "\n").utf8)))
+        #expect(InterruptionMonitor.containsInterruption(Data((Self.codexInterrupted + "\n").utf8)))
+        #expect(!InterruptionMonitor.containsInterruption(Data((Self.codexReplaced + "\n").utf8)))
         #expect(!InterruptionMonitor.containsInterruption(Data((Self.assistantQuote + "\n").utf8)))
         #expect(!InterruptionMonitor.containsInterruption(Data((Self.promptQuote + "\n").utf8)))
         #expect(!InterruptionMonitor.containsInterruption(Data((Self.sidechain + "\n").utf8)))
         #expect(!InterruptionMonitor.containsInterruption(Data("[Request interrupted by user] not json\n".utf8)))
+    }
+
+    @Test func reportsFailedCodexTurns() throws {
+        let transcript = FileManager.default.temporaryDirectory.appending(path: "InterruptionMonitorTests.\(UUID().uuidString).jsonl")
+        try Data().write(to: transcript)
+        defer { try? FileManager.default.removeItem(at: transcript) }
+        let store = AgentSessionStore()
+        let monitor = InterruptionMonitor { store.markInterrupted($0) } onFailure: { store.apply($0) }
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "c", transcriptPath: transcript.path, prompt: "x", agent: .codex))
+        monitor.track(store.sessions)
+
+        let finished = #"{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t","last_agent_message":"Done","error":null}}"#
+        try Data((finished + "\n").utf8).write(to: transcript)
+        monitor.poll()
+        #expect(store.sessions[0].state == .working)
+
+        let failed = #"{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t","last_agent_message":null,"error":{"message":"You’ve hit your usage limit. Try again later.","codex_error_info":"usage_limit_exceeded"}}}"#
+        try Data((finished + "\n" + failed + "\n").utf8).write(to: transcript)
+        monitor.poll()
+        #expect(store.sessions[0].state == .failed("Usage limit reached"))
     }
 
     @Test func readsPastLinesLongerThanTheReadLimit() throws {

@@ -47,6 +47,11 @@ enum JSONValue: Sendable, Equatable, Codable {
         return nil
     }
 
+    var numberValue: Double? {
+        if case .number(let value) = self { return value }
+        return nil
+    }
+
     var boolValue: Bool? {
         if case .bool(let value) = self { return value }
         return nil
