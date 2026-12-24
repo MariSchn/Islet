@@ -24,7 +24,7 @@ struct UsageBar: View {
     }
 }
 
-/// One ring per limit around the agent's logo, next to the numbers of the limit that is closest to running out.
+/// One ring per limit around the agent's logo, next to the numbers of one of them.
 private struct UsageGauge: View {
     let usage: AgentUsage
     let showsResetTime: Bool
@@ -49,12 +49,12 @@ private struct UsageGauge: View {
                 // As wide as a row's state indicator, so that the columns line up.
                 .frame(width: 22)
                 HStack(spacing: 6) {
-                    Text(usage.tightest.window.utilization / 100, format: .percent.precision(.fractionLength(0)))
+                    Text(usage.headline.window.utilization / 100, format: .percent.precision(.fractionLength(0)))
                         .fontWeight(.semibold)
                         .monospacedDigit()
-                        .foregroundStyle(color(of: usage.tightest.window))
+                        .foregroundStyle(color(of: usage.headline.window))
                         .contentTransition(.numericText())
-                    if showsResetTime, let time = usage.tightest.window.timeToReset(at: context.date) {
+                    if showsResetTime, let time = usage.headline.window.timeToReset(at: context.date) {
                         HStack(spacing: 2) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 8, weight: .semibold))

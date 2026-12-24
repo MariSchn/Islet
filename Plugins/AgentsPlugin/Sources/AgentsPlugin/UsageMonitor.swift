@@ -40,18 +40,23 @@ struct AgentUsage: Sendable, Equatable, Identifiable {
     static let staleAge: TimeInterval = 10 * 60
 
     let agent: AgentSession.Agent
+    /// From the outer to the inner ring, the 5-hour limit first.
     let limits: [Limit]
-    /// The limit that is closest to running out.
-    let tightest: Limit
+    /// The limit whose numbers are shown next to the rings.
+    let headline: Limit
     let updatedAt: Date?
 
     var id: AgentSession.Agent { agent }
 
-    init?(agent: AgentSession.Agent, limits: [Limit], updatedAt: Date?) {
-        guard let tightest = limits.max(by: { $0.window.utilization < $1.window.utilization }) else { return nil }
+    init?(agent: AgentSession.Agent, limits: [Limit], priority: DisplaySettings.UsagePriority = .fiveHour, updatedAt: Date?) {
+        guard let mostUsed = limits.max(by: { $0.window.utilization < $1.window.utilization }) else { return nil }
         self.agent = agent
         self.limits = limits
-        self.tightest = tightest
+        // A used up limit blocks the agent, whatever is left of the others.
+        headline = switch priority {
+        case .fiveHour where mostUsed.window.utilization < 100: limits.first { $0.window.utilization > 0 } ?? mostUsed
+        case .fiveHour, .mostUsed: mostUsed
+        }
         self.updatedAt = updatedAt
     }
 

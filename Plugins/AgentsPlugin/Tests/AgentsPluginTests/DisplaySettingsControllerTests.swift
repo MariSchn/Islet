@@ -32,6 +32,7 @@ struct DisplaySettingsControllerTests {
 
         let first = try await makePlugin()
         first.controller.display.historyLength = 3
+        first.controller.display.usagePriority = .mostUsed
         first.controller.display.pillContent = .summary
         first.controller.display.showsResetTimes = false
         first.controller.alerts.finishedSound = false
@@ -40,6 +41,7 @@ struct DisplaySettingsControllerTests {
 
         let restored = try await makePlugin()
         #expect(restored.controller.display.historyLength == 3)
+        #expect(restored.controller.display.usagePriority == .mostUsed)
         #expect(restored.controller.display.pillContent == .summary)
         #expect(!restored.controller.display.showsResetTimes)
         #expect(!restored.controller.alerts.finishedSound)
@@ -68,7 +70,7 @@ struct DisplaySettingsControllerTests {
         #expect(withBar - withoutBar == AgentsPlugin.usageBarHeight + AgentsPlugin.rowSpacing)
     }
 
-    @Test func theUsageBarShowsEveryAgentWithTheLimitThatIsClosestToRunningOut() {
+    @Test func theUsageBarShowsEveryAgentWithTheLimitThatHasPriority() {
         let controller = makeController()
         controller.usage.receive(AntigravityQuota(buckets: [
             AntigravityQuota.Bucket(name: "3p-weekly", window: UsageWindow(utilization: 4, resetsAt: nil)),
@@ -77,7 +79,9 @@ struct DisplaySettingsControllerTests {
         controller.usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 30, resetsAt: nil), sevenDay: UsageWindow(utilization: 84, resetsAt: nil)), from: .codex)
 
         #expect(controller.visibleUsage.map(\.agent) == [.claudeCode, .codex, .antigravity])
-        #expect(controller.visibleUsage.map(\.tightest.name) == ["5-hour limit", "Weekly limit", "Gemini"])
+        #expect(controller.visibleUsage.map(\.headline.name) == ["5-hour limit", "5-hour limit", "Gemini"])
+        controller.display.usagePriority = .mostUsed
+        #expect(controller.visibleUsage.map(\.headline.name) == ["5-hour limit", "Weekly limit", "Gemini"])
         #expect(controller.visibleUsage.last?.limits.map(\.name) == ["Gemini", "3P"])
     }
 

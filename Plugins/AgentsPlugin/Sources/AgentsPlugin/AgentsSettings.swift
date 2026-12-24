@@ -47,6 +47,13 @@ struct AgentsSettings: View {
                     .disabled(!controller.display.showsWeeklyLimit)
                 Toggle("Weekly limit", isOn: $controller.display.showsWeeklyLimit)
                     .disabled(!controller.display.showsFiveHourLimit)
+                if controller.display.showsFiveHourLimit, controller.display.showsWeeklyLimit {
+                    Picker("Percentage shown", selection: $controller.display.usagePriority) {
+                        ForEach(DisplaySettings.UsagePriority.allCases) { priority in
+                            Text(priority.displayName).tag(priority)
+                        }
+                    }
+                }
                 Toggle("Time until the limits reset", isOn: $controller.display.showsResetTimes)
             }
             StatusLineRow(title: "Claude Code status line", state: claudeStatusLine, original: controller.statusLineInstaller(for: .claudeCode)?.originalCommand, error: $error) {

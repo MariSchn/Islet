@@ -13,10 +13,26 @@ struct DisplaySettings: Sendable, Equatable {
         }
     }
 
+    /// Which limit the numbers next to the usage rings belong to.
+    enum UsagePriority: String, Sendable, CaseIterable, Identifiable {
+        case fiveHour
+        case mostUsed
+
+        var id: Self { self }
+
+        var displayName: String {
+            switch self {
+            case .fiveHour: "5-hour limit"
+            case .mostUsed: "Most used limit"
+            }
+        }
+    }
+
     static let historyLengthRange = 1...ActivityEntry.limit
 
     var showsFiveHourLimit = true
     var showsWeeklyLimit = true
+    var usagePriority = UsagePriority.fiveHour
     var showsResetTimes = true
     var pillContent = PillContent.ring
     var pillShowsWorking = true
