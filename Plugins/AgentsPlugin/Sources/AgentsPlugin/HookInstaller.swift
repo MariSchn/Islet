@@ -96,7 +96,7 @@ struct HookInstaller: Sendable {
             let installed = settings["hooks"] as? [String: Any]
             return events.allSatisfy { event in
                 Self.isletHooks(in: installed?[event]).contains { NSDictionary(dictionary: $0).isEqual(to: hook(for: event, script: scriptURL.path)) }
-            }
+            } && (installed ?? [:]).allSatisfy { events.contains($0.key) || Self.isletHooks(in: $0.value).isEmpty }
         case .named(let name, _):
             guard let installed = settings[name] as? [String: Any] else { return false }
             return NSDictionary(dictionary: installed).isEqual(to: namedHook)
@@ -117,9 +117,10 @@ struct HookInstaller: Sendable {
         var settings = try settingsFile.read() ?? [:]
         switch hooks {
         case .groups, .flat:
-            var installed = settings["hooks"] as? [String: Any] ?? [:]
+            // Also drops the hooks for events that earlier versions of Islet listened to.
+            var installed = Self.removingIsletHooks(from: settings["hooks"] as? [String: Any] ?? [:])
             for event in events {
-                installed[event] = Self.withoutIsletHooks(installed[event]) + [entry(for: event)]
+                installed[event] = (installed[event] as? [Any] ?? []) + [entry(for: event)]
             }
             settings["hooks"] = installed
         case .named(let name, _):
@@ -132,11 +133,8 @@ struct HookInstaller: Sendable {
     func uninstall() throws {
         switch hooks {
         case .groups, .flat:
-            if var settings = try settingsFile.read(), var installed = settings["hooks"] as? [String: Any] {
-                for (event, value) in installed where !Self.isletHooks(in: value).isEmpty {
-                    let kept = Self.withoutIsletHooks(value)
-                    installed[event] = kept.isEmpty ? nil : kept
-                }
+            if var settings = try settingsFile.read(), let hooksByEvent = settings["hooks"] as? [String: Any] {
+                let installed = Self.removingIsletHooks(from: hooksByEvent)
                 settings["hooks"] = installed
                 if case .groups = hooks, installed.isEmpty { settings["hooks"] = nil }
                 try settingsFile.write(settings)
@@ -172,7 +170,7 @@ struct HookInstaller: Sendable {
         switch (hooks, event) {
         case (.flat(let names), _):
             let name = names[event] ?? event
-            return ["command": "\(script) 2 \(name)", "timeout": name == "SessionEnd" ? 3 : 5]
+            return ["command": "\(script) 2 \(name)", "timeout": 5]
         case (.named, _):
             return ["type": "command", "command": "\(script) 2 \(event)", "timeout": 5]
         case (_, "PermissionRequest"):
@@ -193,6 +191,14 @@ struct HookInstaller: Sendable {
         (groups as? [Any] ?? []).flatMap { group in
             isIsletHook(group) ? [group] : ((group as? [String: Any])?["hooks"] as? [Any] ?? []).filter(isIsletHook)
         }.compactMap { $0 as? [String: Any] }
+    }
+
+    private static func removingIsletHooks(from hooksByEvent: [String: Any]) -> [String: Any] {
+        hooksByEvent.compactMapValues { value in
+            guard !isletHooks(in: value).isEmpty else { return value }
+            let kept = withoutIsletHooks(value)
+            return kept.isEmpty ? nil : kept
+        }
     }
 
     private static func withoutIsletHooks(_ groups: Any?) -> [Any] {

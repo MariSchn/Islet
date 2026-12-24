@@ -63,7 +63,7 @@ struct HookInstallerTests {
         #expect(Set(hooks?.keys.map { $0 } ?? []) == Set(installer.events + ["afterFileEdit"]))
         let stop = hooks?["stop"] as? [[String: Any]]
         #expect(stop?.map { $0["command"] as? String } == ["./notify.sh", "'\(installer.scriptURL.path)' 2 Stop"])
-        #expect((hooks?["sessionEnd"] as? [[String: Any]])?.first?["command"] as? String == "'\(installer.scriptURL.path)' 2 SessionEnd")
+        #expect(hooks?["sessionEnd"] == nil)
 
         try installer.install()
         hooks = (try JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])?["hooks"] as? [String: Any]
@@ -75,6 +75,26 @@ struct HookInstallerTests {
         hooks = settings?["hooks"] as? [String: Any]
         #expect(Set(hooks?.keys.map { $0 } ?? []) == ["afterFileEdit", "stop"])
         #expect((hooks?["stop"] as? [[String: Any]])?.map { $0["command"] as? String } == ["./notify.sh"])
+    }
+
+    @Test func upgradingRemovesTheCursorSessionEndHookOfEarlierVersions() throws {
+        let installer = try makeInstaller(agent: .cursor)
+        try installer.install()
+        func hooks() throws -> [String: Any] {
+            try #require((try JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])?["hooks"] as? [String: Any])
+        }
+        let islet: [String: Any] = ["command": "'\(installer.scriptURL.path)' 2 SessionEnd", "timeout": 3]
+        for (others, expected) in [([], nil), ([["command": "./cleanup.sh"]], ["./cleanup.sh"])] as [([[String: Any]], [String]?)] {
+            var outdated = try hooks()
+            outdated["sessionEnd"] = others + [islet]
+            try JSONSerialization.data(withJSONObject: ["version": 1, "hooks": outdated]).write(to: installer.settingsURL)
+            #expect(!installer.isInstalled)
+            #expect(installer.needsUpgrade)
+
+            try installer.install()
+            #expect(installer.isInstalled)
+            #expect(try (hooks()["sessionEnd"] as? [[String: Any]])?.map { $0["command"] as? String } == expected)
+        }
     }
 
     @Test func cursorScriptRepliesWithAnEmptyObjectAndForwardsTheEvent() throws {
@@ -114,7 +134,7 @@ struct HookInstallerTests {
             try "#!/bin/sh\n\(script)\n".write(to: url, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         }
-        for (event, conversation, title) in [("Stop", "c-1", "Fix the build"), ("PreToolUse", "c-1", "Fix the build"), ("SessionEnd", "c-1", ""), ("Stop", "c-1' or '1", "")] {
+        for (event, conversation, title) in [("Stop", "c-1", "Fix the build"), ("PreToolUse", "c-1", "Fix the build"), ("SessionStart", "c-1", ""), ("Stop", "c-1' or '1", "")] {
             let process = Process()
             process.executableURL = URL(filePath: "/bin/sh")
             process.arguments = [installer.scriptURL.path, "10", event]
