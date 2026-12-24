@@ -28,7 +28,7 @@ public protocol IsletPlugin: AnyObject {
 | --- | --- | --- |
 | `activate()` | When the plugin is registered while enabled, and each time the user enables it again. | Start work: load state, start timers, servers or observers, set `contentSize` and `pillStatus`. Throwing puts the plugin in the failed state (see [Lifecycle](#lifecycle)). |
 | `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, the host waits at most 2 seconds for all plugins together. |
-| `makeScreen()` | Once, the first time the host needs the screen. The result is cached for the lifetime of the app. | Return the expanded view. Because it is built only once, it has to observe your model rather than capture values. |
+| `makeScreen()` | Once, the first time the host needs the screen. The result is cached for the lifetime of the app. | Return the expanded view. Because it is built only once, it has to observe your model rather than capture values. The view is only in the hierarchy while the notch is open on this plugin, so its `@State` starts anew each time. |
 | `acceptedDropTypes` | Whenever the user drags content over the notch. | The types you accept make the notch react to matching drags and switch to this plugin during one (see [Drops](resources-and-concurrency.md#file-drops)). |
 | `makeSettingsView()` | Once, the first time the plugin's settings page is shown while it is enabled. Cached like the screen. | Return the `Section`s of the plugin's settings page, or `nil` if there is nothing to configure. |
 
@@ -109,7 +109,7 @@ public final class PluginContext {
 | `logger` | An `os.Logger` with the app's subsystem and the plugin id as its category, so the plugin's messages can be filtered in Console. |
 | `pillStatus` | What the closed notch shows for this plugin, or `nil` for nothing. See [Collapsed pill](collapsed-pill.md). |
 | `contentSize` | The size the expanded notch should give your screen, or `nil` for the default. See [Sizing](sizing.md). |
-| `isScreenVisible` | `true` while the notch is open on this plugin. Use it to do expensive work, such as frequent polling, only while the screen is seen. While the notch is open, the screens of the neighbouring plugins stay in the view hierarchy for the switch animation, so `onAppear` and `.task` are not a reliable signal for this. |
+| `isScreenVisible` | `true` while the notch is open on this plugin. Use it to do expensive work, such as frequent polling, only while the screen is seen. During the switch animation, the screen of the previous plugin stays in the view hierarchy a little longer. |
 | `announcement`, `announce(_:)` | A short line shown once below the closed notch. See [Announcements](collapsed-pill.md#announcements). |
 | `derive(_:from:)` | Keeps `pillStatus` or `contentSize` equal to a value computed from observable state. See [Deriving state](#deriving-state). |
 | `observe(_:initial:onChange:)` | Calls `onChange` whenever the observed value changes, and once with the current value when `initial` is `true`. See [Deriving state](#deriving-state). |

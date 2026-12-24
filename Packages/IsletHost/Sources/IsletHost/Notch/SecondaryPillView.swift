@@ -126,7 +126,7 @@ struct SecondaryPillStack: View, Animatable {
                             .transition(.blurReplace)
                     }
                 }
-                .animation(.smooth(duration: 0.3), value: pills[slot])
+                .animation(.smooth(duration: 0.3), value: pills[slot].map { SecondaryPill(id: $0.id, status: $0.status.look) })
                 .scaleEffect(circles[slot].width / metrics.diameter * (0.5 + 0.5 * reveal))
                 .blur(radius: (1 - reveal) * 3)
                 .opacity(reveal)

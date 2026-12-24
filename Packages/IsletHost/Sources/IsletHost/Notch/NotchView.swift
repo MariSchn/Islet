@@ -95,7 +95,8 @@ public struct NotchView<Content: View>: View {
                 .onHover { controller.isHovering = $0 }
             }
             .animation(controller.animation.animation(expanding: controller.isExpanded), value: controller.isExpanded)
-            .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill)
+            .animation(controller.animation.animation(expanding: controller.pill != nil), value: controller.pill?.look)
+            .animation(controller.animation.animation(expanding: true), value: pillRowSize)
             .animation(controller.animation.animation(expanding: controller.announcement != nil), value: controller.announcement)
             .animation(controller.animation.animation(expanding: true), value: controller.expandedShapeSize)
             Spacer(minLength: 0)
@@ -223,6 +224,15 @@ private struct PillView: View {
 }
 
 extension PillStatus {
+    /// What is animated when it changes. The text and the ring can change every second, and the ring animates its larger changes itself.
+    var look: PillStatus {
+        var look = self
+        look.text = ""
+        look.ring = ring.map { _ in Ring(segments: []) }
+        look.gauge = nil
+        return look
+    }
+
     var foregroundColor: Color {
         if priority >= .attention {
             return .orange
@@ -239,6 +249,12 @@ struct PillRingView: View {
 
     private static let lineWidth: CGFloat = 2.5
     private static let visibleGap: CGFloat = 2
+
+    /// The shares in steps that are large enough to see.
+    private var steps: [Double] {
+        let total = ring.segments.reduce(0) { $0 + $1.value }
+        return ring.segments.map { ($0.value / total * 50).rounded() }
+    }
 
     private func arcs(circumference: CGFloat) -> [(start: Double, end: Double, tint: Color.Resolved)] {
         let segments = ring.segments.filter { $0.value > 0 }
@@ -274,6 +290,7 @@ struct PillRingView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .padding(Self.lineWidth / 2)
+        .animation(.smooth(duration: 0.3), value: steps)
     }
 }
 

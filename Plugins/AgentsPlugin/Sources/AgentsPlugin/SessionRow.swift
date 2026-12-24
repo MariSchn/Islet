@@ -24,12 +24,15 @@ struct SessionRow: View {
                     .id(request.id)
                     .frame(height: AgentsPlugin.requestHeight(for: request))
             }
-            ActivityView(session: session, historyLength: historyLength)
-                .frame(height: AgentsPlugin.detailHeight(for: session, historyLength: historyLength), alignment: .top)
-                .frame(height: isExpanded ? AgentsPlugin.detailHeight(for: session, historyLength: historyLength) : 0, alignment: .top)
-                .clipped()
-                .allowsHitTesting(isExpanded)
-                .accessibilityHidden(!isExpanded)
+            VStack(spacing: 0) {
+                if isExpanded {
+                    ActivityView(session: session, historyLength: historyLength)
+                        .frame(height: AgentsPlugin.detailHeight(for: session, historyLength: historyLength), alignment: .top)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: isExpanded ? AgentsPlugin.detailHeight(for: session, historyLength: historyLength) : 0, alignment: .top)
+            .clipped()
         }
         .padding(.horizontal, AgentsPlugin.rowPadding)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(isHovering ? 0.1 : 0.06)))

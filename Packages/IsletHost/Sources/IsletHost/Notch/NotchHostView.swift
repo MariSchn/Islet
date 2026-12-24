@@ -66,20 +66,25 @@ struct PluginCarousel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             ForEach(placements, id: \.id) { placement in
-                if let entry = registry.entry(for: placement.id) {
-                    let isSelected = placement.id == registry.selectedID
-                    let scale = geometry.contentScale
-                    PluginScreen(entry: entry)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(12)
-                        .frame(width: placement.size.width / scale, height: placement.size.height / scale)
-                        .scaleEffect(scale, anchor: .top)
-                        .frame(width: placement.size.width, height: placement.size.height, alignment: .top)
-                        .opacity(isSelected ? 1 : 0)
-                        .allowsHitTesting(isSelected)
-                        .accessibilityHidden(!isSelected)
-                        .offset(x: placement.offset)
+                let isSelected = placement.id == registry.selectedID
+                ZStack {
+                    // The transition keeps the last screen until it has moved out.
+                    if isSelected, let entry = registry.entry(for: placement.id) {
+                        let scale = geometry.contentScale
+                        PluginScreen(entry: entry)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(12)
+                            .frame(width: placement.size.width / scale, height: placement.size.height / scale)
+                            .scaleEffect(scale, anchor: .top)
+                            .transition(.opacity)
+                    }
                 }
+                .frame(width: placement.size.width, height: placement.size.height, alignment: .top)
+                // Lets the screens move along although they only appear and disappear during the animation.
+                .geometryGroup()
+                .allowsHitTesting(isSelected)
+                .accessibilityHidden(!isSelected)
+                .offset(x: placement.offset)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

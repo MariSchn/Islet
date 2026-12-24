@@ -35,12 +35,13 @@ public final class StubPlugin: IsletPlugin {
             try? await Task.sleep(for: deactivationDelay)
         }
     }
+    public var screen = AnyView(Text("stub"))
     public var screenBuilds = 0
     public var acceptedDropTypes: [UTType] = []
 
     public func makeScreen() -> AnyView {
         screenBuilds += 1
-        return AnyView(Text("stub"))
+        return screen
     }
 }
 
