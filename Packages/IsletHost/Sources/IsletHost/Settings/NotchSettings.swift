@@ -123,12 +123,12 @@ struct AnimationSettings: View {
         )
     }
 
-    private var damping: Binding<Double> {
+    private var bounciness: Binding<Double> {
         Binding(
-            get: { if case .spring(let d) = settings.animation.curve { d } else { lastDamping } },
+            get: { if case .spring(let damping) = settings.animation.curve { 1 - damping } else { 1 - lastDamping } },
             set: {
-                lastDamping = $0
-                settings.animation.curve = .spring(dampingFraction: $0)
+                lastDamping = 1 - $0
+                settings.animation.curve = .spring(dampingFraction: lastDamping)
             }
         )
     }
@@ -141,7 +141,7 @@ struct AnimationSettings: View {
             }
             .pickerStyle(.segmented)
             if isSpring.wrappedValue {
-                LabeledSlider("Bounciness", value: damping, in: 0.3...1, format: .number.precision(.fractionLength(2)))
+                LabeledSlider("Bounciness", value: bounciness, in: 0...0.7, format: .number.precision(.fractionLength(2)))
             }
             LabeledSlider("Expand in", value: $settings.animation.expandDuration, in: 0.1...1.2, format: .number.precision(.fractionLength(2)), unit: "s")
             LabeledSlider("Collapse in", value: $settings.animation.collapseDuration, in: 0.1...1.2, format: .number.precision(.fractionLength(2)), unit: "s")
@@ -152,8 +152,6 @@ struct AnimationSettings: View {
             }
         } header: {
             Text("Animation")
-        } footer: {
-            Text("A lower bounciness makes the spring wobble more. The waits are how long the pointer has to rest on or leave the notch.")
         }
     }
 
