@@ -32,6 +32,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let pane {
             navigation.pane = pane
         }
+        if !window.isVisible {
+            navigation.openings += 1
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)

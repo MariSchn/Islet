@@ -39,11 +39,16 @@ public final class StubPlugin: IsletPlugin {
     }
     public var screen = AnyView(Text("stub"))
     public var screenBuilds = 0
+    public var settingsView: AnyView?
     public var acceptedDropTypes: [UTType] = []
 
     public func makeScreen() -> AnyView {
         screenBuilds += 1
         return screen
+    }
+
+    public func makeSettingsView() -> AnyView? {
+        settingsView
     }
 }
 

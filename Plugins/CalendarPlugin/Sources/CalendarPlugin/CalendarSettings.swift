@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct CalendarSettings: View {
@@ -68,6 +69,9 @@ struct CalendarSettings: View {
                     Text("Turn on Islet under Privacy & Security › Calendars.")
                 }
                 .onAppear { controller.reload() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    controller.reload()
+                }
             }
         }
     }

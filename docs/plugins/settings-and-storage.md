@@ -54,7 +54,7 @@ private struct CounterSettings: View {
 
 Give each section a header, keep footers to one or two sentences, and put the current value next to a stepper rather than into its label.
 
-Like the screen, the settings view is built once and cached, so it has to read live state rather than capture it.
+Like the screen, the settings view is built once and cached, so it has to read live state rather than capture it. It appears anew each time the page is chosen or the settings window opens, so `.onAppear` is the place to look up state that can change outside Islet, such as a permission or an installed file.
 
 Two patterns from the built-in plugins:
 
