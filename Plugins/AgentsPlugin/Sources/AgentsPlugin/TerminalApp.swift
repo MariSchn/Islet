@@ -38,6 +38,8 @@ struct TerminalApp: Sendable, Equatable, Hashable, Codable {
         bundleIdentifier = Self.programs[trimmed] ?? trimmed
     }
 
+    var isT3Code: Bool { bundleIdentifier == "com.t3tools.t3code" }
+
     var targeting: Targeting {
         switch bundleIdentifier {
         case "com.apple.Terminal": .terminalTab

@@ -150,6 +150,8 @@ struct HookEvent: Sendable, Equatable, Decodable {
         if event.agentID == nil { event.title = title.flatMap { $0.isEmpty ? nil : $0 } ?? event.title }
         event.branch = branch.flatMap { $0.isEmpty ? nil : $0 }
         if let permissionMode, !permissionMode.isEmpty { event.permissionMode = permissionMode }
+        // Codex saves no transcript of hidden threads, such as those in which its editor extension and T3 Code predict the next prompt.
+        if agent == .codex, event.transcriptPath == nil { event.kind = .other }
         if agent == .claudeCode {
             let payloadModel = event.model
             event.model = (payloadModel ?? model.flatMap { $0.isEmpty ? nil : $0 }).map(SessionDetails.claudeModelName(id:))

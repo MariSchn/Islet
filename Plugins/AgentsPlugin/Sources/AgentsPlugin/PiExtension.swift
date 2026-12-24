@@ -42,6 +42,8 @@ extension HookInstaller {
         }
 
         export default function (pi) {
+          // T3 Code predicts the next prompt in a hidden copy of the session.
+          if (process.env.T3_PI_CACHE_SESSION_ID) return;
           let queue = Promise.resolve();
           let input;
           let failure;

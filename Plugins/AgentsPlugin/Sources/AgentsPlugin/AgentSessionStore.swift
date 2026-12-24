@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import IsletCore
 import Observation
 
@@ -37,6 +37,7 @@ final class AgentSessionStore {
 
     private let now: () -> Date
     private let localHost: () -> String
+    private let appPID: (String) -> Int32?
     private let lastPrompt: @Sendable (String) -> String?
     private let finishedTasks: @Sendable (String, [BackgroundTask]) -> [String]
     @ObservationIgnored private var dismissed: [String: Dismissal] = [:]
@@ -44,13 +45,14 @@ final class AgentSessionStore {
     @ObservationIgnored private var unreachableTask: Task<Void, Never>?
     @ObservationIgnored private var decisions: [UUID: CheckedContinuation<PermissionDecision?, Never>] = [:]
 
-    convenience init(now: @escaping () -> Date = Date.init, localHost: @escaping () -> String = { AgentSessionStore.localHostName }) {
-        self.init(now: now, localHost: localHost, lastPrompt: TranscriptReader.lastPrompt(at:))
+    convenience init(now: @escaping () -> Date = Date.init, localHost: @escaping () -> String = { AgentSessionStore.localHostName }, appPID: @escaping (String) -> Int32? = { AgentSessionStore.runningAppPID(bundleIdentifier: $0) }) {
+        self.init(now: now, localHost: localHost, appPID: appPID, lastPrompt: TranscriptReader.lastPrompt(at:))
     }
 
-    init(now: @escaping () -> Date = Date.init, localHost: @escaping () -> String = { AgentSessionStore.localHostName }, lastPrompt: @escaping @Sendable (String) -> String?, finishedTasks: @escaping @Sendable (String, [BackgroundTask]) -> [String] = TranscriptReader.finishedTasks(at:among:)) {
+    init(now: @escaping () -> Date = Date.init, localHost: @escaping () -> String = { AgentSessionStore.localHostName }, appPID: @escaping (String) -> Int32? = { AgentSessionStore.runningAppPID(bundleIdentifier: $0) }, lastPrompt: @escaping @Sendable (String) -> String?, finishedTasks: @escaping @Sendable (String, [BackgroundTask]) -> [String] = TranscriptReader.finishedTasks(at:among:)) {
         self.now = now
         self.localHost = localHost
+        self.appPID = appPID
         self.lastPrompt = lastPrompt
         self.finishedTasks = finishedTasks
     }
@@ -60,6 +62,10 @@ final class AgentSessionStore {
         gethostname(&buffer, buffer.count)
         let name = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         return String(name.prefix { $0 != "." })
+    }
+
+    static func runningAppPID(bundleIdentifier: String) -> Int32? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first?.processIdentifier
     }
 
     var orderedSessions: [AgentSession] {
@@ -93,8 +99,7 @@ final class AgentSessionStore {
         if event.kind == .sessionEnd {
             dismissed[event.sessionID] = nil
             hiddenSessions[event.sessionID] = nil
-            withdrawPendingRequest(for: event.sessionID)
-            sessions.removeAll { $0.id == event.sessionID }
+            endSession(event.sessionID)
             return
         }
         if event.kind == .sessionStart, event.source == "compact" {
@@ -512,13 +517,27 @@ final class AgentSessionStore {
         let exited = sessions.filter { session in
             if session.isRemote { return session.updatedAt <= cutoff && !session.state.requiresAttention }
             guard let pid = session.pid else { return false }
-            return !isRunning(pid)
+            return !isRunning(pid) || (session.updatedAt <= cutoff && pid == t3CodePID(for: session))
         }
-        guard !exited.isEmpty else { return }
         for session in exited {
-            withdrawPendingRequest(for: session.id)
+            endSession(session.id)
         }
-        sessions.removeAll { session in exited.contains { $0.id == session.id } }
+    }
+
+    /// T3 Code ends the agents of idle threads, so finished sessions there stay until the app quits or they expire.
+    private func endSession(_ id: String) {
+        withdrawPendingRequest(for: id)
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        if sessions[index].state.isFinished, sessions[index].updatedAt > now().addingTimeInterval(-Self.remoteExpiry), let pid = t3CodePID(for: sessions[index]) {
+            sessions[index].pid = pid
+        } else {
+            sessions.remove(at: index)
+        }
+    }
+
+    private func t3CodePID(for session: AgentSession) -> Int32? {
+        guard !session.isRemote, let terminal = session.terminal, terminal.isT3Code else { return nil }
+        return appPID(terminal.bundleIdentifier)
     }
 
     private static func input(_ requested: JSONValue?, isContainedIn actual: JSONValue?) -> Bool {
