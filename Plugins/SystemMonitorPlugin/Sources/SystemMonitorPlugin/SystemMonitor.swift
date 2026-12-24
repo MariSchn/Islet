@@ -38,13 +38,10 @@ enum SystemRow: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 final class SystemMonitor {
-    static let historyLength = 60
+    nonisolated static let historyDuration: Duration = .seconds(60)
 
     private(set) var sample: SystemSample?
-    private(set) var cpuHistory = RingBuffer<Double>(capacity: historyLength)
-    private(set) var memoryHistory = RingBuffer<Double>(capacity: historyLength)
-    private(set) var networkInHistory = RingBuffer<Double>(capacity: historyLength)
-    private(set) var networkOutHistory = RingBuffer<Double>(capacity: historyLength)
+    private(set) var history: [(at: ContinuousClock.Instant, sample: SystemSample)] = []
     private(set) var conditions: [SystemCondition] = []
     private(set) var announcement: PillAnnouncement?
     var enabledRows: Set<SystemRow>
@@ -106,10 +103,7 @@ final class SystemMonitor {
         conditions = []
         announcement = nil
         evaluator = ConditionEvaluator(thresholds: thresholds)
-        cpuHistory.removeAll()
-        memoryHistory.removeAll()
-        networkInHistory.removeAll()
-        networkOutHistory.removeAll()
+        history = []
     }
 
     private func startSampling() {
@@ -127,19 +121,13 @@ final class SystemMonitor {
 
     func apply(_ sample: SystemSample, at now: ContinuousClock.Instant = .now) {
         self.sample = sample
+        history = history.filter { now - $0.at <= Self.historyDuration } + [(now, sample)]
         let evaluation = evaluator.evaluate(sample, at: now)
         if evaluation.conditions != conditions {
             conditions = evaluation.conditions
         }
         if let started = evaluation.announcement {
             announcement = started.announcement
-        }
-        guard isScreenVisible else { return }
-        cpuHistory.append(sample.cpuPercent)
-        memoryHistory.append(Double(sample.memoryUsed))
-        if let received = sample.networkIn, let sent = sample.networkOut {
-            networkInHistory.append(received)
-            networkOutHistory.append(sent)
         }
     }
 }

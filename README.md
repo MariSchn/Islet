@@ -131,6 +131,8 @@ islet progress export 40% "Exporting promo-v3.mp4"
 islet announce "Deploy finished" --symbol checkmark
 ```
 
+If Islet isn't running, `islet` only prints a message, so your scripts go on without it.
+
 <br>
 
 ## The notch

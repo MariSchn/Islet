@@ -85,7 +85,7 @@ struct IsletCommand: Sendable, Equatable {
           if [ ! -r "$token_file" ]; then
             [ "$quiet" = 1 ] || echo "islet: Islet is not running" >&2
             quiet=1
-            return 1
+            return 0
           fi
           token=$(cat "$token_file")
           if [ -n "$3" ]; then
@@ -94,14 +94,13 @@ struct IsletCommand: Sendable, Equatable {
             printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -q --noproxy '*' -sf --connect-timeout 1 -m 5 -K - -X "$1" "http://127.0.0.1:$port$2" >/dev/null 2>&1
           fi
           status=$?
-          if [ "$status" -ne 0 ]; then
-            if [ "$status" -eq 22 ]; then
-              [ "$quiet" = 1 ] || echo "islet: Islet rejected the request" >&2
-            else
-              [ "$quiet" = 1 ] || echo "islet: could not reach Islet on 127.0.0.1:$port" >&2
-            fi
+          if [ "$status" -eq 22 ]; then
+            [ "$quiet" = 1 ] || echo "islet: Islet rejected the request" >&2
             quiet=1
             return 1
+          elif [ "$status" -ne 0 ]; then
+            [ "$quiet" = 1 ] || echo "islet: could not reach Islet on 127.0.0.1:$port" >&2
+            quiet=1
           fi
         }
 

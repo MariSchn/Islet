@@ -31,7 +31,7 @@ struct SystemScreen: View {
             MetricRow(systemImage: "cpu", title: row.title) {
                 Text(sample.map { SystemFormat.percent($0.cpuPercent) } ?? "–")
             } accessory: {
-                Sparkline(series: [.init(values: monitor.cpuHistory.values, tint: .blue)], maximum: 100)
+                Sparkline(series: [.init(monitor.history, tint: .blue) { $0.cpuPercent }], maximum: 100)
             }
         case .memory:
             MetricRow(systemImage: "memorychip", title: row.title) {
@@ -43,7 +43,7 @@ struct SystemScreen: View {
                     }
                 }
             } accessory: {
-                Sparkline(series: [.init(values: monitor.memoryHistory.values, tint: .green)], maximum: Double(sample?.memoryTotal ?? 0))
+                Sparkline(series: [.init(monitor.history, tint: .green) { Double($0.memoryUsed) }], maximum: Double(sample?.memoryTotal ?? 0))
             }
         case .network:
             MetricRow(systemImage: "network", title: row.title) {
@@ -54,8 +54,8 @@ struct SystemScreen: View {
                 }
             } accessory: {
                 Sparkline(series: [
-                    .init(values: monitor.networkInHistory.values, tint: .blue),
-                    .init(values: monitor.networkOutHistory.values, tint: .orange),
+                    .init(monitor.history, tint: .blue) { $0.networkIn },
+                    .init(monitor.history, tint: .orange) { $0.networkOut },
                 ])
             }
         case .disk:
@@ -133,8 +133,15 @@ private struct TopProcesses: View {
 
 struct Sparkline: View {
     struct Series {
-        var values: [Double]
+        /// By age, from 0 for now to 1 for the oldest that fits. Times without a value leave a gap.
+        var points: [(age: Double, value: Double?)]
         var tint: Color
+
+        init(_ history: [(at: ContinuousClock.Instant, sample: SystemSample)], tint: Color, value: (SystemSample) -> Double?) {
+            let now = history.last?.at ?? .now
+            points = history.map { ((now - $0.at) / SystemMonitor.historyDuration, value($0.sample)) }
+            self.tint = tint
+        }
     }
 
     let series: [Series]
@@ -142,28 +149,31 @@ struct Sparkline: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let top = max(maximum ?? series.flatMap(\.values).max() ?? 0, 1)
+            let top = max(maximum ?? series.flatMap(\.points).compactMap(\.value).max() ?? 0, 1)
             ZStack {
                 ForEach(series.indices, id: \.self) { index in
-                    Self.path(for: series[index].values, maximum: top, in: geometry.size)
+                    Self.path(for: series[index].points, maximum: top, in: geometry.size)
                         .stroke(series[index].tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 }
             }
         }
     }
 
-    static func path(for values: [Double], maximum: Double, in size: CGSize) -> Path {
+    static func path(for points: [(age: Double, value: Double?)], maximum: Double, in size: CGSize) -> Path {
         Path { path in
-            guard values.count > 1 else { return }
-            let step = size.width / CGFloat(SystemMonitor.historyLength - 1)
-            let start = size.width - CGFloat(values.count - 1) * step
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: start + CGFloat(index) * step, y: size.height * (1 - CGFloat(min(max(value / maximum, 0), 1))))
-                if index == 0 {
-                    path.move(to: point)
-                } else {
-                    path.addLine(to: point)
+            var isConnected = false
+            for (age, value) in points {
+                guard let value else {
+                    isConnected = false
+                    continue
                 }
+                let point = CGPoint(x: size.width * (1 - age), y: size.height * (1 - min(max(value / maximum, 0), 1)))
+                if isConnected {
+                    path.addLine(to: point)
+                } else {
+                    path.move(to: point)
+                }
+                isConnected = true
             }
         }
     }

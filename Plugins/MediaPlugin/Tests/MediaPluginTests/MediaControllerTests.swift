@@ -209,6 +209,31 @@ struct MediaControllerTests {
         #expect(await attempts.count(of: second) == 2)
     }
 
+    @Test func artworkIsLoadedAgainAfterANetworkError() async {
+        let source = StubSource()
+        let first = URL(string: "https://example.com/first.png")!
+        let second = URL(string: "https://example.com/second.png")!
+        let attempts = Attempts()
+        let controller = MediaController(source: source, loadArtwork: { requested in
+            await attempts.record(requested)
+            if requested == second, await attempts.count(of: second) == 1 { throw URLError(.notConnectedToInternet) }
+            return solidImageData(red: 1, green: 1, blue: 0)
+        })
+
+        await source.set(NowPlaying(title: "First", artist: "Band", artworkURL: first, isPlaying: true))
+        await controller.refresh()
+        await waitUntil { controller.artwork != nil }
+        await source.set(NowPlaying(title: "Second", artist: "Band", artworkURL: second, isPlaying: true))
+        await controller.refresh()
+        await waitUntil { controller.artwork == nil }
+        #expect(controller.artwork == nil)
+
+        await controller.refresh()
+        await waitUntil { controller.artwork != nil }
+        #expect(controller.artwork != nil)
+        #expect(await attempts.count(of: second) == 2)
+    }
+
     @Test func artworkOfACancelledLoadIsNotKeptForATrackWithoutArtwork() async {
         let source = StubSource()
         let first = URL(string: "https://example.com/first.png")!

@@ -54,17 +54,20 @@ enum GitHubChanges {
     static func changes(from previous: GitHubSnapshot?, to current: GitHubSnapshot) -> [GitHubChange] {
         guard let previous else { return [] }
         let before = Dictionary(previous.mine.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let lastUpdate = previous.mine.map(\.updatedAt).max() ?? .distantPast
         var changes: [GitHubChange] = []
         for pullRequest in current.mine {
-            guard let old = before[pullRequest.id] else { continue }
-            if old.checks == .pending {
+            let old = before[pullRequest.id]
+            // The list is limited, so an older one can move up into it.
+            guard old != nil || pullRequest.updatedAt > lastUpdate else { continue }
+            if pullRequest.checks != old?.checks {
                 switch pullRequest.checks {
                 case .failing: changes.append(GitHubChange(kind: .checksFailed, pullRequest: pullRequest))
                 case .passing: changes.append(GitHubChange(kind: .checksPassed, pullRequest: pullRequest))
                 case .pending, nil: break
                 }
             }
-            if pullRequest.reviewDecision != old.reviewDecision {
+            if pullRequest.reviewDecision != old?.reviewDecision {
                 switch pullRequest.reviewDecision {
                 case .approved: changes.append(GitHubChange(kind: .approved, pullRequest: pullRequest))
                 case .changesRequested: changes.append(GitHubChange(kind: .changesRequested, pullRequest: pullRequest))

@@ -47,33 +47,3 @@ struct SystemSample: Sendable, Equatable {
     var thermalState: ProcessInfo.ThermalState
     var topProcesses: [ProcessUsage] = []
 }
-
-struct RingBuffer<Element: Sendable>: Sendable {
-    let capacity: Int
-    private var storage: [Element] = []
-    private var head = 0
-
-    init(capacity: Int) {
-        self.capacity = max(capacity, 1)
-    }
-
-    var values: [Element] {
-        Array(storage[head...] + storage[..<head])
-    }
-
-    var count: Int { storage.count }
-
-    mutating func append(_ element: Element) {
-        if storage.count < capacity {
-            storage.append(element)
-        } else {
-            storage[head] = element
-            head = (head + 1) % capacity
-        }
-    }
-
-    mutating func removeAll() {
-        storage.removeAll()
-        head = 0
-    }
-}

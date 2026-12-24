@@ -38,10 +38,14 @@ final class ScriptActivityStore {
 
     func upsert(_ request: ScriptActivityRequest) {
         let date = now()
-        activities.removeAll { $0.id == request.id }
-        activities.append(ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl)))
-        if activities.count > Self.limit {
-            activities.removeFirst(activities.count - Self.limit)
+        let activity = ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl))
+        if let index = activities.firstIndex(where: { $0.id == request.id }) {
+            activities[index] = activity
+        } else {
+            activities.append(activity)
+        }
+        if activities.count > Self.limit, let longestUnchanged = activities.indices.min(by: { activities[$0].updatedAt < activities[$1].updatedAt }) {
+            activities.remove(at: longestUnchanged)
         }
         scheduleExpiry()
     }
