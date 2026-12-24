@@ -22,7 +22,7 @@ struct ControllerLifecycleTests {
     @Test func turningThePluginOffLeavesPendingRequestsWaitingInTheTerminal() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let port = try freePort()
+        let port = HookServerTests().freePort()
         let controller = AgentsController(token: "t", home: directory, port: port, alerts: .silent, storageDirectory: directory)
         await controller.start()
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(HookServer.hookPath)")!)
@@ -80,6 +80,24 @@ struct ControllerLifecycleTests {
         await second.stop()
     }
 
+    @Test func onlyClaudeCodeSessionsCountTowardsTheDailyCost() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let port = HookServerTests().freePort()
+        let controller = AgentsController(token: "t", home: directory, port: port, alerts: .silent)
+        await controller.start()
+        for agent in ["pi", "antigravity", "claude-code"] {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(HookServer.statusLinePath)")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            request.setValue(agent, forHTTPHeaderField: "X-Islet-Agent")
+            request.httpBody = Data(#"{"session_id":"\#(agent)","cost":{"total_cost_usd":2}}"#.utf8)
+            _ = try await URLSession.shared.data(for: request)
+        }
+        #expect(controller.dailyCost == 2)
+        await controller.stop()
+    }
+
     @Test func aContextAlertDoesNotReplaceANeedsYouAnnouncement() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -93,19 +111,5 @@ struct ControllerLifecycleTests {
 
         #expect(announcement.priority == .attention)
         #expect(announcement.text.hasSuffix("Claude needs your permission"))
-    }
-
-    private func freePort() throws -> UInt16 {
-        let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        defer { Darwin.close(socket) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(socket, $0, length) == 0 && getsockname(socket, $0, &length) == 0 }
-        }
-        try #require(bound)
-        return UInt16(bigEndian: address.sin_port)
     }
 }

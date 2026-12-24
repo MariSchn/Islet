@@ -26,10 +26,10 @@ struct StatusLineUpdateTests {
     }
 
     @Test func decodesTheAntigravityStatusLine() throws {
-        let update = try StatusLineUpdate.decode(Data(Self.antigravityExample.utf8))
+        let update = try StatusLineUpdate.decode(Data(Self.antigravityExample.utf8), agent: "antigravity")
         #expect(update.sessionID == "74d3aef1")
         #expect(update.sessionName == "Fix the build")
-        #expect(update.isAntigravity)
+        #expect(update.agent == .antigravity)
         #expect(update.usage == nil)
         #expect(update.details.badgeText == "Gemini 3.8 Flash · high")
         #expect(update.details.contextPercentage == 1.5)
@@ -38,7 +38,7 @@ struct StatusLineUpdateTests {
         #expect(buckets.map(\.label) == ["3P", "Gemini"])
         #expect(buckets[1].window.utilization == 25)
         #expect(buckets[1].window.resetsAt == Date(timeIntervalSince1970: 1_791_712_573))
-        #expect(!(try StatusLineUpdate.decode(Data(Self.documentedExample.utf8))).isAntigravity)
+        #expect(try StatusLineUpdate.decode(Data(Self.documentedExample.utf8)).agent == .claudeCode)
 
         let beforeFirstPrompt = try StatusLineUpdate.decode(Data(#"{"session_id":"","product":"antigravity","quota":{"gemini-weekly":{"remaining_fraction":0.5}}}"#.utf8))
         #expect(beforeFirstPrompt.antigravityQuota?.buckets.first?.window.utilization == 50)
@@ -83,6 +83,7 @@ struct StatusLineUpdateTests {
         let missingEffort = try StatusLineUpdate.decode(Data(#"{"session_id":"s","model":{"display_name":"Opus 4.7"},"fast_mode":true,"context_window":{"used_percentage":12}}"#.utf8))
         #expect(missingEffort.details == SessionDetails(contextPercentage: 12, model: "Opus 4.7", effort: nil, fastMode: true))
         #expect(missingEffort.details.badgeText == "Opus 4.7 · fast")
+        #expect(SessionDetails(model: "Opus 4.7", effort: "off").badgeText == "Opus 4.7")
 
         let zero = try StatusLineUpdate.decode(Data(#"{"session_id":"s","context_window":{"used_percentage":0}}"#.utf8))
         let one = try StatusLineUpdate.decode(Data(#"{"session_id":"s","context_window":{"used_percentage":1}}"#.utf8))

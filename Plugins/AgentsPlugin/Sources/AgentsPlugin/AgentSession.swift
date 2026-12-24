@@ -6,6 +6,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         case codex
         case antigravity
         case cursor
+        case pi
 
         var displayName: String {
             switch self {
@@ -13,6 +14,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
             case .codex: "Codex"
             case .antigravity: "Antigravity"
             case .cursor: "Cursor"
+            case .pi: "Pi"
             }
         }
 
@@ -22,13 +24,14 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
             case .codex: ".codex"
             case .antigravity: ".gemini/config"
             case .cursor: ".cursor"
+            case .pi: ".pi/agent"
             }
         }
 
         var statusLinePath: String? {
             switch self {
             case .claudeCode: ".claude"
-            case .codex, .cursor: nil
+            case .codex, .cursor, .pi: nil
             case .antigravity: ".gemini/antigravity-cli"
             }
         }
@@ -39,6 +42,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
             case .codex: ".codex"
             case .antigravity: ".gemini/antigravity-cli"
             case .cursor: ".cursor"
+            case .pi: ".pi/agent"
             }
         }
     }
@@ -183,7 +187,7 @@ struct SessionDetails: Sendable, Equatable, Codable {
     }
 
     var badgeText: String? {
-        let parts = [model, effort, fastMode == true ? "fast" : nil].compactMap { $0 }
+        let parts = [model, effort == "off" ? nil : effort, fastMode == true ? "fast" : nil].compactMap { $0 }
         guard !parts.isEmpty else { return nil }
         return parts.joined(separator: " · ")
     }

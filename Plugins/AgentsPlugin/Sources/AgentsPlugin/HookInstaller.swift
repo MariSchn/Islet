@@ -27,6 +27,7 @@ struct HookInstaller: Sendable {
         case .codex: ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"]
         case .antigravity: ["PreInvocation", "PostToolUse", "Stop"]
         case .cursor: Array(Self.cursorEvents.keys).sorted()
+        case .pi: []
         }
     }
 
@@ -34,7 +35,7 @@ struct HookInstaller: Sendable {
 
     var settingsFileName: String {
         switch agent {
-        case .claudeCode: "settings.json"
+        case .claudeCode, .pi: "settings.json"
         case .codex, .antigravity, .cursor: "hooks.json"
         }
     }
@@ -45,14 +46,17 @@ struct HookInstaller: Sendable {
         case .codex: "${CODEX_HOME:-$HOME/.codex}"
         case .antigravity: "$HOME/.gemini/config"
         case .cursor: "$HOME/.cursor"
+        case .pi: "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
         }
     }
 
-    var scriptURL: URL { directory.appending(path: Self.scriptName) }
+    var scriptURL: URL { directory.appending(path: agent == .pi ? "extensions/islet.js" : Self.scriptName) }
     var settingsURL: URL { directory.appending(path: settingsFileName) }
     private var settingsFile: SettingsFile { SettingsFile(url: settingsURL) }
 
-    var script: String {
+    var script: String { agent == .pi ? piExtension : hookScript }
+
+    private var hookScript: String {
         """
         #!/bin/sh
         timeout="${1:-5}"
@@ -197,7 +201,7 @@ struct HookInstaller: Sendable {
 
         """
 
-    private var hexPort: String {
+    var hexPort: String {
         String(format: "%04X", port)
     }
 
@@ -260,9 +264,18 @@ struct HookInstaller: Sendable {
         ISLET_SETTINGS
           echo "Islet hooks installed in $dir."
         }
+        install_extension() {
+          mkdir -p "$1/extensions"
+          (umask 077 && printf '%s\n' "$2" > "$1/extensions/islet.js")
+          echo "Islet extension installed in $1."
+        }
 
         """
         for installer in installers {
+            if installer.agent == .pi {
+                script += "[ -d \"\(installer.remoteDirectoryExpression)\" ] && install_extension \"\(installer.remoteDirectoryExpression)\" \(installer.script.trimmingCharacters(in: .newlines).shellQuoted)\n"
+                continue
+            }
             let entries = installer.events.reduce(into: [String: Any]()) { $0[$1] = hookEntry(for: $1, script: scriptPlaceholder) }
             let data = try! JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys, .withoutEscapingSlashes])
             let arguments = "\"\(installer.remoteDirectoryExpression)\" \(installer.settingsFileName) \(installer.script.trimmingCharacters(in: .newlines).shellQuoted) \(String(decoding: data, as: UTF8.self).shellQuoted)"
@@ -282,6 +295,7 @@ struct HookInstaller: Sendable {
     }
 
     private var hasAnyHooks: Bool {
+        if agent == .pi { return FileManager.default.fileExists(atPath: scriptURL.path) }
         if agent == .antigravity {
             return (try? settingsFile.read())??[Self.antigravityHookName] != nil
         }
@@ -290,6 +304,7 @@ struct HookInstaller: Sendable {
     }
 
     private var hasAllHooks: Bool {
+        if agent == .pi { return hasAnyHooks }
         if agent == .antigravity {
             guard let hook = (try? settingsFile.read())??[Self.antigravityHookName] as? [String: Any] else { return false }
             return NSDictionary(dictionary: hook).isEqual(to: antigravityHook)
@@ -305,10 +320,11 @@ struct HookInstaller: Sendable {
     }
 
     func install() throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scriptURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard FileManager.default.createFile(atPath: scriptURL.path, contents: Data(script.utf8), attributes: [.posixPermissions: 0o700]) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        guard agent != .pi else { return }
 
         var settings = try settingsFile.read() ?? [:]
         if agent == .antigravity {
@@ -334,7 +350,7 @@ struct HookInstaller: Sendable {
                 settings[Self.antigravityHookName] = nil
                 try settingsFile.write(settings)
             }
-        } else if var settings = try settingsFile.read(), var hooks = settings["hooks"] as? [String: Any] {
+        } else if agent != .pi, var settings = try settingsFile.read(), var hooks = settings["hooks"] as? [String: Any] {
             for (event, value) in hooks {
                 guard let groups = value as? [Any], !Self.isletHooks(in: groups).isEmpty else { continue }
                 let kept = Self.withoutIsletHooks(groups)

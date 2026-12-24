@@ -229,6 +229,8 @@ final class AgentSessionStore {
             default:
                 return
             }
+        case .elicitationResult:
+            session.state = .working
         case .stop:
             session.state = event.isInterruption ? .interrupted : session.backgroundTasks.isEmpty ? .done : .waiting
             session.activity = nil
@@ -283,7 +285,7 @@ final class AgentSessionStore {
     private static func isActivity(_ event: HookEvent) -> Bool {
         switch event.kind {
         case .userPromptSubmit: !event.isTaskNotification
-        case .preToolUse, .postToolUse, .postToolUseFailure, .permissionRequest, .permissionDenied, .stop, .stopFailure: true
+        case .preToolUse, .postToolUse, .postToolUseFailure, .permissionRequest, .permissionDenied, .elicitationResult, .stop, .stopFailure: true
         case .notification: event.notificationType == "permission_prompt" || event.notificationType == "elicitation_dialog"
         case .sessionStart, .sessionEnd, .other: false
         }
@@ -569,7 +571,7 @@ final class AgentSessionStore {
         case .preToolUse:
             guard event.agentType == nil, let toolName = event.toolName, toolName != "AskUserQuestion" else { return [] }
             return requests.filter { $0.isQuestion && $0.isAnswerable && $0.agentType == nil }
-        case .permissionRequest, .permissionDenied, .notification, .other:
+        case .permissionRequest, .permissionDenied, .notification, .elicitationResult, .other:
             return []
         }
     }

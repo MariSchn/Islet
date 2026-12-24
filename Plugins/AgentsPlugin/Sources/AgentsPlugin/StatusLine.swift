@@ -6,12 +6,11 @@ struct StatusLineUpdate: Sendable, Equatable {
     var usage: ClaudeUsage?
     var antigravityQuota: AntigravityQuota?
     var details = SessionDetails()
-
-    var isAntigravity = false
+    var agent = AgentSession.Agent.claudeCode
 
     struct Invalid: Error {}
 
-    static func decode(_ data: Data) throws -> StatusLineUpdate {
+    static func decode(_ data: Data, agent: String? = nil) throws -> StatusLineUpdate {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sessionID = object["session_id"] as? String, !sessionID.isEmpty || object["product"] as? String == "antigravity"
         else { throw Invalid() }
@@ -21,7 +20,7 @@ struct StatusLineUpdate: Sendable, Equatable {
         }
         let isAntigravity = object["product"] as? String == "antigravity"
         let quota = isAntigravity ? antigravityQuota(object["quota"]) : nil
-        return StatusLineUpdate(sessionID: sessionID, sessionName: name, usage: usage, antigravityQuota: quota, details: details(from: object), isAntigravity: isAntigravity)
+        return StatusLineUpdate(sessionID: sessionID, sessionName: name, usage: usage, antigravityQuota: quota, details: details(from: object), agent: agent.flatMap(AgentSession.Agent.init(rawValue:)) ?? .claudeCode)
     }
 
     private static func details(from object: [String: Any]) -> SessionDetails {
@@ -34,6 +33,7 @@ struct StatusLineUpdate: Sendable, Equatable {
             effort: effort,
             fastMode: object["fast_mode"] as? Bool,
             worktree: worktree(from: object),
+            branch: string(object["branch"]),
             pullRequest: pullRequest(from: object),
             costUSD: costUSD(from: object),
             linesAdded: linesAdded(from: object),

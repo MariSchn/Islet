@@ -96,7 +96,7 @@ final class AgentsController {
             if let quota = update.antigravityQuota {
                 await usage.receive(quota)
             }
-            if !update.isAntigravity, let cost = update.details.costUSD {
+            if update.agent == .claudeCode, let cost = update.details.costUSD {
                 await usage.record(sessionID: update.sessionID, cost: cost, sessionDuration: update.details.duration)
             }
         } handler: { event in
@@ -130,7 +130,7 @@ final class AgentsController {
     }
 
     static func remoteInstallScript(port: UInt16, token: String) -> String {
-        HookInstaller.remoteInstallScript(for: [.claudeCode, .codex].map { HookInstaller(agent: $0, home: URL(filePath: "/"), port: port, token: token) })
+        HookInstaller.remoteInstallScript(for: [.claudeCode, .codex, .pi].map { HookInstaller(agent: $0, home: URL(filePath: "/"), port: port, token: token) })
     }
 
     var remoteInstallCommandPreview: String {

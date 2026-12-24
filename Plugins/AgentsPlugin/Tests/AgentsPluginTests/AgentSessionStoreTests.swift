@@ -391,6 +391,8 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state == .needsAttention("Waiting for your input"))
         store.apply(HookEvent(kind: .notification, sessionID: "s", message: "Pick one", notificationType: "elicitation_dialog"))
         #expect(store.sessions[0].state == .needsAttention("Pick one"))
+        store.apply(HookEvent(kind: .elicitationResult, sessionID: "s"))
+        #expect(store.sessions[0].state == .working)
     }
 
     @Test func dismissedSessionsStayHiddenUntilTheNextPrompt() {
