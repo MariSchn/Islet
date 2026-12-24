@@ -1,5 +1,6 @@
 import Foundation
 import IsletCore
+import IsletTestSupport
 import Testing
 @testable import GitHubPlugin
 
@@ -22,6 +23,14 @@ struct GitHubPluginSizingTests {
         #expect(six == CGSize(width: 480, height: 2 * 12 + 2 * 18 + 8 + 6 * 40))
         #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 20)) == six)
         #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 0)) == CGSize(width: 480, height: 2 * 12 + 18 + 6 * 40))
+    }
+
+    @Test func theScreenFillsTheSize() async {
+        for list in [snapshot(mine: 1, review: 0), snapshot(mine: 2, review: 1), snapshot(mine: 3, review: 3)] {
+            let controller = GitHubController(client: StubClient([.success(list)]), networkUpdates: networkNeverChanges)
+            await controller.refresh()
+            #expect(abs(unusedHeight(of: GitHubPlugin.contentSize(for: list), showing: GitHubScreen(controller: controller))) <= 1)
+        }
     }
 
     @Test func derivedSizeFollowsTheFetchedPullRequests() async throws {

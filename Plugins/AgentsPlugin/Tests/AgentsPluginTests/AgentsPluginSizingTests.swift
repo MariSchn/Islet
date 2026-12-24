@@ -1,5 +1,6 @@
 import Foundation
 import IsletCore
+import IsletTestSupport
 import Testing
 @testable import AgentsPlugin
 
@@ -28,6 +29,43 @@ struct AgentsPluginSizingTests {
         #expect(AgentsPlugin.visibleActivities(of: session, historyLength: 3).map(\.title) == ["Search 7", "Search 8", "Search 9"])
         #expect(AgentsPlugin.visibleActivities(of: session, historyLength: 20).count == 10)
         #expect(AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 3) == AgentsPlugin.contentSize(for: [session], expanded: [], showsUsage: false, historyLength: 5))
+    }
+
+    @Test func theScreenFillsTheSize() {
+        let usage = UsageMonitor(isEnabled: true)
+        let controller = AgentsController(token: "t", home: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), port: 0, alerts: .silent, usage: usage)
+        func unused() -> CGFloat {
+            let size = AgentsPlugin.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8)
+            return unusedHeight(of: size, showing: AgentsScreen(controller: controller))
+        }
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", cwd: "/tmp/a", prompt: "Refactor the parser"))
+        #expect(abs(unused()) <= 1)
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "b", cwd: "/tmp/b"))
+        controller.toggleExpanded("b")
+        usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 40, resetsAt: nil), sevenDay: UsageWindow(utilization: 10, resetsAt: nil)), from: .claudeCode)
+        #expect(abs(unused()) <= 1)
+    }
+
+    @Test func requestsAndDetailsFillTheirPartOfTheRow() {
+        let width = AgentsPlugin.contentWidth - 2 * AgentsPlugin.contentPadding - 2 * AgentsPlugin.rowPadding
+        func unused(_ request: PendingRequest) -> CGFloat {
+            unusedHeight(of: CGSize(width: width, height: AgentsPlugin.requestHeight(for: request)), showing: RequestView(request: request, begunAnswers: .constant(nil), showTerminal: {}) { _ in }, padding: 0)
+        }
+        #expect(abs(unused(PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("make build\nmake test\nmake install")])))!)) <= 1)
+        for options in 1...3 {
+            #expect(abs(unused(questionRequest(options: options))) <= 1)
+            #expect(abs(unused(questionRequest(options: options, multiSelect: true))) <= 1)
+        }
+
+        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        func unusedByDetails() -> CGFloat {
+            unusedHeight(of: CGSize(width: width, height: AgentsPlugin.detailHeight(for: session, historyLength: 8)), showing: ActivityView(session: session, historyLength: 8), padding: 0)
+        }
+        #expect(abs(unusedByDetails()) <= 1)
+        session.activities = (0..<3).map { _ in ActivityEntry(event: HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read"), at: .now, isComplete: true) }
+        session.plan = "# Plan"
+        session.details.costUSD = 1.23
+        #expect(abs(unusedByDetails()) <= 1)
     }
 
     @Test func historyLengthStaysWithinItsRange() {

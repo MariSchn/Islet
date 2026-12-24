@@ -15,14 +15,6 @@ final class Counter {
 struct PluginContextTests {
     let harness = Harness()
 
-    func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            try #require(ContinuousClock.now < deadline)
-            await Task.yield()
-        }
-    }
-
     @Test func derivedPropertiesFollowTheirSourceAndRecoverWhenOverwritten() async throws {
         let registry = harness.makeRegistry()
         let stub = try await harness.registerStub(in: registry)

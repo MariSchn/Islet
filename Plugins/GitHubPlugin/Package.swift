@@ -12,6 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "GitHubPlugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "GitHubPluginTests", dependencies: ["GitHubPlugin"])
+        .testTarget(name: "GitHubPluginTests", dependencies: ["GitHubPlugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )

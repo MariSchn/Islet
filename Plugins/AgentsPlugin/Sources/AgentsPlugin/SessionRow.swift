@@ -363,7 +363,7 @@ private struct PullRequestChip: View {
     }
 }
 
-private struct ActivityView: View {
+struct ActivityView: View {
     let session: AgentSession
     let historyLength: Int
 

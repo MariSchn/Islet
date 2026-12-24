@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IsletCore
+import IsletTestSupport
 import Testing
 @testable import MediaPlugin
 
@@ -1014,6 +1015,17 @@ struct MediaLayoutTests {
         #expect(one.height == collapsed.height + MediaPlugin.browserSpacing + MediaPlugin.browserHeaderHeight + MediaPlugin.playlistRowHeight)
         #expect(three.height - one.height == 2 * MediaPlugin.playlistRowHeight)
         #expect(many == MediaPlugin.contentSize(isBrowsing: true, playlistCount: MediaPlugin.maxVisiblePlaylistRows))
+    }
+
+    @Test func theScreenFillsTheSize() async {
+        let source = StubSource(capabilities: MediaCapabilities(canBrowsePlaylists: true))
+        await source.setPlaylists((1...3).map { MediaPlaylist(id: "\($0)", name: "Playlist \($0)") })
+        let controller = MediaController(source: source)
+        await controller.togglePlaylists()
+
+        #expect(abs(unusedHeight(of: MediaPlugin.contentSize(isBrowsing: true, playlistCount: 3), showing: MediaScreen(controller: controller, outputs: AudioOutputs()))) <= 1)
+        let browser = CGSize(width: MediaPlugin.contentWidth - 2 * MediaPlugin.contentPadding, height: MediaPlugin.browserHeight(playlistCount: 3))
+        #expect(abs(unusedHeight(of: browser, showing: PlaylistBrowser(controller: controller), padding: 0)) <= 1)
     }
 }
 

@@ -12,6 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "SystemMonitorPlugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "SystemMonitorPluginTests", dependencies: ["SystemMonitorPlugin"])
+        .testTarget(name: "SystemMonitorPluginTests", dependencies: ["SystemMonitorPlugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )

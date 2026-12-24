@@ -708,7 +708,7 @@ struct HookInstallerTests {
 
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.environment = ["HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": remote.path, "CODEX_HOME": remoteCodex.path, "PI_CODING_AGENT_DIR": remotePi.path]
+        process.environment = ["HOME": remote.path, "PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": remote.path, "CODEX_HOME": remoteCodex.path, "PI_CODING_AGENT_DIR": remotePi.path]
         let input = Pipe()
         process.standardInput = input
         process.standardOutput = Pipe()

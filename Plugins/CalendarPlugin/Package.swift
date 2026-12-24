@@ -12,6 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "CalendarPlugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "CalendarPluginTests", dependencies: ["CalendarPlugin"])
+        .testTarget(name: "CalendarPluginTests", dependencies: ["CalendarPlugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )
