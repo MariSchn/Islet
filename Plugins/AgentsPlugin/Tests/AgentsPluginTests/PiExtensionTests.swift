@@ -15,7 +15,8 @@ struct PiExtensionTests {
         let other = installer.directory.appending(path: "extensions/other.js")
         try FileManager.default.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "// other".write(to: other, atomically: true, encoding: .utf8)
-        try #"{"theme":"dark"}"#.write(to: installer.settingsURL, atomically: true, encoding: .utf8)
+        let settings = installer.directory.appending(path: "settings.json")
+        try #"{"theme":"dark"}"#.write(to: settings, atomically: true, encoding: .utf8)
         #expect(!installer.isInstalled)
         #expect(!installer.needsUpgrade)
 
@@ -31,7 +32,7 @@ struct PiExtensionTests {
         #expect(!installer.isInstalled)
         #expect(!installer.needsUpgrade)
         #expect(try FileManager.default.contentsOfDirectory(atPath: other.deletingLastPathComponent().path) == ["other.js"])
-        #expect(try String(contentsOf: installer.settingsURL, encoding: .utf8) == #"{"theme":"dark"}"#)
+        #expect(try String(contentsOf: settings, encoding: .utf8) == #"{"theme":"dark"}"#)
     }
 
     @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
@@ -112,7 +113,7 @@ struct PiExtensionTests {
         import fs from "node:fs";
         import { syncBuiltinESMExports } from "node:module";
         const { default: extension } = await import(process.argv[2]);
-        const port = "\(installer.hexPort)";
+        const port = "\(String(format: "%04X", port))";
         const handlers = {};
         extension({
           on: (name, handler) => { handlers[name] = handler; },

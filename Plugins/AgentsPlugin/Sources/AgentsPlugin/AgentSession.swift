@@ -1,52 +1,6 @@
 import Foundation
 
 struct AgentSession: Identifiable, Sendable, Equatable, Codable {
-    enum Agent: String, Sendable, CaseIterable, Codable {
-        case claudeCode = "claude-code"
-        case codex
-        case antigravity
-        case cursor
-        case pi
-
-        var displayName: String {
-            switch self {
-            case .claudeCode: "Claude Code"
-            case .codex: "Codex"
-            case .antigravity: "Antigravity"
-            case .cursor: "Cursor"
-            case .pi: "Pi"
-            }
-        }
-
-        var hookPath: String {
-            switch self {
-            case .claudeCode: ".claude"
-            case .codex: ".codex"
-            case .antigravity: ".gemini/config"
-            case .cursor: ".cursor"
-            case .pi: ".pi/agent"
-            }
-        }
-
-        var statusLinePath: String? {
-            switch self {
-            case .claudeCode: ".claude"
-            case .codex, .cursor, .pi: nil
-            case .antigravity: ".gemini/antigravity-cli"
-            }
-        }
-
-        var installationPath: String? {
-            switch self {
-            case .claudeCode: nil
-            case .codex: ".codex"
-            case .antigravity: ".gemini/antigravity-cli"
-            case .cursor: ".cursor"
-            case .pi: ".pi/agent"
-            }
-        }
-    }
-
     /// How far the main agent is with the last prompt.
     enum Turn: Sendable, Equatable, Codable {
         case starting

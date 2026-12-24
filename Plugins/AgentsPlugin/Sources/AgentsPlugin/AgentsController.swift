@@ -149,7 +149,7 @@ final class AgentsController {
     }
 
     static func remoteInstallScript(port: UInt16, token: String) -> String {
-        HookInstaller.remoteInstallScript(for: [.claudeCode, .codex, .pi].map { HookInstaller(agent: $0, home: URL(filePath: "/"), port: port, token: token) })
+        HookInstaller.remoteInstallScript(for: AgentSession.Agent.allCases.map { HookInstaller(agent: $0, home: URL(filePath: "/"), port: port, token: token) })
     }
 
     var remoteInstallCommandPreview: String {
@@ -233,8 +233,8 @@ final class AgentsController {
     }
 
     func isAvailable(_ agent: AgentSession.Agent) -> Bool {
-        guard let path = agent.installationPath else { return true }
-        return installedHooks.contains(agent) || FileManager.default.fileExists(atPath: home.appending(path: path).path)
+        guard let folder = agent.profile.installationFolder else { return true }
+        return installedHooks.contains(agent) || FileManager.default.fileExists(atPath: home.appending(path: folder).path)
     }
 
     var availableAgents: [AgentSession.Agent] {

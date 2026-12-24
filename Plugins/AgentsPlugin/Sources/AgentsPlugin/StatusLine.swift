@@ -136,8 +136,8 @@ struct StatusLineInstaller: Sendable {
     }
 
     init?(agent: AgentSession.Agent, home: URL, port: UInt16, token: String) {
-        guard let path = agent.statusLinePath else { return nil }
-        self.init(agent: agent, directory: home.appending(path: path, directoryHint: .isDirectory), port: port, token: token)
+        guard let folder = agent.profile.statusLineFolder else { return nil }
+        self.init(agent: agent, directory: home.appending(path: folder, directoryHint: .isDirectory), port: port, token: token)
     }
 
     var scriptURL: URL { directory.appending(path: Self.scriptName) }
@@ -150,23 +150,7 @@ struct StatusLineInstaller: Sendable {
     }
 
     var script: String {
-        """
-        #!/bin/sh
-        input=$(cat)
-        dir=$(dirname "$0")
-        printf '%s' "$input" | curl -q --noproxy '*' -sf --connect-timeout 1 -m 2 -K /dev/fd/3 -X POST "http://127.0.0.1:\(port)\(HookServer.statusLinePath)" \\
-          -H "Content-Type: application/json" \\
-          -H "Expect:" \\
-          -H "X-Islet-Agent: \(agent.rawValue)" \\
-          --data-binary @->/dev/null 2>&1 3<<'ISLET_CONFIG' &
-        header = "Authorization: Bearer \(token)"
-        ISLET_CONFIG
-        if [ -f "$dir/\(Self.originalName)" ]; then
-          shell=$(command -v bash || echo sh)
-          printf '%s' "$input" | "$shell" -c "$(cat "$dir/\(Self.originalName)")"
-        fi
-
-        """
+        ScriptTemplate.statusLine.filled(agent: agent, port: port, token: token)
     }
 
     var state: State {

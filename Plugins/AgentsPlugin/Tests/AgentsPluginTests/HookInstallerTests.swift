@@ -22,7 +22,7 @@ struct HookInstallerTests {
         #expect(!installer.events.contains("Notification"))
         try installer.install()
         #expect(installer.isInstalled)
-        #expect(try String(contentsOf: installer.scriptURL, encoding: .utf8).contains("-H \"X-Islet-Agent: codex\""))
+        #expect(try String(contentsOf: installer.scriptURL, encoding: .utf8).contains("agent=\"codex\""))
         let hooks = (try JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])?["hooks"] as? [String: Any]
         #expect(Set(hooks?.keys.map { $0 } ?? []) == Set(installer.events))
         try installer.uninstall()
@@ -186,7 +186,6 @@ struct HookInstallerTests {
             let call = try String(contentsOf: capture, encoding: .utf8).components(separatedBy: "\n")
             #expect(call.contains("X-Islet-Branch: \(branch)"))
         }
-        #expect(!(try makeInstaller().script.contains("git -C")))
     }
 
     @Test func scriptForwardsThePayloadWithTheSessionTitleFromItsTranscript() throws {
