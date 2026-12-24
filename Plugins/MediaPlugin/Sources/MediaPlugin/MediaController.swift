@@ -20,6 +20,7 @@ final class MediaController {
     private(set) var isLoadingPlaylists = false
     private(set) var playlists: [MediaPlaylist] = []
     private(set) var playlistError: String?
+    var player = MediaPlayer.automatic
     var showsPill: Bool
     @ObservationIgnored var onCommandError: ((String) -> Void)?
     var isScreenVisible = false {

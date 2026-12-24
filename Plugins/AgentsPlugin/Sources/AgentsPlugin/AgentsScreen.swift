@@ -57,12 +57,12 @@ struct AgentsScreen: View {
                     Button("Install Hooks", action: installHooks)
                         .buttonStyle(.bordered)
                         .help("Connects \(controller.availableAgents.map(\.displayName).formatted())")
-                    if let installError {
-                        Text(installError)
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                            .multilineTextAlignment(.center)
-                    }
+                }
+                if let installError {
+                    Text(installError)
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -6,6 +6,12 @@ struct SettingsFile: Sendable {
         var errorDescription: String? { "\(path) is not a JSON object" }
     }
 
+    struct RepeatedKey: Error, LocalizedError {
+        let path: String
+        let key: String
+        var errorDescription: String? { "\(path) contains \(key) more than once" }
+    }
+
     let url: URL
 
     var description: String {
@@ -16,8 +22,10 @@ struct SettingsFile: Sendable {
     func read() throws -> [String: Any]? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let data = try Data(contentsOf: url)
-        if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) { return [:] }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Unreadable(path: description) }
+        let text = String(decoding: data, as: UTF8.self)
+        if text.allSatisfy(\.isWhitespace) { return [:] }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Unreadable(path: description) }
+        if let key = Self.repeatedKey(in: text) { throw RepeatedKey(path: description, key: key) }
         return object
     }
 
@@ -25,6 +33,20 @@ struct SettingsFile: Sendable {
         let current = try? String(contentsOf: url, encoding: .utf8)
         let text = try current.flatMap { try Self.replaceChangedMembers(in: $0, with: settings) } ?? Self.encode(settings)
         try Data(text.utf8).write(to: Self.destination(of: url), options: .atomic)
+    }
+
+    /// Agents use the last of them, but `JSONSerialization` the first, so writing the file would lose settings.
+    private static func repeatedKey(in text: String) -> String? {
+        var keys: [Set<Substring>] = []
+        for match in text.matches(of: /("(?:[^"\\]|\\.)*")(\s*:)?|[{}]/) {
+            switch match.0 {
+            case "{": keys.append([])
+            case "}": keys.removeLast()
+            default:
+                if let key = match.1, match.2 != nil, !keys[keys.count - 1].insert(key).inserted { return String(key) }
+            }
+        }
+        return nil
     }
 
     private static func encode(_ settings: [String: Any]) throws -> String {

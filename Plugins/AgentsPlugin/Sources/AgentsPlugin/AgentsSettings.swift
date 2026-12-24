@@ -40,7 +40,7 @@ struct AgentsSettings: View {
 
         Section {
             Toggle(isOn: $controller.showsUsage) {
-                SettingLabel("Show usage limits", info: "Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro and Max plans.")
+                SettingLabel("Show usage limits", info: "Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro, Max and Ultra plans.")
             }
             if controller.showsUsage {
                 Toggle("5-hour limit", isOn: $controller.display.showsFiveHourLimit)

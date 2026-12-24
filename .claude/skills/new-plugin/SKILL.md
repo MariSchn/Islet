@@ -37,7 +37,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "<Name>Plugin", dependencies: ["IsletCore"]),
-        .testTarget(name: "<Name>PluginTests", dependencies: ["<Name>Plugin"])
+        .testTarget(name: "<Name>PluginTests", dependencies: ["<Name>Plugin", .product(name: "IsletTestSupport", package: "IsletCore")])
     ]
 )
 ```

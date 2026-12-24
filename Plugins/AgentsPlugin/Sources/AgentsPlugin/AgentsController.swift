@@ -106,7 +106,7 @@ final class AgentsController {
             logger.debug("Status line update for \(update.sessionID, privacy: .public): 5h \(update.usage?.fiveHour.map { "\($0.utilization)%" } ?? "absent", privacy: .public), 7d \(update.usage?.sevenDay.map { "\($0.utilization)%" } ?? "absent", privacy: .public)")
             await store.applyStatusLine(update)
             if let limits = update.usage {
-                await usage.receive(limits, from: .claudeCode)
+                await usage.receive(limits, fromStatusLineOf: update.sessionID, cost: update.details.costUSD)
             }
             if let quota = update.antigravityQuota {
                 await usage.receive(quota)

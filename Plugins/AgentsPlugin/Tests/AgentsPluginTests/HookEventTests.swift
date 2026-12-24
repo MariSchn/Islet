@@ -43,6 +43,15 @@ struct HookEventTests {
         #expect(try decode(transcript: "null", agent: "claude-code").kind == .userPromptSubmit)
     }
 
+    @Test func codexSubagentsHaveAPromptAndATranscriptOfTheirOwn() throws {
+        func decode(_ event: String) throws -> HookEvent {
+            try HookEvent.decode(Data(#"{"session_id":"parent","agent_id":"child","agent_type":"default","hook_event_name":"\#(event)","transcript_path":"/tmp/child.jsonl"}"#.utf8), agent: "codex")
+        }
+        #expect(try decode("UserPromptSubmit").kind == .other)
+        #expect(try decode("PreToolUse").kind == .preToolUse)
+        #expect(try decode("PreToolUse").transcriptPath == nil)
+    }
+
     @Test func decodesTheBackgroundTaskFromTheToolResponse() throws {
         let bash = try HookEvent.decode(Data(#"{"session_id":"a","hook_event_name":"PostToolUse","tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{"command":"gh run watch"},"tool_response":{"stdout":"","interrupted":false,"backgroundTaskId":"bt7358twk"}}"#.utf8))
         #expect(bash.toolUseID == "toolu_1")

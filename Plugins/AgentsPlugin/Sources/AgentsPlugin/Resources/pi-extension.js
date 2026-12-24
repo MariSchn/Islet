@@ -1,5 +1,5 @@
 // Reports Pi sessions to Islet. Islet writes this file, so changes to it get lost.
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { hostname } from "node:os";
@@ -75,8 +75,8 @@ export default function (pi) {
 
   pi.on("session_start", (event, ctx) => {
     if (!ctx.hasUI) return;
-    const tty = execFileSync("ps", ["-o", "tty=", "-p", `${process.pid}`], { encoding: "utf8" }).trim();
-    if (!tty.startsWith("?")) headers["X-Islet-TTY"] = `/dev/${tty}`;
+    const tty = spawnSync("ps", ["-o", "tty=", "-p", `${process.pid}`], { encoding: "utf8" }).stdout?.trim();
+    if (tty && !tty.startsWith("?")) headers["X-Islet-TTY"] = `/dev/${tty}`;
   });
   pi.on("session_shutdown", (event, ctx) => {
     if (event.reason === "reload") return;

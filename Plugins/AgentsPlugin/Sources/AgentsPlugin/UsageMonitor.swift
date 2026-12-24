@@ -50,12 +50,13 @@ struct AgentUsage: Sendable, Equatable, Identifiable {
 
     init?(agent: AgentSession.Agent, limits: [Limit], priority: DisplaySettings.UsagePriority = .fiveHour, updatedAt: Date?) {
         guard let mostUsed = limits.max(by: { $0.window.utilization < $1.window.utilization }) else { return nil }
+        // Blocks the agent until it resets, whatever is left of the others.
+        let usedUp = limits.filter { $0.window.utilization >= 100 }.max { ($0.window.resetsAt ?? .distantPast) < ($1.window.resetsAt ?? .distantPast) }
         self.agent = agent
         self.limits = limits
-        // A used up limit blocks the agent, whatever is left of the others.
         headline = switch priority {
-        case .fiveHour where mostUsed.window.utilization < 100: limits.first { $0.window.utilization > 0 } ?? mostUsed
-        case .fiveHour, .mostUsed: mostUsed
+        case .fiveHour: usedUp ?? limits.first { $0.window.utilization > 0 } ?? mostUsed
+        case .mostUsed: usedUp ?? mostUsed
         }
         self.updatedAt = updatedAt
     }
@@ -139,6 +140,7 @@ final class UsageMonitor {
     @ObservationIgnored private var costResetTask: Task<Void, Never>?
     @ObservationIgnored private var cacheTask: Task<Void, Never>?
     @ObservationIgnored private var checkedAt: [AgentSession.Agent: Date] = [:]
+    @ObservationIgnored private var statusLines: [String: (usage: UsageLimits, cost: Double?)] = [:]
     @ObservationIgnored private let check: Check
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
@@ -189,7 +191,13 @@ final class UsageMonitor {
         scheduleCostReset()
     }
 
-    /// Reports without a date come from status lines, which repeat old values in idle sessions.
+    /// Status lines have no date, and an idle session can repeat its old one for hours.
+    func receive(_ usage: UsageLimits, fromStatusLineOf sessionID: String, cost: Double?) {
+        if let last = statusLines[sessionID], last == (usage, cost) { return }
+        statusLines[sessionID] = (usage, cost)
+        receive(usage, from: .claudeCode)
+    }
+
     func receive(_ usage: UsageLimits, from agent: AgentSession.Agent, asOf date: Date? = nil) {
         guard !usage.isEmpty else { return }
         let previous = updatedAt[agent] ?? .distantPast

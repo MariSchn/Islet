@@ -36,7 +36,6 @@ struct SettingsFileTests {
 
     @Test(arguments: [
         "", "{}", "{\n}\n", #"{"a": 1, "b": [1, 2]}"#, "{\n  \"a\": 1\n}", "\n{\r\n\t\"a\": 1,\r\n\t\"b\": {\"a\": [\"}\", \"\\\\\"]}\r\n}", "{\n  \"b\" : \"x,\\\"\" ,\n\n  \"a\"\n  :\n  null }",
-        "{\n  \"a\": 1,\n  \"a\": 2,\n  \"c\": true\n}",
     ]) func writesTheGivenSettings(_ text: String) throws {
         let file = SettingsFile(url: FileManager.default.temporaryDirectory.appending(path: "SettingsFileTests.\(UUID().uuidString).json"))
         defer { try? FileManager.default.removeItem(at: file.url) }
@@ -54,5 +53,18 @@ struct SettingsFileTests {
             try file.write(settings)
             #expect(NSDictionary(dictionary: try #require(try file.read())).isEqual(to: settings))
         }
+    }
+
+    @Test(arguments: [
+        #"{"hooks": {"Stop": []}, "model": "opus", "hooks" : {"PreToolUse": []}}"#,
+        #"{"model": "opus", "hooks": {"Stop": [{"hooks": []}], "Stop": []}}"#,
+    ]) func filesWithARepeatedKeyAreLeftAlone(_ text: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "SettingsFileTests." + UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hooks = HookInstaller(agent: .claudeCode, directory: directory, port: 1, token: "t")
+        try text.write(to: hooks.settingsURL, atomically: true, encoding: .utf8)
+        #expect(throws: SettingsFile.RepeatedKey.self) { try hooks.install() }
+        #expect(try String(contentsOf: hooks.settingsURL, encoding: .utf8) == text)
     }
 }

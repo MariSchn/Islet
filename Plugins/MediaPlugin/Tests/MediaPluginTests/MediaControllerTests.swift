@@ -943,12 +943,18 @@ struct MediaPlayerSettingTests {
         defer { try? FileManager.default.removeItem(at: storage) }
 
         let first = try await makePlugin(defaults: defaults, storage: storage)
-        #expect(first.player == .automatic)
-        first.select(.music)
-        #expect(defaults.string(forKey: "plugin.\(MediaPlugin.manifest.id).\(MediaPlugin.playerKey)") == "music")
+        #expect(first.controller.player == .automatic)
+        first.controller.player = .music
+        let key = "plugin.\(MediaPlugin.manifest.id).\(MediaPlugin.playerKey)"
+        let deadline = ContinuousClock.now + .seconds(2)
+        while defaults.string(forKey: key) != "music" {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+        #expect(first.controller.sources.map(\.bundleIdentifier) == [MusicSource().bundleIdentifier])
 
         let restored = try await makePlugin(defaults: defaults, storage: storage)
-        #expect(restored.player == .music)
+        #expect(restored.controller.player == .music)
     }
 
     @Test func pillSettingIsPersisted() async throws {

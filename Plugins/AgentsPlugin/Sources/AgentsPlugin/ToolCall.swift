@@ -76,10 +76,10 @@ extension ToolCall {
     }
 }
 
-extension Collection {
-    /// The element that mentions the given call: by its ID if both have one, otherwise the one with the closest input.
-    func firstIndex(of call: ToolCall, in mentionedCall: (Element) -> ToolCall?) -> Index? {
-        indices.compactMap { index in mentionedCall(self[index])?.distance(to: call).map { (index: index, distance: $0) } }
+extension BidirectionalCollection {
+    /// The latest element that mentions the given call: by its ID if both have one, otherwise the one with the closest input.
+    func lastIndex(of call: ToolCall, in mentionedCall: (Element) -> ToolCall?) -> Index? {
+        indices.reversed().compactMap { index in mentionedCall(self[index])?.distance(to: call).map { (index: index, distance: $0) } }
             .min { $0.distance < $1.distance }?.index
     }
 }

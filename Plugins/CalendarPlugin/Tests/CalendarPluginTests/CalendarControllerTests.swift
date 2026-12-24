@@ -82,7 +82,7 @@ struct CalendarControllerTests {
         #expect(controller.events.map(\.identifier) == ["call"])
         let call = try #require(controller.events.first)
         #expect(call.isInProgress(at: Self.date(3, 22, 30)))
-        #expect(call.timeLabel(at: Self.date(3, 22, 30)) == "now · 30 min left")
+        #expect(call.timeLabel(at: Self.date(3, 22, 30)) == "now · 30m left")
     }
 
     @Test func groupsIntoTodayAndTomorrowAcrossMidnight() {

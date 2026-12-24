@@ -9,6 +9,8 @@ struct BackgroundTask: Sendable, Equatable, Codable {
     var until: Date?
     /// Tasks from before the last prompt, such as a dev server, don't keep its turn from finishing.
     var isFromEarlierTurn = false
+    /// Reports events of its own, like the agents that it starts.
+    var runsAgents = false
 
     init(id: String, toolUseID: String? = nil, label: String, until: Date? = nil) {
         self.id = id
@@ -21,7 +23,9 @@ struct BackgroundTask: Sendable, Equatable, Codable {
     init?(listed task: JSONValue) {
         guard let id = task["id"]?.stringValue else { return nil }
         let description = task["description"]?.stringValue ?? "background task"
-        self.init(id: id, label: task["type"]?.stringValue == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
+        let type = task["type"]?.stringValue ?? ""
+        self.init(id: id, label: type == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
+        runsAgents = !["shell", "monitor", "cloud session", "MCP task"].contains(type)
     }
 
     init?(launchedBy event: HookEvent) {
@@ -35,6 +39,7 @@ struct BackgroundTask: Sendable, Equatable, Codable {
         case "Agent", "Task":
             guard response.status == "async_launched", let id = response.agentID else { return nil }
             self.init(id: id, toolUseID: event.toolUseID, label: "Waiting for agent: \(description ?? "background agent")")
+            runsAgents = true
         case "Monitor":
             guard let id = response.taskID else { return nil }
             self.init(id: id, toolUseID: event.toolUseID, label: "Monitoring: \(description ?? "background command")")
@@ -108,6 +113,7 @@ extension BackgroundTask {
         label = try container.decode(String.self, forKey: .label)
         until = try container.decodeIfPresent(Date.self, forKey: .until)
         isFromEarlierTurn = try container.decodeIfPresent(Bool.self, forKey: .isFromEarlierTurn) ?? false
+        runsAgents = try container.decodeIfPresent(Bool.self, forKey: .runsAgents) ?? false
     }
 }
 

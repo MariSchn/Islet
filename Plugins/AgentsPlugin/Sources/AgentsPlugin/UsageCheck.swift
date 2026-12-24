@@ -98,6 +98,8 @@ enum UsageCheck {
         Task {
             try? await Task.sleep(for: timeout)
             if process.isRunning { process.terminate() }
+            try? await Task.sleep(for: .seconds(5))
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
         }
         return true
     }

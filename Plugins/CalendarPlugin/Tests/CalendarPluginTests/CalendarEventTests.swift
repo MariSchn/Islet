@@ -6,9 +6,9 @@ struct CalendarEventTests {
     @Test func remainingTimeUsesHoursAndDays() {
         let end = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let event = CalendarEvent(identifier: "a", title: "Conference", start: end.addingTimeInterval(-3 * 86400), end: end, isAllDay: false, calendarID: "c", color: .init(red: 0, green: 0, blue: 0))
-        #expect(event.timeLabel(at: end.addingTimeInterval(-30)) == "now · 1 min left")
-        #expect(event.timeLabel(at: end.addingTimeInterval(-90 * 60)) == "now · 1 hr, 30 min left")
-        #expect(event.timeLabel(at: end.addingTimeInterval(-36 * 3600)).hasPrefix("now · 1 day, 12 hr"))
+        #expect(event.timeLabel(at: end.addingTimeInterval(-30)) == "now · 1m left")
+        #expect(event.timeLabel(at: end.addingTimeInterval(-90 * 60)) == "now · 1h 30m left")
+        #expect(event.timeLabel(at: end.addingTimeInterval(-36 * 3600)) == "now · 1d 12h left")
     }
 
     @Test func showsJoinFromFifteenMinutesBeforeTheStartUntilTheEnd() {

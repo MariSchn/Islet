@@ -45,7 +45,7 @@ struct CalendarEvent: Sendable, Equatable, Identifiable {
         if isAllDay { return "All day" }
         if isInProgress(at: now) {
             let remaining = Duration.seconds((end.timeIntervalSince(now) / 60).rounded(.up) * 60)
-            return "now · \(remaining.formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))) left"
+            return "now · \(remaining.formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))) left"
         }
         return "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }

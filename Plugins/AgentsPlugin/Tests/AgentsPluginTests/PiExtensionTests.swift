@@ -83,6 +83,16 @@ struct PiExtensionTests {
     }
 
     @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
+    func extensionReportsSessionsWithoutPs() async throws {
+        let (events, _, _) = try await run("""
+        process.env.PATH = "/nonexistent";
+        handlers.session_start({ reason: "startup" }, session);
+        await handlers.session_shutdown({ reason: "quit" }, session);
+        """)
+        #expect(events.map(\.kind) == [.sessionEnd])
+    }
+
+    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
     func extensionIgnoresTheHiddenSessionsOfT3Code() async throws {
         _ = try await run("""
         const names = [];
