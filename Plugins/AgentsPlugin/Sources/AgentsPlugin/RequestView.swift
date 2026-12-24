@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RequestView: View {
     let request: PendingRequest
+    @Binding var begunAnswers: QuestionAnswers?
     let showTerminal: () -> Void
     let decide: (PermissionDecision) -> Void
 
@@ -29,7 +30,7 @@ struct RequestView: View {
             }
             .padding(.vertical, AgentsPlugin.requestPadding)
         case .question(let questions):
-            QuestionView(questions: questions, answerInTerminal: request.isAnswerable ? nil : showTerminal) { decide(.answers($0)) }
+            QuestionView(questions: questions, begunAnswers: $begunAnswers, answerInTerminal: request.isAnswerable ? nil : showTerminal) { decide(.answers($0)) }
                 .padding(.vertical, AgentsPlugin.requestPadding)
         }
     }
@@ -38,20 +39,24 @@ struct RequestView: View {
 private struct QuestionView: View {
     let answerInTerminal: (() -> Void)?
     let submit: ([String: String]) -> Void
+    @Binding private var begunAnswers: QuestionAnswers?
     @State private var state: QuestionAnswers
-    @State private var isTyping = false
-    @State private var text = ""
     @FocusState private var fieldFocused: Bool
 
-    init(questions: [PendingRequest.Question], answerInTerminal: (() -> Void)? = nil, submit: @escaping ([String: String]) -> Void) {
+    init(questions: [PendingRequest.Question], begunAnswers: Binding<QuestionAnswers?>, answerInTerminal: (() -> Void)? = nil, submit: @escaping ([String: String]) -> Void) {
         self.answerInTerminal = answerInTerminal
         self.submit = submit
-        _state = State(initialValue: QuestionAnswers(questions: questions))
+        _begunAnswers = begunAnswers
+        _state = State(initialValue: begunAnswers.wrappedValue ?? QuestionAnswers(questions: questions))
     }
 
     private var question: PendingRequest.Question { state.question }
     private var detailHeight: CGFloat { AgentsPlugin.questionDetailHeight(for: state.questions) }
-    private var canSubmitText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var text: Binding<String> {
+        // A field that is going away reports its text once more.
+        Binding { state.typed ?? "" } set: { if state.typed != nil { state.typed = $0 } }
+    }
+    private var canSubmitText: Bool { !text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var confirmTitle: String { state.isLast ? "Submit" : "Next" }
 
     var body: some View {
@@ -60,7 +65,6 @@ private struct QuestionView: View {
                 if state.canGoBack {
                     Button {
                         state.back()
-                        closeTyping()
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 10, weight: .semibold))
@@ -84,8 +88,8 @@ private struct QuestionView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: detailHeight, maxHeight: detailHeight, alignment: .topLeading)
-            if isTyping {
-                TextField("Your answer", text: $text)
+            if state.typed != nil {
+                TextField("Your answer", text: text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .padding(.horizontal, 10)
@@ -98,7 +102,7 @@ private struct QuestionView: View {
                     RequestButton(confirmTitle, systemImage: "checkmark", tint: .green, action: submitText)
                         .disabled(!canSubmitText)
                         .opacity(canSubmitText ? 1 : 0.4)
-                    RequestButton("Cancel", systemImage: "xmark", tint: .red, action: closeTyping)
+                    RequestButton("Cancel", systemImage: "xmark", tint: .red) { state.typed = nil }
                 }
             } else {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { offset, option in
@@ -116,7 +120,7 @@ private struct QuestionView: View {
                     RequestButton("Answer in terminal", systemImage: "terminal", tint: .accentColor, fullWidth: true, action: answerInTerminal)
                 } else {
                     RequestButton("Other…", systemImage: "pencil", tint: .accentColor, fullWidth: true) {
-                        isTyping = true
+                        state.typed = ""
                     }
                 }
                 if question.multiSelect {
@@ -130,6 +134,7 @@ private struct QuestionView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .onChange(of: state) { begunAnswers = state }
     }
 
     private func choose(_ offset: Int) {
@@ -139,15 +144,8 @@ private struct QuestionView: View {
 
     private func submitText() {
         guard canSubmitText else { return }
-        state.submitOther(text)
-        closeTyping()
+        state.submitOther(text.wrappedValue)
         finishStep()
-    }
-
-    private func closeTyping() {
-        isTyping = false
-        fieldFocused = false
-        text = ""
     }
 
     private func finishStep() {

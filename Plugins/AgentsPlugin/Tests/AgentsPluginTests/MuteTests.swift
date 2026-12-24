@@ -52,13 +52,13 @@ struct MuteTests {
         controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "b", cwd: "/tmp/b", prompt: "go"))
         controller.toggleMute("a")
         controller.toggleMute("b")
-        controller.pruneMutedSessions()
+        controller.pruneSessionState()
         #expect(controller.mutedSessionIDs == ["a", "b"])
         controller.store.apply(HookEvent(kind: .sessionEnd, sessionID: "a"))
-        controller.pruneMutedSessions()
+        controller.pruneSessionState()
         #expect(controller.mutedSessionIDs == ["b"])
         controller.store.dismiss("b")
-        controller.pruneMutedSessions()
+        controller.pruneSessionState()
         #expect(controller.mutedSessionIDs.isEmpty)
     }
 }

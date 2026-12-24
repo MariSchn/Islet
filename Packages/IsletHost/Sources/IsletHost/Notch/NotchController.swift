@@ -13,21 +13,21 @@ public final class NotchController {
     }
     public private(set) var isExpanded = false {
         didSet {
+            if isExpanded, !oldValue {
+                if let id = pendingSelectionID ?? announcerID ?? pillOwnerID {
+                    registry?.select(id)
+                }
+                pendingSelectionID = nil
+            }
             if isExpanded != oldValue {
                 registry?.setNotchExpanded(isExpanded, by: self)
             }
-            if !isExpanded {
+            if isExpanded {
+                dismissAnnouncement()
+            } else {
                 hoverHoldSize = nil
                 secondaryPillHoldSize = nil
                 isPinned = false
-            } else {
-                if !oldValue {
-                    if let id = pendingSelectionID ?? announcerID ?? pillOwnerID {
-                        registry?.select(id)
-                    }
-                    pendingSelectionID = nil
-                }
-                dismissAnnouncement()
             }
         }
     }
@@ -57,6 +57,12 @@ public final class NotchController {
                 }
             }
             scheduleHoverUpdate()
+        }
+    }
+    /// Keeps the notch open without the pointer, so that nothing typed is lost.
+    public var isEditingText = false {
+        didSet {
+            if isEditingText != oldValue { scheduleHoverUpdate() }
         }
     }
     public var isDragTargeted = false {
@@ -243,7 +249,12 @@ public final class NotchController {
 
     public func dragEnded(pointerInside: Bool) {
         isDragTargeted = false
-        isHovering = pointerInside
+        isHovering = pointerInside && isExpanded
+    }
+
+    public func lostKeyFocus() {
+        isPinned = false
+        scheduleHoverUpdate()
     }
 
     public func expand() {
@@ -276,7 +287,7 @@ public final class NotchController {
     }
 
     private var wantsExpansion: Bool {
-        isHovering || isDragTargeted || isPinned
+        isHovering || isDragTargeted || isPinned || isEditingText
     }
 
     private func installOutsideClickMonitor() {

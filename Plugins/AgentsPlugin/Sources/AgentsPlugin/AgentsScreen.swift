@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AgentsScreen: View {
-    let controller: AgentsController
+    @Bindable var controller: AgentsController
     @Environment(\.notchAnimation) private var animation
     @State private var installError: String?
     @State private var frozenOrder: [String]?
@@ -66,6 +66,7 @@ struct AgentsScreen: View {
                             terminal: controller.terminal(for: session),
                             isExpanded: controller.expandedSessionIDs.contains(session.id),
                             historyLength: controller.display.historyLength,
+                            begunAnswers: $controller.begunAnswers,
                             showTerminal: { controller.showTerminal(for: session) },
                             isMuted: controller.mutedSessionIDs.contains(session.id),
                             toggleMute: { controller.toggleMute(session.id) },

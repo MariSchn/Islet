@@ -50,9 +50,13 @@ struct QuestionAnswersTests {
     @Test func backRemovesThePreviousAnswer() {
         var state = QuestionAnswers(questions: [question("Q1", ["A"]), question("Q2", ["B"])])
         #expect(!state.canGoBack)
+        state.typed = "first"
         state.choose(0)
         #expect(state.canGoBack)
+        #expect(state.typed == nil)
+        state.typed = "second"
         state.back()
+        #expect(state.typed == nil)
         #expect(state.index == 0)
         #expect(state.answers.isEmpty)
         state.submitOther("typed")

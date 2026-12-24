@@ -72,6 +72,7 @@ struct SecondaryPillStack: View, Animatable {
     var expansion: Double
     let pills: [SecondaryPill?]
     let metrics: SecondaryPillMetrics
+    let open: (Int) -> Void
 
     // One progress per slot (NotchGeometry.maxSecondaryPills), then the expansion.
     nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
@@ -124,6 +125,8 @@ struct SecondaryPillStack: View, Animatable {
                         SecondaryPillContent(pill: pill.status, diameter: metrics.diameter)
                             .id(pill.id)
                             .transition(.blurReplace)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { open(slot) }
                     }
                 }
                 .animation(.smooth(duration: 0.3), value: pills[slot].map { SecondaryPill(id: $0.id, status: $0.status.look) })
@@ -185,7 +188,8 @@ struct SecondaryPillRow: View {
             progress: shownPills.indices.map { slot in slot < splitCount && !(slot == 0 && isAbsorbing) ? 1 : 0 },
             expansion: isFannedOut ? 1 : 0,
             pills: shownPills,
-            metrics: metrics
+            metrics: metrics,
+            open: open(slot:)
         )
         .allowsHitTesting(false)
         .overlay(alignment: metrics.edge == .trailing ? .topLeading : .topTrailing) {
@@ -221,7 +225,10 @@ struct SecondaryPillRow: View {
 
     private func open(at distance: CGFloat) {
         guard splitCount > 0 else { return }
-        let slot = isFannedOut ? metrics.slot(at: distance, count: splitCount) : 0
+        open(slot: isFannedOut ? metrics.slot(at: distance, count: splitCount) : 0)
+    }
+
+    private func open(slot: Int) {
         if let id = shownPills[slot]?.id {
             let reach = abs(pillEdge) + metrics.hitWidth(count: splitCount, isFannedOut: isFannedOut)
             controller.openSecondaryPill(id, holdingHoverRegion: CGSize(width: reach, height: metrics.height))

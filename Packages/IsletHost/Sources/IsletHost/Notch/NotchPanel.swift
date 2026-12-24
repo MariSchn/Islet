@@ -9,6 +9,7 @@ public final class NotchPanel: NSPanel {
     public let controller: NotchController
     private var swipeRecognizer = HorizontalSwipeRecognizer()
     nonisolated(unsafe) private var scrollMonitor: Any?
+    private var firstResponderObservation: NSKeyValueObservation?
 
     public init<Content: View>(display: NotchDisplay, controller: NotchController, @ViewBuilder content: @escaping () -> Content) {
         self.display = display
@@ -39,6 +40,9 @@ public final class NotchPanel: NSPanel {
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             self?.handleScroll(event)
             return event
+        }
+        firstResponderObservation = observe(\.firstResponder) { panel, _ in
+            MainActor.assumeIsolated { panel.updateTextEditing() }
         }
         observeExpansion()
     }
@@ -80,7 +84,7 @@ public final class NotchPanel: NSPanel {
         return false
     }
 
-    public override var canBecomeKey: Bool { !Self.isReturningKeyFocus }
+    public override var canBecomeKey: Bool { controller.isExpanded && !Self.isReturningKeyFocus }
     public override var canBecomeMain: Bool { false }
     // While Islet is active, AppKit would make a notch panel key again when the focus panel orders out.
     private static var isReturningKeyFocus = false
@@ -90,16 +94,47 @@ public final class NotchPanel: NSPanel {
         makeKey()
     }
 
+    public override func sendEvent(_ event: NSEvent) {
+        let wasExpanded = controller.isExpanded
+        super.sendEvent(event)
+        if event.type == .leftMouseUp, !wasExpanded, controller.isExpanded {
+            makeKey()
+        }
+    }
+
+    public override func becomeKey() {
+        super.becomeKey()
+        updateTextEditing()
+    }
+
+    public override func resignKey() {
+        super.resignKey()
+        updateTextEditing()
+        Task { @MainActor in
+            // Other windows of Islet, such as Quick Look, belong to what the notch shows.
+            if !isKeyWindow, NSApplication.shared.keyWindow == nil { controller.lostKeyFocus() }
+        }
+    }
+
+    private func updateTextEditing() {
+        controller.isEditingText = isKeyWindow && (firstResponder as? NSTextView)?.isEditable == true
+    }
+
     public override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard !(firstResponder is NSTextView), modifiers.isEmpty else {
-            super.keyDown(with: event)
+            if firstResponder === self, event.keyCode == kVK_Tab, modifiers == .shift {
+                selectPreviousKeyView(nil)
+            } else {
+                super.keyDown(with: event)
+            }
             return
         }
         switch Int(event.keyCode) {
         case kVK_LeftArrow: controller.navigate(.backward)
         case kVK_RightArrow: controller.navigate(.forward)
         case kVK_Escape: controller.collapse()
+        case kVK_Tab where firstResponder === self: selectNextKeyView(nil)
         default:
             if firstResponder !== self {
                 super.keyDown(with: event)
