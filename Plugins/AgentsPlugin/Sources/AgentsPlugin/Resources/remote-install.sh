@@ -35,7 +35,7 @@ for event, entry in entries.items():
 fd, temp = tempfile.mkstemp(prefix=".islet-", dir=os.path.dirname(path))
 try:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=2, sort_keys=True, ensure_ascii=False)
+        json.dump(settings, f, indent=2, ensure_ascii=False)
         f.write("\n")
     if os.path.exists(path):
         os.chmod(temp, os.stat(path).st_mode & 0o7777)

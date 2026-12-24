@@ -725,6 +725,7 @@ struct HookInstallerTests {
         #expect(try FileManager.default.attributesOfItem(atPath: pi.scriptURL.path)[.posixPermissions] as? Int == 0o600)
         let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: remoteInstaller.settingsURL)) as? [String: Any]
         #expect(settings?["model"] as? String == "opus")
+        #expect(try String(contentsOf: remoteInstaller.settingsURL, encoding: .utf8).hasPrefix("{\n  \"model\": \"opus\",\n  \"hooks\""))
         let stop = (settings?["hooks"] as? [String: Any])?["Stop"] as? [[String: Any]]
         #expect(stop?.count == 2)
         let command = ((stop?.last?["hooks"] as? [[String: Any]])?.first?["command"] as? String) ?? ""
