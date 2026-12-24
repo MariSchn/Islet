@@ -66,7 +66,7 @@ case "$agent" in
     esac ;;
   cursor)
     case "$name" in
-      SessionStart|SessionEnd) ;;
+      SessionStart) ;;
       *)
         conversation=$(printf '%s' "$payload" | grep -oE '"conversation_id":"[0-9A-Za-z-]*"' | head -n 1 | sed 's/.*:"//; s/"$//')
         database="$HOME/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
