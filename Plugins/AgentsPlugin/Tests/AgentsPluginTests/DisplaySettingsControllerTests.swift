@@ -8,7 +8,7 @@ struct DisplaySettingsControllerTests {
     private func makeController() -> AgentsController {
         let directory = FileManager.default.temporaryDirectory.appending(path: "DisplaySettingsControllerTests." + UUID().uuidString)
         let usage = UsageMonitor(isEnabled: true)
-        usage.receive(ClaudeUsage(fiveHour: UsageWindow(utilization: 40, resetsAt: nil), sevenDay: UsageWindow(utilization: 10, resetsAt: nil)))
+        usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 40, resetsAt: nil), sevenDay: UsageWindow(utilization: 10, resetsAt: nil)), from: .claudeCode)
         return AgentsController(token: "t", home: directory, port: 0, alerts: .silent, showsUsage: true, usage: usage)
     }
 
@@ -50,23 +50,35 @@ struct DisplaySettingsControllerTests {
     @Test func aWindowMissingFromAReportCountsAsUnused() {
         let monitor = UsageMonitor(isEnabled: true)
         let weekly = UsageWindow(utilization: 41, resetsAt: nil)
-        monitor.receive(ClaudeUsage(fiveHour: nil, sevenDay: weekly))
-        #expect(monitor.usage == ClaudeUsage(fiveHour: .unused, sevenDay: weekly))
+        monitor.receive(UsageLimits(fiveHour: nil, sevenDay: weekly), from: .claudeCode)
+        #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: .unused, sevenDay: weekly))
     }
 
     @Test func hidingBothLimitsRemovesTheUsageBar() async throws {
         let controller = makeController()
-        #expect(controller.showsUsageBar)
-        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: controller.showsUsageBar, historyLength: 8).height
+        #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["5-hour limit", "Weekly limit"]])
+        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
 
         controller.display.showsFiveHourLimit = false
-        #expect(controller.visibleUsage?.fiveHour == nil)
-        #expect(controller.showsUsageBar)
+        #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["Weekly limit"]])
 
         controller.display.showsWeeklyLimit = false
-        #expect(!controller.showsUsageBar)
-        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: controller.showsUsageBar, historyLength: 8).height
+        #expect(controller.visibleUsage.isEmpty)
+        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
         #expect(withBar - withoutBar == AgentsPlugin.usageBarHeight + AgentsPlugin.rowSpacing)
+    }
+
+    @Test func theUsageBarShowsEveryAgentWithTheLimitThatIsClosestToRunningOut() {
+        let controller = makeController()
+        controller.usage.receive(AntigravityQuota(buckets: [
+            AntigravityQuota.Bucket(name: "3p-weekly", window: UsageWindow(utilization: 4, resetsAt: nil)),
+            AntigravityQuota.Bucket(name: "gemini-weekly", window: UsageWindow(utilization: 18, resetsAt: nil)),
+        ]))
+        controller.usage.receive(UsageLimits(fiveHour: UsageWindow(utilization: 30, resetsAt: nil), sevenDay: UsageWindow(utilization: 84, resetsAt: nil)), from: .codex)
+
+        #expect(controller.visibleUsage.map(\.agent) == [.claudeCode, .codex, .antigravity])
+        #expect(controller.visibleUsage.map(\.tightest.name) == ["5-hour limit", "Weekly limit", "Gemini"])
+        #expect(controller.visibleUsage.last?.limits.map(\.name) == ["Gemini", "3P"])
     }
 
     @Test func finishedAnnouncementsFollowTheFinishedPillSetting() {

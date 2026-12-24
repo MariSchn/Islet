@@ -8,12 +8,9 @@ struct AgentsScreen: View {
 
     var body: some View {
         VStack(spacing: AgentsPlugin.rowSpacing) {
-            if let usage = controller.visibleUsage {
-                UsageBar(usage: usage, updatedAt: controller.usage.updatedAt, showsResetTimes: controller.display.showsResetTimes, dailyCost: controller.dailyCost)
-                    .frame(height: AgentsPlugin.usageBarHeight)
-            }
-            if let quota = controller.visibleAntigravityQuota {
-                AntigravityQuotaBar(quota: quota, showsResetTimes: controller.display.showsResetTimes)
+            let usage = controller.visibleUsage
+            if !usage.isEmpty {
+                UsageBar(usage: usage, showsResetTimes: controller.display.showsResetTimes, dailyCost: controller.dailyCost)
                     .frame(height: AgentsPlugin.usageBarHeight)
             }
             content

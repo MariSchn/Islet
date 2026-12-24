@@ -21,24 +21,70 @@ struct UsageWindow: Sendable, Equatable {
     }
 }
 
-struct ClaudeUsage: Sendable, Equatable {
+extension UsageWindow {
+    func timeToReset(at date: Date) -> Duration? {
+        guard let resetsAt, resetsAt > date else { return nil }
+        return .seconds(resetsAt.timeIntervalSince(date))
+    }
+}
+
+/// The limits of one agent as the usage bar shows them.
+struct AgentUsage: Sendable, Equatable, Identifiable {
+    struct Limit: Sendable, Equatable {
+        var name: String
+        var window: UsageWindow
+    }
+
+    static let staleAge: TimeInterval = 10 * 60
+
+    let agent: AgentSession.Agent
+    let limits: [Limit]
+    /// The limit that is closest to running out.
+    let tightest: Limit
+    let updatedAt: Date?
+
+    var id: AgentSession.Agent { agent }
+
+    init?(agent: AgentSession.Agent, limits: [Limit], updatedAt: Date?) {
+        guard let tightest = limits.max(by: { $0.window.utilization < $1.window.utilization }) else { return nil }
+        self.agent = agent
+        self.limits = limits
+        self.tightest = tightest
+        self.updatedAt = updatedAt
+    }
+
+    func isStale(at date: Date) -> Bool {
+        updatedAt.map { date.timeIntervalSince($0) >= Self.staleAge } ?? false
+    }
+
+    func summary(at date: Date) -> String {
+        let limits = limits.map { limit in
+            let reset = limit.window.timeToReset(at: date).map { ", resets in \($0.formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))" } ?? ""
+            return "\(limit.name): \(Int(limit.window.utilization.rounded()))% used\(reset)"
+        }
+        let age = isStale(at: date) ? updatedAt.map { ["Updated \($0.formatted(.relative(presentation: .numeric)))"] } ?? [] : []
+        return ([agent.displayName] + limits + age).joined(separator: "\n")
+    }
+}
+
+struct UsageLimits: Sendable, Equatable {
     var fiveHour: UsageWindow?
     var sevenDay: UsageWindow?
 
     var isEmpty: Bool { fiveHour == nil && sevenDay == nil }
 
-    func current(at date: Date) -> ClaudeUsage {
-        ClaudeUsage(fiveHour: fiveHour?.current(at: date), sevenDay: sevenDay?.current(at: date))
+    func current(at date: Date) -> UsageLimits {
+        UsageLimits(fiveHour: fiveHour?.current(at: date), sevenDay: sevenDay?.current(at: date))
     }
 
     /// The usage Claude Code caches in `~/.claude.json` whenever it checks it, e.g. with /usage or in its IDE extension, which never runs the status line.
-    static func cached(in data: Data) -> (usage: ClaudeUsage, fetchedAt: Date)? {
+    static func cached(in data: Data) -> (usage: UsageLimits, fetchedAt: Date)? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let cache = object["cachedUsageUtilization"] as? [String: Any],
               let fetchedAt = cache["fetchedAtMs"] as? Double,
               let windows = cache["utilization"] as? [String: Any]
         else { return nil }
-        let usage = ClaudeUsage(fiveHour: cachedWindow(windows["five_hour"]), sevenDay: cachedWindow(windows["seven_day"]))
+        let usage = UsageLimits(fiveHour: cachedWindow(windows["five_hour"]), sevenDay: cachedWindow(windows["seven_day"]))
         return usage.isEmpty ? nil : (usage, Date(timeIntervalSince1970: fetchedAt / 1000))
     }
 
@@ -69,12 +115,15 @@ struct AntigravityQuota: Sendable, Equatable {
 @MainActor
 @Observable
 final class UsageMonitor {
-    static let staleAge: TimeInterval = 10 * 60
+    typealias Check = @Sendable (AgentSession.Agent) async -> (usage: UsageLimits, fetchedAt: Date)?
+
+    /// Claude Code repeats its last answer for a minute anyway.
+    static let checkInterval: TimeInterval = 60
     static let cachePollInterval: Duration = .seconds(10)
 
     var isEnabled: Bool
-    private(set) var updatedAt: Date?
-    private var latest: ClaudeUsage?
+    private(set) var updatedAt: [AgentSession.Agent: Date] = [:]
+    private var latest: [AgentSession.Agent: UsageLimits] = [:]
     private var latestAntigravity: AntigravityQuota?
     private var expiries = 0
     @ObservationIgnored private(set) var costs = CostTracker()
@@ -82,19 +131,22 @@ final class UsageMonitor {
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var costResetTask: Task<Void, Never>?
     @ObservationIgnored private var cacheTask: Task<Void, Never>?
+    @ObservationIgnored private var checkedAt: [AgentSession.Agent: Date] = [:]
+    @ObservationIgnored private let check: Check
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
 
-    init(isEnabled: Bool = false, now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
+    init(isEnabled: Bool = false, now: @escaping () -> Date = Date.init, calendar: Calendar = .current, check: @escaping Check = { _ in nil }) {
         self.isEnabled = isEnabled
         self.now = now
         self.calendar = calendar
+        self.check = check
         costs = CostTracker(calendar: calendar)
     }
 
-    var usage: ClaudeUsage? {
+    func usage(of agent: AgentSession.Agent) -> UsageLimits? {
         _ = expiries
-        guard let current = latest?.current(at: now()), !current.isEmpty else { return nil }
+        guard let current = latest[agent]?.current(at: now()), !current.isEmpty else { return nil }
         return current
     }
 
@@ -105,7 +157,9 @@ final class UsageMonitor {
     }
 
     func receive(_ quota: AntigravityQuota) {
-        guard !quota.buckets.isEmpty, quota != latestAntigravity else { return }
+        guard !quota.buckets.isEmpty else { return }
+        updatedAt[.antigravity] = now()
+        guard quota != latestAntigravity else { return }
         latestAntigravity = quota
         scheduleExpiry()
     }
@@ -128,16 +182,29 @@ final class UsageMonitor {
         scheduleCostReset()
     }
 
-    func receive(_ usage: ClaudeUsage, asOf date: Date? = nil) {
+    /// Reports without a date come from status lines, which repeat old values in idle sessions.
+    func receive(_ usage: UsageLimits, from agent: AgentSession.Agent, asOf date: Date? = nil) {
         guard !usage.isEmpty else { return }
-        let date = date ?? now()
-        if date > updatedAt ?? .distantPast {
-            updatedAt = date
-        }
-        let merged = ClaudeUsage(fiveHour: Self.merge(latest?.fiveHour, usage.fiveHour), sevenDay: Self.merge(latest?.sevenDay, usage.sevenDay))
-        guard merged != latest else { return }
-        latest = merged
+        let previous = updatedAt[agent] ?? .distantPast
+        updatedAt[agent] = max(previous, date ?? now())
+        // Limits can be reset early, so the newest check may also lower them.
+        let known = date.map { $0 > previous } == true ? nil : latest[agent]
+        let merged = UsageLimits(fiveHour: Self.merge(known?.fiveHour, usage.fiveHour), sevenDay: Self.merge(known?.sevenDay, usage.sevenDay))
+        guard merged != latest[agent] else { return }
+        latest[agent] = merged
         scheduleExpiry()
+    }
+
+    /// An agent that runs in an editor or another app reports no limits by itself.
+    func refresh(_ agent: AgentSession.Agent) {
+        let date = now()
+        let latest = max(updatedAt[agent] ?? .distantPast, checkedAt[agent] ?? .distantPast)
+        guard isEnabled, date.timeIntervalSince(latest) >= Self.checkInterval else { return }
+        checkedAt[agent] = date
+        Task {
+            guard let report = await check(agent) else { return }
+            receive(report.usage, from: agent, asOf: report.fetchedAt)
+        }
     }
 
     func startReadingCache(at url: URL) {
@@ -156,8 +223,8 @@ final class UsageMonitor {
     }
 
     private func readCache(at url: URL) async {
-        guard isEnabled, let cached = await Task.detached(priority: .utility, operation: { (try? Data(contentsOf: url)).flatMap(ClaudeUsage.cached(in:)) }).value else { return }
-        receive(cached.usage, asOf: cached.fetchedAt)
+        guard isEnabled, let cached = await Task.detached(priority: .utility, operation: { (try? Data(contentsOf: url)).flatMap(UsageLimits.cached(in:)) }).value else { return }
+        receive(cached.usage, from: .claudeCode, asOf: cached.fetchedAt)
     }
 
     private static func merge(_ known: UsageWindow?, _ reported: UsageWindow?) -> UsageWindow {
@@ -172,7 +239,7 @@ final class UsageMonitor {
     private func scheduleExpiry() {
         expiryTask?.cancel()
         let date = now()
-        let resets = [latest?.fiveHour?.resetsAt, latest?.sevenDay?.resetsAt] + (latestAntigravity?.buckets ?? []).map(\.window.resetsAt)
+        let resets = latest.values.flatMap { [$0.fiveHour?.resetsAt, $0.sevenDay?.resetsAt] } + (latestAntigravity?.buckets ?? []).map(\.window.resetsAt)
         guard let next = resets.compactMap({ $0 }).filter({ $0 > date }).min() else { return }
         expiryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(next.timeIntervalSince(date) + 1))

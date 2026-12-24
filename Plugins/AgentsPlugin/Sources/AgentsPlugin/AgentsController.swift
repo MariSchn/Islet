@@ -17,19 +17,26 @@ final class AgentsController {
     let usage: UsageMonitor
     var showsUsage: Bool {
         get { usage.isEnabled }
-        set { usage.isEnabled = newValue }
+        set {
+            usage.isEnabled = newValue
+            refreshUsage()
+        }
     }
-    var visibleUsage: ClaudeUsage? {
-        guard usage.isEnabled, let current = usage.usage else { return nil }
-        return display.visibleUsage(current)
+    var visibleUsage: [AgentUsage] {
+        guard usage.isEnabled else { return [] }
+        return AgentSession.Agent.allCases.compactMap { agent in
+            let limits = agent == .antigravity ? antigravityLimits : usage.usage(of: agent).map(display.visibleLimits) ?? []
+            return AgentUsage(agent: agent, limits: limits, updatedAt: usage.updatedAt[agent])
+        }
     }
-    var showsUsageBar: Bool { visibleUsage != nil }
+    private var antigravityLimits: [AgentUsage.Limit] {
+        (usage.antigravityQuota?.buckets ?? [])
+            .map { AgentUsage.Limit(name: $0.label, window: $0.window) }
+            .sorted { $0.window.utilization > $1.window.utilization }
+    }
     var answersCodexPermissionsInTerminal: Bool {
         get { store.answersCodexPermissionsInTerminal }
         set { store.answersCodexPermissionsInTerminal = newValue }
-    }
-    var visibleAntigravityQuota: AntigravityQuota? {
-        usage.isEnabled ? usage.antigravityQuota : nil
     }
     var dailyCost: Double { usage.dailyCost }
 
@@ -81,7 +88,7 @@ final class AgentsController {
         self.saveDelay = saveDelay
         let store = AgentSessionStore()
         self.store = store
-        self.usage = usage ?? UsageMonitor(isEnabled: showsUsage)
+        self.usage = usage ?? UsageMonitor(isEnabled: showsUsage, check: { await UsageCheck.run(for: $0, home: home) })
         self.home = home
         self.port = port
         self.token = token
@@ -91,7 +98,7 @@ final class AgentsController {
             logger.debug("Status line update for \(update.sessionID, privacy: .public): 5h \(update.usage?.fiveHour.map { "\($0.utilization)%" } ?? "absent", privacy: .public), 7d \(update.usage?.sevenDay.map { "\($0.utilization)%" } ?? "absent", privacy: .public)")
             await store.applyStatusLine(update)
             if let limits = update.usage {
-                await usage.receive(limits)
+                await usage.receive(limits, from: .claudeCode)
             }
             if let quota = update.antigravityQuota {
                 await usage.receive(quota)
@@ -100,7 +107,8 @@ final class AgentsController {
                 await usage.record(sessionID: update.sessionID, cost: cost, sessionDuration: update.details.duration)
             }
         } handler: { event in
-            await store.handle(event)
+            if event.kind == .stop || event.kind == .stopFailure { await usage.refresh(event.agent) }
+            return await store.handle(event)
         }
         let alerter = SessionAlerter(settings: alerts)
         self.alerter = alerter
@@ -204,6 +212,13 @@ final class AgentsController {
         questions.track(store.sessions)
         processes.start()
         usage.startReadingCache(at: home.appending(path: ".claude.json"))
+        refreshUsage()
+    }
+
+    func refreshUsage() {
+        for agent in installedHooks {
+            usage.refresh(agent)
+        }
     }
 
     func isAvailable(_ agent: AgentSession.Agent) -> Bool {

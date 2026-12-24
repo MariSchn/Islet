@@ -50,7 +50,7 @@ struct AgentsSettings: View {
         .onAppear { controller.refreshInstallState() }
 
         Section {
-            Toggle("Show Claude usage limits", isOn: $controller.showsUsage)
+            Toggle("Show usage limits", isOn: $controller.showsUsage)
             if controller.showsUsage {
                 Toggle("5-hour limit", isOn: $controller.display.showsFiveHourLimit)
                     .disabled(!controller.display.showsWeeklyLimit)
@@ -64,8 +64,8 @@ struct AgentsSettings: View {
             if claudeStatusLine == .replaced {
                 Label("The status line was changed outside Islet, so live usage limits and session names no longer arrive. Reconnecting keeps your new status line.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-            } else if controller.showsUsage, controller.usage.usage == nil {
-                Text("The limits appear once Claude Code checks your usage, for example with /usage.")
+            } else if controller.showsUsage, controller.usage.usage(of: .claudeCode) == nil {
+                Text("Claude Code hasn't reported any limits yet.")
                     .foregroundStyle(.secondary)
             }
             if controller.isAvailable(.antigravity), let state = controller.statusLineStates[.antigravity] {
@@ -76,7 +76,7 @@ struct AgentsSettings: View {
         } header: {
             Text("Usage Limits")
         } footer: {
-            Text("Claude Code reports usage limits only on Pro and Max plans: live to its status line in a terminal, and otherwise whenever it checks your usage, for example with /usage or in its IDE extension. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
+            Text("Islet asks Claude Code and Codex for your limits after a reply and when you open the Agents screen. Claude Code has limits only on Pro and Max plans, and also reports them live to its status line in a terminal. The status line connection forwards limits and session names to Islet and then runs your own status line command, so your status line stays the same. While any status line is set, Claude Code hides its keyboard hints.")
         }
 
         Section {

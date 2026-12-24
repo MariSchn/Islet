@@ -3,7 +3,7 @@ import Foundation
 struct StatusLineUpdate: Sendable, Equatable {
     var sessionID: String
     var sessionName: String?
-    var usage: ClaudeUsage?
+    var usage: UsageLimits?
     var antigravityQuota: AntigravityQuota?
     var details = SessionDetails()
     var agent = AgentSession.Agent.claudeCode
@@ -16,7 +16,7 @@ struct StatusLineUpdate: Sendable, Equatable {
         else { throw Invalid() }
         let name = string(object["session_name"]) ?? string(object["conversation_title"])
         let usage = (object["rate_limits"] as? [String: Any]).map { limits in
-            ClaudeUsage(fiveHour: window(limits["five_hour"]), sevenDay: window(limits["seven_day"]))
+            UsageLimits(fiveHour: window(limits["five_hour"]), sevenDay: window(limits["seven_day"]))
         }
         let isAntigravity = object["product"] as? String == "antigravity"
         let quota = isAntigravity ? antigravityQuota(object["quota"]) : nil

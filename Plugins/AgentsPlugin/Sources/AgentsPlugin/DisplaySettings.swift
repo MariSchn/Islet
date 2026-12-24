@@ -28,8 +28,8 @@ struct DisplaySettings: Sendable, Equatable {
 
     init() {}
 
-    func visibleUsage(_ usage: ClaudeUsage) -> ClaudeUsage? {
-        let visible = ClaudeUsage(fiveHour: showsFiveHourLimit ? usage.fiveHour : nil, sevenDay: showsWeeklyLimit ? usage.sevenDay : nil)
-        return visible.isEmpty ? nil : visible
+    func visibleLimits(_ usage: UsageLimits) -> [AgentUsage.Limit] {
+        [("5-hour limit", showsFiveHourLimit ? usage.fiveHour : nil), ("Weekly limit", showsWeeklyLimit ? usage.sevenDay : nil)]
+            .compactMap { name, window in window.map { AgentUsage.Limit(name: name, window: $0) } }
     }
 }
