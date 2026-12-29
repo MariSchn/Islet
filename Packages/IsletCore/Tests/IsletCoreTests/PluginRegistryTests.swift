@@ -217,10 +217,15 @@ struct PluginRegistryTests {
         try await harness.registerSecond(in: first)
         await first.setEnabled(false, for: "test.second")
         await first.setEnabled(true, for: "test.second")
+        _ = try await registerOptional(in: first)
+        await first.setEnabled(true, for: "test.optional")
+        await first.setEnabled(false, for: "test.optional")
 
         let second = harness.makeRegistry()
         try await second.register(manifest: PluginManifest(id: "test.second", displayName: "Second", systemImage: "square", isEnabledByDefault: false)) { StubPlugin(context: $0) }
         #expect(second.isEnabled("test.second"))
+        try await second.register(manifest: PluginManifest(id: "test.optional", displayName: "Optional", systemImage: "circle")) { StubPlugin(context: $0) }
+        #expect(!second.isEnabled("test.optional"))
     }
 
     @Test func theSavedSelectionSurvivesPluginsThatRegisterBeforeIt() async throws {

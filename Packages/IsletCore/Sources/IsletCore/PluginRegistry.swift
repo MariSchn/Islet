@@ -65,10 +65,10 @@ public final class PluginEntry: @MainActor Identifiable {
 @Observable
 public final class PluginRegistry {
     public private(set) var entries: [PluginEntry] = []
-    public private(set) var disabledIDs: Set<String>
-    private var enabledIDs: Set<String>
     public private(set) var selectedID: String?
 
+    private var disabledIDs: Set<String>
+    private var enabledIDs: Set<String>
     private var order: [String]
     private var preferredID: String?
     private var expandedNotches: Set<ObjectIdentifier> = []

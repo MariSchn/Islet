@@ -149,6 +149,8 @@ struct <Name>PluginTests {
 }
 ```
 
+If the plugin is off by default, turn it on after `register` with `await registry.setEnabled(true, for: entry.id)`.
+
 Derived values arrive on the next turn of the main actor, so wait for them as above instead of checking right away. Test models and size functions directly where possible.
 
 ## 4. Register it with the app
@@ -171,7 +173,7 @@ xcodegen generate
 xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Debug -derivedDataPath DerivedData build
 ```
 
-Fix every error and warning. Then relaunch with `pkill -x Islet; sleep 1; open DerivedData/Build/Products/Debug/Islet.app` and tell the user what to check in the notch: the tab icon, the expanded screen at the intended size, the pill, and the settings tab if there is one.
+Fix every error and warning. Then relaunch with `pkill -x Islet; sleep 1; open DerivedData/Build/Products/Debug/Islet.app` and tell the user what to check in the notch, after turning on a plugin that is off by default under Settings › Plugins: the tab icon, the expanded screen at the intended size, the pill, and the settings tab if there is one.
 
 ## 6. Document it
 
