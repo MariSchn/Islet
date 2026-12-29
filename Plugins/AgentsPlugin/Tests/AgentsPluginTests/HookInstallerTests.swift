@@ -98,6 +98,29 @@ struct HookInstallerTests {
         }
     }
 
+    @Test func upgradingRemovesGroupedHooksForUnusedEvents() throws {
+        let installer = try makeInstaller()
+        try installer.install()
+        func settings() throws -> [String: Any] {
+            try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])
+        }
+        var outdated = try settings()
+        var hooks = try #require(outdated["hooks"] as? [String: Any])
+        let islet = ["type": "command", "command": "'\(installer.scriptURL.path)'"]
+        hooks["PreCompact"] = [["hooks": [islet]]]
+        hooks["SubagentStop"] = [["hooks": [["type": "command", "command": "say done"], islet]]]
+        outdated["hooks"] = hooks
+        try JSONSerialization.data(withJSONObject: outdated).write(to: installer.settingsURL)
+        #expect(installer.needsUpgrade)
+
+        try installer.install()
+        #expect(installer.isInstalled)
+        hooks = try #require(try settings()["hooks"] as? [String: Any])
+        #expect(Set(hooks.keys) == Set(installer.events + ["SubagentStop"]))
+        let kept = (hooks["SubagentStop"] as? [[String: Any]])?.first?["hooks"] as? [[String: String]]
+        #expect(kept == [["type": "command", "command": "say done"]])
+    }
+
     @Test func cursorScriptRepliesWithAnEmptyObjectAndForwardsTheEvent() throws {
         let installer = try makeInstaller(agent: .cursor)
         try installer.install()

@@ -59,6 +59,24 @@ struct ControllerLifecycleTests {
         await controller.stop()
     }
 
+    @Test func startingRemovesTheHooksThatEarlierVersionsInstalled() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let controller = AgentsController(token: "t", home: directory, port: 0, alerts: .silent)
+        let installer = controller.hookInstaller(for: .cursor)
+        try installer.install()
+        var settings = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])
+        var hooks = try #require(settings["hooks"] as? [String: Any])
+        hooks["sessionEnd"] = [["command": "'\(installer.scriptURL.path)' 2 SessionEnd"]]
+        settings["hooks"] = hooks
+        try JSONSerialization.data(withJSONObject: settings).write(to: installer.settingsURL)
+        #expect(!installer.isInstalled)
+
+        await controller.start()
+        #expect(installer.isInstalled)
+        await controller.stop()
+    }
+
     @Test func aPortInUseIsReportedAboveTheSessions() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
