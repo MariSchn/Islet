@@ -64,8 +64,9 @@ public struct PluginManifest: Sendable, Hashable {
     public let systemImage: String
     public let summary: String?
     public let tint: Color?
+    public let isEnabledByDefault: Bool
 
-    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil)
+    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil, isEnabledByDefault: Bool = true)
 
     public var hasValidID: Bool { get }
 }
@@ -76,6 +77,7 @@ public struct PluginManifest: Sendable, Hashable {
 - `systemImage` is an SF Symbol name, used for the tab icon in the navigation row and in the settings window.
 - `summary` is one short sentence that describes the plugin in Settings › Plugins and on its settings page.
 - `tint` colours the plugin's icon in the settings window. Without one, the icon is gray.
+- `isEnabledByDefault` is whether the plugin runs before the user has turned it on or off. Pass `false` for a plugin that only some people need: it is listed in Settings › Plugins, but stays out of the notch until it is turned on.
 
 `register` throws `PluginRegistryError.invalidID(_:)` for an invalid id and `PluginRegistryError.duplicateID(_:)` if the id is already registered.
 

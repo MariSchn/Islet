@@ -15,6 +15,7 @@ Ask the user for anything that isn't clear from the request:
 - **Manifest id**: `islet.<name>` for plugins that ship with Islet, otherwise reverse DNS such as `com.example.timer`. Letters, digits, `.`, `-` and `_` only. Never change it after release: it names the storage directory and prefixes the settings keys.
 - **Display name** and **SF Symbol** for the tab icon.
 - Whether it needs a **pill**, a **settings pane**, **file drops** or **background work**.
+- Whether it is **off by default** (`isEnabledByDefault: false` in the manifest), for plugins that only some people need.
 
 Check that `Plugins/<Name>Plugin` doesn't exist yet and that no manifest in `Plugins/*/Sources` uses the same id.
 
