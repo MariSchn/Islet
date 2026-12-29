@@ -93,7 +93,8 @@ struct HookInstallerTests {
 
             try installer.install()
             #expect(installer.isInstalled)
-            #expect(try (hooks()["sessionEnd"] as? [[String: Any]])?.map { $0["command"] as? String } == expected)
+            let commands = (try hooks()["sessionEnd"] as? [[String: Any]])?.compactMap { $0["command"] as? String }
+            #expect(commands == expected)
         }
     }
 
