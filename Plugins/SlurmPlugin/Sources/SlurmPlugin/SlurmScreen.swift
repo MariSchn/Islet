@@ -26,7 +26,7 @@ struct SlurmScreen: View {
                 VStack(alignment: .leading, spacing: SlurmPlugin.sectionSpacing) {
                     ForEach(clusters) { cluster in
                         VStack(alignment: .leading, spacing: 0) {
-                            ClusterHeader(cluster: cluster)
+                            ClusterHeader(cluster: cluster, showsLastUpdate: controller.showsLastUpdate)
                             ClusterRows(cluster: cluster)
                         }
                     }
@@ -39,6 +39,7 @@ struct SlurmScreen: View {
 
 private struct ClusterHeader: View {
     let cluster: ClusterMonitor
+    let showsLastUpdate: Bool
 
     var body: some View {
         HStack {
@@ -46,6 +47,13 @@ private struct ClusterHeader: View {
                 .fontWeight(.semibold)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if showsLastUpdate, let updatedAt = cluster.updatedAt {
+                TimelineView(.periodic(from: updatedAt, by: 1)) { timeline in
+                    Text(JobDescription.lastUpdate(updatedAt, now: timeline.date))
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+            }
             Spacer()
             if let rows = cluster.rows {
                 if let error = cluster.error {
@@ -54,6 +62,7 @@ private struct ClusterHeader: View {
                         .help(error)
                 } else {
                     Text(JobCounts(rows).text)
+                        .fixedSize()
                 }
             }
         }

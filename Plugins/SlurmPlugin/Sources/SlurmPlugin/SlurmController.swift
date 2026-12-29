@@ -18,6 +18,7 @@ final class SlurmController {
     }
     var showsPill: Bool
     var announcesChanges: Bool
+    var showsLastUpdate: Bool
     var isScreenVisible = false {
         didSet {
             guard isScreenVisible != oldValue else { return }
@@ -47,6 +48,7 @@ final class SlurmController {
         awayInterval: TimeInterval = 300,
         showsPill: Bool = true,
         announcesChanges: Bool = true,
+        showsLastUpdate: Bool = true,
         client: any SlurmClient,
         networkUpdates: @escaping NetworkUpdates = NetworkStatus.updates,
         awayUpdates: @escaping AwayUpdates = UserPresence.awayUpdates,
@@ -57,6 +59,7 @@ final class SlurmController {
         self.awayInterval = awayInterval
         self.showsPill = showsPill
         self.announcesChanges = announcesChanges
+        self.showsLastUpdate = showsLastUpdate
         self.client = client
         self.networkUpdates = networkUpdates
         self.awayUpdates = awayUpdates

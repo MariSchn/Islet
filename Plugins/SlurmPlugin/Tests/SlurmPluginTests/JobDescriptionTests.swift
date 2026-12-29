@@ -34,4 +34,10 @@ struct JobDescriptionTests {
         #expect(describe(job("41", .cancelled, end: 60)).details == "41 · normal · 1 node · Cancelled")
         #expect(describe(job("41", .ended, start: 0)).details == "41 · normal · 1 node · Result unknown")
     }
+
+    @Test(arguments: [(0, "just now"), (4, "just now"), (8, "8s ago"), (125, "2m ago"), (7300, "2h ago")])
+    func theLastUpdateCountsTheSeconds(age: TimeInterval, text: String) {
+        let now = Date.now
+        #expect(JobDescription.lastUpdate(now - age, now: now) == "Updated \(text)")
+    }
 }

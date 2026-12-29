@@ -75,6 +75,7 @@ struct SlurmPluginTests {
         controller.awayInterval = 90
         controller.showsPill = false
         controller.announcesChanges = false
+        controller.showsLastUpdate = false
         try await waitUntil { entry.context.contentSize == SlurmPlugin.contentSize(forRowCounts: [1]) && controller.seenUntil == ["cluster": date(0)] }
         await registry.deactivateAll()
 
@@ -86,6 +87,7 @@ struct SlurmPluginTests {
         #expect(restored.awayInterval == 90)
         #expect(!restored.showsPill)
         #expect(!restored.announcesChanges)
+        #expect(!restored.showsLastUpdate)
         try await waitUntil { restored.clusters[0].rows != nil }
         #expect(restored.clusters[0].rows?.map(\.isNew) == [true, false])
         #expect(restored.clusters[0].rows?.map(\.job.id) == ["42", "41"])

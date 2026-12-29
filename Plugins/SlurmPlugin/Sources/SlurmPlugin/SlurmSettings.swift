@@ -54,6 +54,12 @@ struct SlurmSettings: View {
         } header: {
             Text("Collapsed Notch")
         }
+
+        Section {
+            Toggle("Show when your jobs were last updated", isOn: $controller.showsLastUpdate)
+        } header: {
+            Text("Job List")
+        }
     }
 
     private func addOtherHost() {

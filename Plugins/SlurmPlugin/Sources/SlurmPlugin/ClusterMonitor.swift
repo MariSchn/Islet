@@ -16,6 +16,8 @@ final class ClusterMonitor: Identifiable {
     let host: String
     /// `nil` until the cluster has answered once.
     private(set) var rows: [JobRow]?
+    /// When the rows were last up to date, by the clock of the Mac.
+    private(set) var updatedAt: Date?
     /// Why the last check failed.
     private(set) var error: String?
     /// Up to when the user has seen the results, by the clock of the cluster.
@@ -39,7 +41,6 @@ final class ClusterMonitor: Identifiable {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var lastCheck: Date?
-    @ObservationIgnored private var lastSuccess: Date?
     /// Up to when no result is missing, by the clock of the cluster.
     @ObservationIgnored private var historyUntil: Date?
     /// When to ask for the history again after it failed or lacked a result.
@@ -109,10 +110,11 @@ final class ClusterMonitor: Identifiable {
         defer { isChecking = false }
         do {
             let queue = try await client.ask(.queue, on: host)
+            let queueArrival = now()
             let history = needsHistory(after: queue) ? await history(after: queue) : []
             guard !Task.isCancelled else { return }
             update(with: queue, history: history)
-            lastSuccess = now()
+            updatedAt = queueArrival
             failures = 0
             error = nil
         } catch {
@@ -126,7 +128,7 @@ final class ClusterMonitor: Identifiable {
 
     private func needsHistory(after queue: SlurmReply) -> Bool {
         if let historyRetry { return now() >= historyRetry }
-        guard let lastSuccess, now().timeIntervalSince(lastSuccess) <= Self.maxGap else { return true }
+        guard let updatedAt, now().timeIntervalSince(updatedAt) <= Self.maxGap else { return true }
         return isMissingResults(from: queue.jobs)
     }
 

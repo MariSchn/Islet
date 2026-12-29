@@ -30,14 +30,18 @@ struct JobDescription {
         self.details = details.joined(separator: " · ")
     }
 
+    static func lastUpdate(_ date: Date, now: Date) -> String {
+        "Updated \(age(of: date, now: now, justNow: 5))"
+    }
+
     private static func duration(from start: Date?, to end: Date?) -> String? {
         guard let start, let end else { return nil }
         return Duration.seconds(max(end.timeIntervalSince(start), 0))
             .formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))
     }
 
-    private static func age(of date: Date, now: Date) -> String {
-        guard now.timeIntervalSince(date) >= 60 else { return "just now" }
+    private static func age(of date: Date, now: Date, justNow: TimeInterval = 60) -> String {
+        guard now.timeIntervalSince(date) >= justNow else { return "just now" }
         let style = Date.RelativeFormatStyle(presentation: .numeric, unitsStyle: .narrow)
         return date.formatted(style)
     }

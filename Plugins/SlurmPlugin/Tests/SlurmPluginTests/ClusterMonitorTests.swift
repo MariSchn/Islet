@@ -195,6 +195,7 @@ struct ClusterMonitorTests {
         #expect(monitor.pause == 15)
 
         client.setQueue(.failure(.timedOut))
+        clock.now = date(100)
         var pauses: [TimeInterval] = []
         for _ in 0..<6 {
             await monitor.check()
@@ -203,6 +204,7 @@ struct ClusterMonitorTests {
         #expect(pauses == [60, 120, 240, 480, 900, 900])
         #expect(monitor.error == SlurmError.timedOut.localizedDescription)
         #expect(monitor.rows?.map(\.job.id) == ["41"])
+        #expect(monitor.updatedAt == date(0))
         monitor.interval = 3600
         #expect(monitor.pause == 3600)
 
@@ -210,6 +212,7 @@ struct ClusterMonitorTests {
         monitor.interval = 15
         await monitor.check()
         #expect(monitor.error == nil)
+        #expect(monitor.updatedAt == date(100))
         #expect(monitor.pause == 15)
     }
 

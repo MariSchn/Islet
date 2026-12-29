@@ -27,6 +27,7 @@ public final class SlurmPlugin: IsletPlugin {
     private static let awayIntervalKey = "awayInterval"
     private static let showsPillKey = "showsPill"
     private static let announcesChangesKey = "announcesChanges"
+    private static let showsLastUpdateKey = "showsLastUpdate"
 
     let controller: SlurmController
 
@@ -43,6 +44,7 @@ public final class SlurmPlugin: IsletPlugin {
             awayInterval: settings.value(forKey: Self.awayIntervalKey) ?? 300,
             showsPill: settings.value(forKey: Self.showsPillKey) ?? true,
             announcesChanges: settings.value(forKey: Self.announcesChangesKey) ?? true,
+            showsLastUpdate: settings.value(forKey: Self.showsLastUpdateKey) ?? true,
             client: client,
             networkUpdates: networkUpdates,
             awayUpdates: awayUpdates,
@@ -57,6 +59,7 @@ public final class SlurmPlugin: IsletPlugin {
         context.observe({ controller.awayInterval }) { settings.set($0, forKey: Self.awayIntervalKey) }
         context.observe({ controller.showsPill }) { settings.set($0, forKey: Self.showsPillKey) }
         context.observe({ controller.announcesChanges }) { settings.set($0, forKey: Self.announcesChangesKey) }
+        context.observe({ controller.showsLastUpdate }) { settings.set($0, forKey: Self.showsLastUpdateKey) }
         context.observe({ [unowned context] in context.isScreenVisible }) { controller.isScreenVisible = $0 }
     }
 
