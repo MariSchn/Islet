@@ -82,7 +82,8 @@ extension AgentSession.Agent {
                 installationFolder: ".cursor",
                 hookFolder: ".cursor",
                 hookFile: "hooks.json",
-                hooks: .flat(["sessionStart": "SessionStart", "sessionEnd": "SessionEnd", "beforeSubmitPrompt": "UserPromptSubmit", "preToolUse": "PreToolUse", "postToolUse": "PostToolUse", "postToolUseFailure": "PostToolUseFailure", "subagentStart": "SubagentStart", "stop": "Stop"]),
+                // Cursor waits for `sessionEnd` hooks when it closes a window or changes its workspace, but can't run them anymore by then.
+                hooks: .flat(["sessionStart": "SessionStart", "beforeSubmitPrompt": "UserPromptSubmit", "preToolUse": "PreToolUse", "postToolUse": "PostToolUse", "postToolUseFailure": "PostToolUseFailure", "subagentStart": "SubagentStart", "stop": "Stop"]),
                 settingsNote: "Cursor's approval prompts don't reach Islet, so answer them in Cursor."
             )
         case .pi:
