@@ -9,6 +9,7 @@ import MediaPlugin
 import os
 import ScriptsPlugin
 import ShelfPlugin
+import SlurmPlugin
 import SystemMonitorPlugin
 import TimerPlugin
 
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemMonitorPlugin.self,
         DownloadsPlugin.self,
         ScriptsPlugin.self,
+        SlurmPlugin.self,
     ]
     private static let terminationTimeout: Duration = .seconds(2)
     private static let sourceURL = URL(string: "https://github.com/MariSchn/Islet")!

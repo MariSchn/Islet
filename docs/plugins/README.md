@@ -34,6 +34,7 @@ All built-in plugins live in `Plugins/` and use only the public `IsletCore` API,
 - `AgentsPlugin`: a local server started in `activate()`, a pill and content size derived from its session store, a ring pill, announcements driven by `context.observe`, bundled resources (`Bundle.module`) and a large settings pane.
 - `GitHubPlugin`: running a command-line tool (`gh`) with `ProcessRunner`, polling that speeds up while the screen is visible and backs off after failures, pausing while `NetworkStatus` reports no network, a ring pill derived from the fetched data with a setting to hide it, announcements computed by a pure function that compares the previous and the new data, and a stubbed client in tests registered through `register(manifest:make:)`.
 - `DownloadsPlugin`: watching files of other apps with `Progress.addSubscriber(forFileURL:withPublishingHandler:)` and a `DispatchSource` on a folder, both started in `activate()` and stopped in `deactivate()`, a ring pill derived from its monitor, announcements driven by `context.observe`, and a test that registers the plugin with `register(manifest:make:)` to point it at a temporary folder.
+- `SlurmPlugin`: a plugin that is off by default (`isEnabledByDefault: false`), commands on other machines with `ssh` and `ProcessRunner`, polling that slows down while nobody uses the Mac, results that stay in the pill until the user has seen them (`context.isScreenVisible`), and tests that run the real remote command in a local shell against a simulated cluster (`Resources/fake-slurm`).
 
 ## Checklist for a new plugin
 

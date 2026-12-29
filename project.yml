@@ -30,6 +30,8 @@ packages:
     path: Plugins/DownloadsPlugin
   ScriptsPlugin:
     path: Plugins/ScriptsPlugin
+  SlurmPlugin:
+    path: Plugins/SlurmPlugin
 targets:
   Islet:
     type: application
@@ -49,6 +51,7 @@ targets:
       - package: SystemMonitorPlugin
       - package: DownloadsPlugin
       - package: ScriptsPlugin
+      - package: SlurmPlugin
     info:
       path: App/Info.plist
       properties:
@@ -98,3 +101,4 @@ schemes:
         - package: SystemMonitorPlugin/SystemMonitorPluginTests
         - package: DownloadsPlugin/DownloadsPluginTests
         - package: ScriptsPlugin/ScriptsPluginTests
+        - package: SlurmPlugin/SlurmPluginTests
