@@ -35,18 +35,39 @@ struct SlurmPluginTests {
         #expect(SlurmPlugin.contentSize(forRowCounts: [500]).height == 2 * SlurmPlugin.contentPadding + SlurmPlugin.maxListHeight)
     }
 
+    private func register(in harness: Harness, client: any SlurmClient) async throws -> (PluginRegistry, PluginEntry, SlurmController) {
+        let registry = harness.makeRegistry()
+        let entry = try await registry.register(manifest: SlurmPlugin.manifest) {
+            SlurmPlugin(context: $0, client: client, networkUpdates: neverUpdates, awayUpdates: neverUpdates)
+        }
+        return (registry, entry, try #require(entry.plugin as? SlurmPlugin).controller)
+    }
+
+    @Test func showsAndAnnouncesResultsUntilTheScreenCloses() async throws {
+        let harness = Harness()
+        harness.defaults.set(["cluster"], forKey: "plugin.islet.slurm.hosts")
+        let client = StubSlurmClient(queue: .success(reply([job("41", .running)])))
+        let (registry, entry, controller) = try await register(in: harness, client: client)
+        await registry.setEnabled(true, for: entry.id)
+        try await waitUntil { entry.context.pillStatus?.priority == .ambient }
+
+        client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), end: 50)])))
+        await controller.clusters[0].check()
+        #expect(entry.context.announcement?.text == "Failed: train")
+        try await waitUntil { entry.context.pillStatus?.priority == .attention }
+
+        registry.setNotchExpanded(true, by: harness)
+        try await waitUntil { controller.isScreenVisible }
+        registry.setNotchExpanded(false, by: harness)
+        try await waitUntil { entry.context.pillStatus == nil }
+        await registry.setEnabled(false, for: entry.id)
+        #expect(client.disconnected == ["cluster"])
+    }
+
     @Test func remembersTheSettingsAndWhatTheUserHasSeen() async throws {
         let harness = Harness()
         let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .failed("Failed"), start: -60, end: -10)])))
-        func register() async throws -> (PluginRegistry, PluginEntry, SlurmController) {
-            let registry = harness.makeRegistry()
-            let entry = try await registry.register(manifest: SlurmPlugin.manifest) {
-                SlurmPlugin(context: $0, client: client, networkUpdates: neverUpdates, awayUpdates: neverUpdates)
-            }
-            return (registry, entry, try #require(entry.plugin as? SlurmPlugin).controller)
-        }
-
-        let (registry, entry, controller) = try await register()
+        let (registry, entry, controller) = try await register(in: harness, client: client)
         #expect(client.queries.isEmpty)
         await registry.setEnabled(true, for: entry.id)
         controller.add("cluster")
@@ -59,7 +80,7 @@ struct SlurmPluginTests {
 
         client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), start: -60, end: -10), job("42", .completed, start: 0, end: 30)])))
         try await waitUntil { harness.defaults.object(forKey: "plugin.islet.slurm.seenUntil") != nil }
-        let (nextRegistry, _, restored) = try await register()
+        let (nextRegistry, _, restored) = try await register(in: harness, client: client)
         #expect(restored.hosts == ["cluster"])
         #expect(restored.activeInterval == 5)
         #expect(restored.awayInterval == 90)

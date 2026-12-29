@@ -6,10 +6,12 @@ import os
 @MainActor
 @Observable
 final class ClusterMonitor: Identifiable {
-    /// The queue lists ended jobs only for a few minutes, so after a longer gap Islet also asks for the history.
-    private static let maxGap: TimeInterval = 60
+    /// The queue usually lists ended jobs for five minutes, so after a longer gap Islet also asks for the history.
+    private static let maxGap: TimeInterval = 200
     private static let resultAge: TimeInterval = 24 * 60 * 60
     private static let maxHistory: TimeInterval = 14 * 24 * 60 * 60
+    /// Slurm can record a result a little late.
+    private static let historyOverlap: TimeInterval = 300
 
     let host: String
     /// `nil` until the cluster has answered once.
@@ -38,6 +40,11 @@ final class ClusterMonitor: Identifiable {
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var lastCheck: Date?
     @ObservationIgnored private var lastSuccess: Date?
+    /// Up to when no result is missing, by the clock of the cluster.
+    @ObservationIgnored private var historyUntil: Date?
+    /// When to ask for the history again after it failed or lacked a result.
+    @ObservationIgnored private var historyRetry: Date?
+    @ObservationIgnored private var historyFailures = 0
 
     init(
         host: String,
@@ -59,8 +66,11 @@ final class ClusterMonitor: Identifiable {
 
     /// The time between two checks, longer after failures.
     var pause: TimeInterval {
-        guard failures > 0 else { return interval }
-        return max(interval, min(60 * pow(2, Double(failures - 1)), 900))
+        failures == 0 ? interval : max(interval, Self.backOff(after: failures))
+    }
+
+    private static func backOff(after failures: Int) -> TimeInterval {
+        min(60 * pow(2, Double(failures - 1)), 900)
     }
 
     /// Whether the cluster stopped answering while jobs were active. One failed check can be a short interruption.
@@ -88,7 +98,8 @@ final class ClusterMonitor: Identifiable {
 
     func markSeen() {
         guard let repliedAt else { return }
-        seenUntil = repliedAt
+        // Nobody has seen the results that the history still lacks.
+        if historyRetry == nil { seenUntil = repliedAt }
         newResults = []
         rows = JobRow.rows(for: jobs, new: [])
     }
@@ -98,7 +109,7 @@ final class ClusterMonitor: Identifiable {
         defer { isChecking = false }
         do {
             let queue = try await client.ask(.queue, on: host)
-            let history = needsHistory(after: queue) ? try await history(at: queue.date) : []
+            let history = needsHistory(after: queue) ? await history(after: queue) : []
             guard !Task.isCancelled else { return }
             update(with: queue, history: history)
             lastSuccess = now()
@@ -114,21 +125,36 @@ final class ClusterMonitor: Identifiable {
     }
 
     private func needsHistory(after queue: SlurmReply) -> Bool {
+        if let historyRetry { return now() >= historyRetry }
         guard let lastSuccess, now().timeIntervalSince(lastSuccess) <= Self.maxGap else { return true }
-        let listed = Set(queue.jobs.map(\.id))
-        return jobs.contains { $0.isActive && !$0.isTaskRange && !listed.contains($0.id) }
+        return isMissingResults(from: queue.jobs)
     }
 
-    private func history(at date: Date) async throws -> [SlurmJob] {
-        let unseen = seenUntil.map { date.timeIntervalSince($0) } ?? 0
+    /// Whether a known job is neither in the queue nor has a result.
+    private func isMissingResults(from listed: [SlurmJob]) -> Bool {
+        let ids = Set(listed.map(\.id))
+        return jobs.contains { ($0.isActive && !$0.isTaskRange || $0.state == .ended) && !ids.contains($0.id) }
+    }
+
+    /// The results from the accounting, which some clusters don't have.
+    private func history(after queue: SlurmReply) async -> [SlurmJob] {
+        let start = historyUntil?.addingTimeInterval(-Self.historyOverlap) ?? min(seenUntil ?? queue.date, queue.date.addingTimeInterval(-Self.resultAge))
+        var results: [SlurmJob] = []
         do {
-            return try await client.ask(.history(seconds: Int(min(max(unseen, Self.resultAge), Self.maxHistory))), on: host).jobs
-        } catch SlurmError.commandFailed(let message) {
-            logger.notice("This cluster has no history: \(message, privacy: .private)")
-        } catch SlurmError.slurmMissing {
-            logger.notice("This cluster has no history")
+            results = try await client.ask(.history(seconds: Int(min(queue.date.timeIntervalSince(start), Self.maxHistory))), on: host).jobs.filter { !$0.isActive }
+            if !isMissingResults(from: queue.jobs + results) {
+                historyUntil = queue.date
+                historyRetry = nil
+                historyFailures = 0
+                return results
+            }
+        } catch {
+            guard !Task.isCancelled else { return [] }
+            logger.notice("Reading the history of a cluster failed: \(error.localizedDescription, privacy: .private)")
         }
-        return []
+        historyFailures += 1
+        historyRetry = now().addingTimeInterval(Self.backOff(after: historyFailures))
+        return results
     }
 
     private func update(with queue: SlurmReply, history: [SlurmJob]) {
@@ -153,9 +179,12 @@ final class ClusterMonitor: Identifiable {
         }
 
         let new = results.values.filter { job in
-            job.state != .cancelled && previous[job.id]?.isActive ?? ((job.end ?? .distantPast) > seenUntil)
+            guard job.state != .cancelled else { return false }
+            guard let known = previous[job.id] else { return (job.end ?? .distantPast) > seenUntil }
+            // The history can have the result of a job that ended earlier.
+            return known.isActive || known.state == .ended && job.state != .ended
         }.map(\.id)
-        newResults = newResults.filter { results[$0] != nil }.union(new)
+        newResults = newResults.union(new).filter { results[$0].map { $0.state != .cancelled } ?? false }
         let recent = results.values.filter { job in
             newResults.contains(job.id) || (job.end ?? .distantPast) > queue.date.addingTimeInterval(-Self.resultAge)
         }

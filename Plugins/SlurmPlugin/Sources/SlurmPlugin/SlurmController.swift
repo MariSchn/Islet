@@ -129,7 +129,7 @@ final class SlurmController {
     }
 
     private var interval: TimeInterval {
-        max(isAway ? awayInterval : activeInterval, 1)
+        min(max(isAway ? awayInterval : activeInterval, 1), 1_000_000)
     }
 
     private func updateIntervals() {

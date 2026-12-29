@@ -60,7 +60,7 @@ extension SlurmJob.State {
     init?(slurmState: Substring) {
         // `sacct` adds who cancelled a job: `CANCELLED by 1000`.
         switch slurmState.prefix(while: { $0 != " " }) {
-        case "PENDING", "REQUEUED", "REQUEUE_HOLD", "REQUEUE_FED", "RESV_DEL_HOLD", "SPECIAL_EXIT": self = .queued
+        case "PENDING", "EXPEDITING", "REQUEUED", "REQUEUE_HOLD", "REQUEUE_FED", "RESV_DEL_HOLD", "SPECIAL_EXIT": self = .queued
         case "COMPLETED": self = .completed
         case "CANCELLED": self = .cancelled
         case "FAILED", "LAUNCH_FAILED", "RECONFIG_FAIL": self = .failed("Failed")

@@ -105,6 +105,10 @@ func reply(at seconds: Int = 0, _ jobs: [SlurmJob] = []) -> SlurmReply {
     SlurmReply(date: date(seconds), jobs: jobs)
 }
 
+func reply(_ jobs: [SlurmJob]) -> SlurmReply {
+    reply(at: 0, jobs)
+}
+
 func job(_ id: String, _ state: SlurmJob.State, start: Int? = nil, end: Int? = nil, name: String = "train", reason: String? = nil) -> SlurmJob {
     SlurmJob(id: id, name: name, state: state, start: start.map(date), end: end.map(date), nodes: "1", partition: "normal", reason: reason)
 }

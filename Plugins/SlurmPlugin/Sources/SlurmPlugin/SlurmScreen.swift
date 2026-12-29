@@ -102,6 +102,7 @@ private struct JobRowView: View {
                 Image(systemName: symbol)
                     .foregroundStyle(color)
                     .frame(width: 16)
+                    .accessibilityLabel(stateName)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.job.name)
                         .font(.system(size: 13, weight: .medium))
@@ -123,6 +124,17 @@ private struct JobRowView: View {
         }
         .help(row.job.name)
         .accessibilityElement(children: .combine)
+    }
+
+    private var stateName: String {
+        switch row.job.state {
+        case .queued: "Queued"
+        case .running: "Running"
+        case .completed: "Finished"
+        case .cancelled: "Cancelled"
+        case .failed: "Failed"
+        case .ended: "Ended"
+        }
     }
 
     private var symbol: String {

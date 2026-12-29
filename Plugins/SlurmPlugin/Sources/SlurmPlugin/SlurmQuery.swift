@@ -16,10 +16,10 @@ enum SlurmQuery: Sendable, Equatable {
     /// The login shell can be any shell, so the command is one line without `'`, `!` and `\` inside the quotes.
     var command: String {
         let query = switch self {
-        case .queue: #"squeue -h -t all -u "$(id -un)" -o "%r|%i|%T|%S|%e|%D|%P|%j""#
+        case .queue: #"squeue -h -a -t all -u "$(id -un)" -o "%r|%i|%T|%S|%e|%D|%P|%j""#
         case .history(let seconds): "sacct -X -n -P -S now-\(seconds)seconds -o JobID,State,Start,End,NNodes,Partition,JobName"
         }
-        return #"sh -c 'command -v squeue >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1; export SLURM_TIME_FORMAT=%s SLURM_BITSTR_LEN=0; echo "islet $(date +%s)"; \#(query)'"#
+        return #"sh -c 'command -v squeue >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1; export SLURM_TIME_FORMAT=%s SLURM_BITSTR_LEN=0; echo; echo "islet $(date +%s)"; \#(query)'"#
     }
 
     /// `nil` if the command didn't run. Startup files of the shell can print something before it.

@@ -66,6 +66,7 @@ targets:
         SUEnableAutomaticChecks: true
         NSAppleEventsUsageDescription: Islet controls your music player to show what's playing, and your terminal to bring an agent's session to the front.
         NSCalendarsFullAccessUsageDescription: Islet shows your upcoming events in the notch.
+        NSLocalNetworkUsageDescription: Islet connects to the Slurm clusters that you add, to show your jobs in the notch.
         NSDownloadsFolderUsageDescription: Islet shows the progress of your downloads in the notch and lists recent downloads so you can drag them elsewhere.
     settings:
       base:

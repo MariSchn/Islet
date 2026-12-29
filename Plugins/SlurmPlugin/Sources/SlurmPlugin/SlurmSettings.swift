@@ -113,7 +113,8 @@ private struct IntervalField: View {
     private var value: Binding<Double> {
         Binding(
             get: { seconds / unitLength },
-            set: { seconds = min(max($0 * unitLength, 1), 1_000_000) }
+            // Called on every key press, so any limit here would get in the way of typing "0.5".
+            set: { if $0.isFinite, $0 >= 0 { seconds = $0 * unitLength } }
         )
     }
 }

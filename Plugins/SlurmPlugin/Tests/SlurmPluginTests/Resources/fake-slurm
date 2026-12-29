@@ -5,8 +5,8 @@
 #   id|submitted|started|seconds|limit|result|nodes|partition|reason|name
 #
 # `submitted` and `started` are in seconds since 1970. A job without `started` stays queued, or is cancelled after `seconds`.
-# Tasks of a job array have an ID such as 42_1. A file `now` with a time stops the clock, and `squeue.error` or `sacct.error`
-# with a message makes that command fail.
+# Tasks of a job array have an ID such as 42_1, and `squeue` lists the partition `hidden` only with `-a`. A file `now` with a
+# time stops the clock, and `squeue.error` or `sacct.error` with a message makes that command fail.
 folder=$(dirname "$0")
 tool=$(basename "$0")
 now=$(cat "$folder/now" 2>/dev/null || /bin/date +%s)
@@ -18,15 +18,21 @@ if [ -f "$folder/$tool.error" ]; then
   cat "$folder/$tool.error" >&2
   exit 1
 fi
+options=
 while [ $# -gt 0 ]; do
+  options="$options $1"
   case "$1" in
     -o) format=$2; shift ;;
     -S) since=${2#now-}; since=${since%seconds}; shift ;;
-    -t|-u) shift ;;
+    -t) options="$options $2"; shift ;;
+    -u) shift ;;
   esac
   shift
 done
-awk -F '|' -v tool="$tool" -v now="$now" -v format="$format" -v since="$since" -v time_format="$SLURM_TIME_FORMAT" '
+awk -F '|' -v tool="$tool" -v now="$now" -v format="$format" -v since="$since" -v options="$options " -v time_format="$SLURM_TIME_FORMAT" '
+function has(option) {
+  return index(options, " " option " ") > 0
+}
 function time(seconds) {
   if (seconds == "") return tool == "sacct" ? "Unknown" : "N/A"
   return time_format == "%s" ? seconds : "Tomorr 00:45"
@@ -51,8 +57,9 @@ function close_range(array) {
 {
   ended = $3 == "" ? ($6 == "CANCELLED" ? $2 + $4 : "") : $3 + $4
   state = ended != "" && now >= ended ? $6 : $3 != "" && now >= $3 ? "RUNNING" : "PENDING"
-  if (state == $6 && tool == "squeue" && now >= ended + 300) next
+  if (state == $6 && tool == "squeue" && (!has("-t all") || now >= ended + 300)) next
   if (state == $6 && tool == "sacct" && ended < now - since) next
+  if (tool == "squeue" && $8 == "hidden" && !has("-a")) next
   if (state == $6 && tool == "sacct" && state == "CANCELLED") state = "CANCELLED by 1000"
   end = state == "PENDING" || state == "RUNNING" ? (tool == "sacct" || $3 == "" ? "" : $3 + $5) : ended
   start = state == "PENDING" && tool == "sacct" ? "" : $3
@@ -66,6 +73,8 @@ function close_range(array) {
   value["P"] = value["Partition"] = $8
   value["r"] = state == "PENDING" ? $9 : "None"
   value["j"] = value["JobName"] = name
+  if (tool == "sacct" && !has("-X")) print show($1 ".batch")
+  if (tool == "squeue" && !has("-u")) print show("9" $1)
   if (state != "PENDING" || split($1, parts, "_") < 2) {
     print show($1)
     next

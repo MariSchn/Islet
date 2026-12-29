@@ -39,7 +39,7 @@ struct JobChange: Sendable, Equatable {
             if hasEnded, let finished = results.first {
                 return JobChange(kind: .finished, job: finished)
             }
-            if let running = tasks.first(where: { $0.state == .running }), !before.isEmpty, before.allSatisfy({ $0.state == .queued }) {
+            if let running = tasks.first(where: { $0.state == .running }), before.allSatisfy({ $0.state == .queued }) {
                 return JobChange(kind: .started, job: running)
             }
             return nil

@@ -28,7 +28,7 @@ struct ClusterMonitorTests {
     @Test func followsAJobUntilItsResult() async throws {
         let cluster = try FakeCluster(jobs: ["41|\(start)|\(start + 60)|300|3600|OUT_OF_MEMORY|1|normal|Priority|train"], time: start)
         var announced: [String] = []
-        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, socketFolder: cluster.folder)) { announced += $0.compactMap { JobChange.announcement(for: [$0])?.text } }
+        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, folder: cluster.folder)) { announced += $0.compactMap { JobChange.announcement(for: [$0])?.text } }
 
         #expect(try await follow(cluster, with: monitor, at: 0) == ["41 ×1 queued"])
         #expect(announced.isEmpty)
@@ -52,7 +52,7 @@ struct ClusterMonitorTests {
             "42_\(task)|\(start)|\(start + 100 * (task + 1))|100|3600|\(task == 1 || task == 2 ? "FAILED" : "COMPLETED")|1|normal|JobArrayTaskLimit|sweep"
         }, time: start)
         var announced: [String] = []
-        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, socketFolder: cluster.folder)) { announced += $0.compactMap { JobChange.announcement(for: [$0])?.text } }
+        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, folder: cluster.folder)) { announced += $0.compactMap { JobChange.announcement(for: [$0])?.text } }
 
         #expect(try await follow(cluster, with: monitor, at: 0) == ["42_[0-3] ×4 queued"])
         #expect(try await follow(cluster, with: monitor, at: 100) == ["42_0 ×1 running", "42_[1-3] ×3 queued"])
@@ -71,63 +71,95 @@ struct ClusterMonitorTests {
             "42|\(start + 1000)|\(start + 1000)|600|3600|TIMEOUT|1|normal|Priority|unknown",
         ], time: start)
         var announced: [JobChange] = []
-        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, socketFolder: cluster.folder)) { announced = $0 }
+        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, folder: cluster.folder)) { announced = $0 }
         _ = try await follow(cluster, with: monitor, at: 0)
 
         #expect(try await follow(cluster, with: monitor, at: 7200) == ["42 ×1 failed(\"Time limit reached\") new", "41 ×1 completed new"])
         #expect(JobChange.announcement(for: announced)?.text == "1 failed, 1 finished")
     }
 
-    @Test func withoutAHistoryTheResultIsUnknown() async throws {
-        let cluster = try FakeCluster(jobs: ["41|\(start)|\(start)|600|3600|COMPLETED|1|normal|Priority|train"], time: start)
+    @Test func aResultIsUnknownUntilTheHistoryHasIt() async throws {
+        let cluster = try FakeCluster(jobs: ["41|\(start)|\(start)|600|3600|FAILED|1|normal|Priority|train"], time: start)
         try cluster.write("Slurm accounting storage is disabled\n", to: "sacct.error")
         var announced: [JobChange] = []
-        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, socketFolder: cluster.folder)) { announced = $0 }
+        let monitor = makeMonitor(SSHSlurmClient(runner: cluster, folder: cluster.folder)) { announced += $0 }
         #expect(try await follow(cluster, with: monitor, at: 0) == ["41 ×1 running"])
         #expect(try await follow(cluster, with: monitor, at: 7200) == ["41 ×1 ended new"])
+        #expect(announced.map(\.kind) == [.ended])
         #expect(JobChange.announcement(for: announced)?.text == "Ended: train")
+        monitor.markSeen()
+
+        try FileManager.default.removeItem(at: cluster.folder.appending(path: "sacct.error"))
+        #expect(try await follow(cluster, with: monitor, at: 7215) == ["41 ×1 ended"])
+        #expect(try await follow(cluster, with: monitor, at: 7500) == ["41 ×1 failed(\"Failed\") new"])
+        #expect(announced.map(\.kind) == [.ended, .failed])
+    }
+
+    @Test func aLookDoesNotCoverResultsThatAreStillMissing() async {
+        let client = StubSlurmClient()
+        var announced: [JobChange] = []
+        let monitor = makeMonitor(client) { announced += $0 }
+        await monitor.check()
+
+        // A job started and failed while the Mac was asleep.
+        clock.now = date(3600)
+        client.setQueue(.success(reply(at: 3600)))
+        client.setHistory(.failure(.timedOut))
+        await monitor.check()
+        monitor.markSeen()
+        #expect(monitor.seenUntil == date(0))
+
+        clock.now = date(3660)
+        client.setHistory(.success(reply([job("41", .failed("Failed"), end: 1800)])))
+        await monitor.check()
+        #expect(monitor.rows?.map(\.isNew) == [true])
+        #expect(announced.map(\.kind) == [.failed])
+        monitor.markSeen()
+        #expect(monitor.seenUntil == date(3600))
     }
 
     @Test func afterALaunchOnlyResultsSinceTheLastLookAreNew() async throws {
-        let jobs = [job("41", .completed, start: -900, end: -600), job("42", .failed("Failed"), start: -900, end: -100)]
-        let client = StubSlurmClient(history: .success(reply(jobs)))
-        var announcements = 0
-        let monitor = makeMonitor(client, seenUntil: date(-300)) { _ in announcements += 1 }
+        let jobs = [job("41", .completed, start: -900, end: -600), job("42", .failed("Failed"), start: -900, end: -100), job("43", .running)]
+        let client = StubSlurmClient(queue: .success(reply(Array(jobs.suffix(1)))), history: .success(reply(jobs)))
+        var announced: [JobChange] = []
+        let monitor = makeMonitor(client, seenUntil: date(-300)) { announced += $0 }
         await monitor.check()
-        #expect(monitor.rows?.map(\.isNew) == [true, false])
-        #expect(monitor.rows?.map(\.job.id) == ["42", "41"])
+        #expect(monitor.rows?.map(\.isNew) == [true, false, false])
+        #expect(monitor.rows?.map(\.job.id) == ["42", "43", "41"])
         #expect(monitor.seenUntil == date(-300))
+        #expect(announced.isEmpty)
 
         // Everything that happened before a cluster was added is old.
         let added = makeMonitor(client)
         await added.check()
-        #expect(added.rows?.map(\.isNew) == [false, false])
+        #expect(added.rows?.map(\.isNew) == [false, false, false])
         #expect(added.seenUntil == date(0))
     }
 
     @Test func asksForTheHistoryOnlyWhenTheQueueIsNotEnough() async {
-        let client = StubSlurmClient(queue: .success(reply([job("41", .running), job("42_[0-3]", .queued)])))
+        let client = StubSlurmClient()
         let monitor = makeMonitor(client, seenUntil: date(-3 * 24 * 3600))
-        await monitor.check()
-        #expect(client.queries == [.queue, .history(seconds: 3 * 24 * 3600)])
-
-        clock.now = date(15)
-        client.setQueue(.success(reply(at: 15, [job("41", .running), job("42_0", .running), job("42_1", .running)])))
-        await monitor.check()
-        #expect(client.queries.count == 3)
-
-        clock.now = date(30)
-        client.setQueue(.success(reply(at: 30, [job("42_0", .running), job("42_1", .running)])))
-        await monitor.check()
-        #expect(client.queries.count == 5)
-
-        clock.now = date(120)
-        await monitor.check()
-        #expect(client.queries.count == 7)
-        monitor.markSeen()
-        clock.now = date(240)
-        await monitor.check()
-        #expect(client.queries.last == .history(seconds: 24 * 3600))
+        func queries(at seconds: Int, _ jobs: [SlurmJob]) async -> [SlurmQuery] {
+            let count = client.queries.count
+            clock.now = date(seconds)
+            client.setQueue(.success(reply(at: seconds, jobs)))
+            await monitor.check()
+            return Array(client.queries.dropFirst(count))
+        }
+        let tasks = [job("42_0", .running), job("42_1", .running)]
+        #expect(await queries(at: 0, [job("41", .running), job("42_[0-3]", .queued)]) == [.queue, .history(seconds: 3 * 24 * 3600)])
+        #expect(await queries(at: 15, [job("41", .running)] + tasks) == [.queue])
+        // A job has left the queue. Its result is recorded a little later.
+        client.setHistory(.success(reply([job("41", .running)])))
+        #expect(await queries(at: 30, tasks) == [.queue, .history(seconds: 330)])
+        #expect(monitor.rows?.map(\.job.state) == [.ended, .running])
+        #expect(await queries(at: 45, tasks) == [.queue])
+        client.setHistory(.success(reply([job("41", .completed, end: 20)])))
+        #expect(await queries(at: 90, tasks) == [.queue, .history(seconds: 390)])
+        #expect(monitor.rows?.map(\.job.state) == [.completed, .running])
+        // The queue still lists what ended within three minutes, but not within five.
+        #expect(await queries(at: 270, tasks) == [.queue])
+        #expect(await queries(at: 570, tasks) == [.queue, .history(seconds: 780)])
     }
 
     @Test func aRequeuedJobIsNoLongerAResult() async {
@@ -181,20 +213,28 @@ struct ClusterMonitorTests {
         #expect(monitor.pause == 15)
     }
 
-    @Test func aLostConnectionWhileReadingTheHistoryIsNotAResult() async {
-        let client = StubSlurmClient(queue: .success(reply([job("41", .running)])))
-        let monitor = makeMonitor(client)
-        await monitor.check()
-        client.setQueue(.success(reply(at: 10)))
-        client.setHistory(.failure(.connectionFailed("Broken pipe")))
-        await monitor.check()
-        #expect(monitor.error == "Broken pipe")
+    @Test func aHistoryThatDoesNotAnswerDoesNotHideTheQueue() async {
+        let client = StubSlurmClient(history: .failure(.timedOut))
+        let monitor = makeMonitor(client, interval: 15)
+        for seconds in stride(from: 0, through: 900, by: 15) {
+            clock.now = date(seconds)
+            client.setQueue(.success(reply(at: seconds, [job("41", .running)])))
+            await monitor.check()
+        }
+        #expect(monitor.error == nil)
         #expect(monitor.rows?.map(\.job.state) == [.running])
+        // Again after 1, 2, 4 and 8 minutes.
+        #expect(client.queries.filter { $0 != .queue }.count == 5)
+    }
 
-        client.setHistory(.success(reply(at: 20, [job("41", .completed, end: 8)])))
+    @Test func aJobThatStartsBetweenTwoChecksIsAnnounced() async {
+        let client = StubSlurmClient()
+        var announced: [JobChange] = []
+        let monitor = makeMonitor(client) { announced += $0 }
         await monitor.check()
-        #expect(monitor.rows?.map(\.job.state) == [.completed])
-        #expect(monitor.rows?.map(\.isNew) == [true])
+        client.setQueue(.success(reply(at: 15, [job("41", .running), job("42_0", .running), job("42_1", .running), job("43", .queued)])))
+        await monitor.check()
+        #expect(JobChange.announcement(for: announced)?.text == "2 started")
     }
 
     @Test func keepsCheckingUntilItStops() async throws {
@@ -207,6 +247,16 @@ struct ClusterMonitorTests {
         let queries = client.queries.count
         try await Task.sleep(for: .milliseconds(50))
         #expect(client.queries.count == queries)
+    }
+
+    @Test func waitsLongerAfterAFailure() async throws {
+        let client = StubSlurmClient(queue: .failure(.loginFailed))
+        let monitor = makeMonitor(client, interval: 0.005)
+        monitor.start()
+        try await waitUntil { monitor.failures == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(client.queries.count == 1)
+        await monitor.stop()
     }
 
     @Test func aShorterIntervalAppliesRightAway() async throws {
@@ -233,8 +283,4 @@ struct ClusterMonitorTests {
         try await waitUntil { client.queries.count > 2 }
         await monitor.stop()
     }
-}
-
-private func reply(_ jobs: [SlurmJob]) -> SlurmReply {
-    reply(at: 0, jobs)
 }

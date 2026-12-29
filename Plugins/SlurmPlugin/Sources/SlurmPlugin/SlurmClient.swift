@@ -23,7 +23,8 @@ enum SlurmError: LocalizedError, Equatable {
         switch result.status {
         case 255 where errors.contains("Host key verification failed"): self = .hostKeyRejected
         case 255 where errors.contains("Permission denied") || errors.contains("Too many authentication failures"): self = .loginFailed
-        case 255: self = .connectionFailed(message ?? "The connection failed.")
+        // ssh keeps quiet about what went wrong at a jump host.
+        case 255: self = .connectionFailed(message ?? "The connection failed. Connect with ssh in a terminal to see why.")
         case 127: self = .slurmMissing
         default: self = .commandFailed(message ?? "The command exited with status \(result.status).")
         }
@@ -47,18 +48,19 @@ struct SSHSlurmClient: SlurmClient {
     private static let timeout: Duration = .seconds(30)
 
     let runner: any CommandRunning
-    let socketFolder: URL
+    /// For the sockets and the config. Its path can't be long or contain spaces.
+    let folder: URL
 
-    init(runner: any CommandRunning = ProcessRunner(environment: ["SSH_ASKPASS_REQUIRE": "never"]), socketFolder: URL = .temporaryDirectory) {
+    init(runner: any CommandRunning = ProcessRunner(environment: ["SSH_ASKPASS_REQUIRE": "never"]), folder: URL = .temporaryDirectory) {
         self.runner = runner
-        self.socketFolder = socketFolder
+        self.folder = folder
     }
 
     func ask(_ query: SlurmQuery, on host: String) async throws -> SlurmReply {
         let wasConnected = FileManager.default.fileExists(atPath: socket(for: host).path)
         var result = try await run(query.command, on: host)
-        if wasConnected, result == nil || result?.status == 255 {
-            // The open connection doesn't work anymore, such as after the Mac slept.
+        // The open connection can be dead, such as after the Mac slept. The history follows the queue, so then it works.
+        if query == .queue, wasConnected, result == nil || result?.status == 255 {
             await disconnect(from: host)
             result = try await run(query.command, on: host)
         }
@@ -75,8 +77,6 @@ struct SSHSlurmClient: SlurmClient {
     /// `nil` after a time-out.
     private func run(_ command: String, on host: String) async throws -> CommandResult? {
         let options = [
-            // Nothing can answer a prompt.
-            "BatchMode=yes",
             "ConnectTimeout=10",
             "ServerAliveInterval=15",
             "ServerAliveCountMax=2",
@@ -91,15 +91,23 @@ struct SSHSlurmClient: SlurmClient {
             "ClearAllForwardings=yes",
         ]
         do {
-            return try await runner.run(Self.ssh, arguments: ["-T", "-a", "-x"] + options.flatMap { ["-o", $0] } + ["--", host, command], timeout: Self.timeout)
+            return try await runner.run(Self.ssh, arguments: ["-T", "-a", "-x", "-F", makeConfig().path] + options.flatMap { ["-o", $0] } + ["--", host, command], timeout: Self.timeout)
         } catch CommandError.timedOut {
             return nil
         }
     }
 
+    /// Nothing can answer a prompt. ssh only passes the config on to the ssh that it starts for a jump host, not the options,
+    /// and without `BatchMode` that one would try empty passwords.
+    private func makeConfig() throws -> URL {
+        let file = folder.appending(path: "islet-ssh-config")
+        try "BatchMode yes\nInclude ~/.ssh/config\nInclude /etc/ssh/ssh_config\n".write(to: file, atomically: true, encoding: .utf8)
+        return file
+    }
+
     /// The path of a socket has to be short, so it can't contain the name of the host.
     private func socket(for host: String) -> URL {
         let hash = SHA256.hash(data: Data(host.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return socketFolder.appending(path: "islet-\(hash)")
+        return folder.appending(path: "islet-\(hash)")
     }
 }

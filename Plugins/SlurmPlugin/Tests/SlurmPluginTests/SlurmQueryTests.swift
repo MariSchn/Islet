@@ -38,6 +38,12 @@ struct SlurmQueryTests {
         #expect(SlurmQuery.queue.reply(from: "islet 1800000000\n") == reply())
     }
 
+    @Test func startupFilesCanPrintAnUnfinishedLine() async throws {
+        let cluster = try FakeCluster(jobs: ["41|\(start)||0|3600|COMPLETED|1|normal|Priority|train"], time: start)
+        let output = try await cluster.run(URL(filePath: "/usr/bin/ssh"), arguments: ["printf title; " + SlurmQuery.queue.command], timeout: .seconds(10)).output
+        #expect(SlurmQuery.queue.reply(from: String(decoding: output, as: UTF8.self)) == reply([job("41", .queued, reason: "Priority")]))
+    }
+
     @Test(arguments: [
         ("CONFIGURING", SlurmJob.State.running),
         ("COMPLETING", .running),
@@ -64,13 +70,13 @@ struct SlurmQueryTests {
     @Test(arguments: ["sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh"])
     func theCommandsRunInAnyLoginShell(shell: String) async throws {
         let cluster = try FakeCluster(jobs: [
-            "41|\(start)|\(start)|60|3600|OUT_OF_MEMORY|2|normal|Priority|it's | $HOME",
+            "41|\(start)|\(start)|60|3600|OUT_OF_MEMORY|2|hidden|Priority|it's | $HOME",
             "42_0|\(start)|\(start + 50)|60|3600|COMPLETED|1|normal|Resources|sweep",
             "42_1|\(start)|\(start + 400)|60|3600|COMPLETED|1|normal|Resources|sweep",
             "42_2|\(start)|\(start + 500)|60|3600|COMPLETED|1|normal|Resources|sweep",
         ], time: start + 100, shell: "/bin/\(shell)")
-        let client = SSHSlurmClient(runner: cluster, socketFolder: cluster.folder)
-        let failed = SlurmJob(id: "41", name: "it's | $HOME", state: .failed("Out of memory"), start: date(0), end: date(60), nodes: "2", partition: "normal")
+        let client = SSHSlurmClient(runner: cluster, folder: cluster.folder)
+        let failed = SlurmJob(id: "41", name: "it's | $HOME", state: .failed("Out of memory"), start: date(0), end: date(60), nodes: "2", partition: "hidden")
 
         #expect(try await client.ask(.queue, on: "cluster") == reply(at: 100, [
             failed,

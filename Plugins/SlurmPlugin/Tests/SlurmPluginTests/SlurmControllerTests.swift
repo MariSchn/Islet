@@ -25,6 +25,9 @@ struct SlurmControllerTests {
         try await waitUntil { controller.clusters[0].interval == 15 }
         controller.activeInterval = 0
         #expect(controller.clusters[0].interval == 1)
+        // Longer times would crash `Duration`.
+        controller.activeInterval = .greatestFiniteMagnitude
+        #expect(controller.clusters[0].interval == 1_000_000)
         await controller.stop()
     }
 
