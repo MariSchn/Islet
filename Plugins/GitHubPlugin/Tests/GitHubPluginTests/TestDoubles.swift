@@ -1,4 +1,5 @@
 import Foundation
+import IsletCore
 import Synchronization
 @testable import GitHubPlugin
 

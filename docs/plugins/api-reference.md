@@ -237,6 +237,8 @@ The title of a setting or a section with an info symbol. Resting the pointer on 
 ## Utilities
 
 - `Duration.milliseconds: Double`: a `Duration` as fractional milliseconds.
+- `ProcessRunner(environment:)`: runs a command-line tool off the main actor and returns its exit status and output. `run(_:arguments:timeout:)` stops the tool and throws `CommandError.timedOut` when it takes too long, and also stops it when the task is cancelled. Take it as `any CommandRunning`, so that tests can replace it.
+- `NetworkStatus.updates() -> AsyncStream<Bool>`: whether the Mac is online, once at first and again whenever its network changes. Use it to retry right away instead of at the next interval.
 
 ## LocalHTTPServer
 

@@ -1,4 +1,5 @@
 import Foundation
+import IsletCore
 import Testing
 @testable import GitHubPlugin
 
@@ -66,26 +67,5 @@ struct GhClientTests {
         await #expect(throws: GitHubError.timedOut) {
             try await GhClient(locator: locator(), runner: runner).fetch()
         }
-    }
-
-    @Test func processRunnerCollectsOutputAndStatus() async throws {
-        let result = try await ProcessRunner().run(URL(filePath: "/bin/sh"), arguments: ["-c", "echo out; echo err >&2; exit 3"], timeout: .seconds(10))
-        #expect(result == self.result(3, output: "out\n", error: "err\n"))
-    }
-
-    @Test func processRunnerStopsACommandAfterTheTimeout() async {
-        let start = ContinuousClock.now
-        await #expect(throws: CommandError.self) {
-            try await ProcessRunner().run(URL(filePath: "/bin/sleep"), arguments: ["10"], timeout: .milliseconds(200))
-        }
-        #expect(ContinuousClock.now - start < .seconds(8))
-    }
-
-    @Test func processRunnerKillsACommandThatIgnoresTermination() async {
-        let start = ContinuousClock.now
-        await #expect(throws: CommandError.self) {
-            try await ProcessRunner().run(URL(filePath: "/bin/sh"), arguments: ["-c", "trap '' TERM; sleep 6; sleep 6"], timeout: .milliseconds(200))
-        }
-        #expect(ContinuousClock.now - start < .seconds(10))
     }
 }

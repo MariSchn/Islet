@@ -1,4 +1,5 @@
 import Foundation
+import IsletCore
 
 protocol GitHubClient: Sendable {
     func fetch() async throws -> GitHubSnapshot
@@ -22,6 +23,7 @@ enum GitHubError: LocalizedError, Equatable {
 
 struct GhClient: GitHubClient {
     static let timeout: Duration = .seconds(20)
+    static let environment = ["GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"]
     static let query = """
         query {
           mine: search(query: "is:open is:pr author:@me archived:false", type: ISSUE, first: 20) {
@@ -36,7 +38,7 @@ struct GhClient: GitHubClient {
     let locator: GhLocator
     let runner: any CommandRunning
 
-    init(locator: GhLocator = GhLocator(), runner: any CommandRunning = ProcessRunner()) {
+    init(locator: GhLocator = GhLocator(), runner: any CommandRunning = ProcessRunner(environment: Self.environment)) {
         self.locator = locator
         self.runner = runner
     }

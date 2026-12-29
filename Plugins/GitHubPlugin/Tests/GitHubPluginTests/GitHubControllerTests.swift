@@ -1,4 +1,5 @@
 import Foundation
+import IsletCore
 import Testing
 @testable import GitHubPlugin
 
