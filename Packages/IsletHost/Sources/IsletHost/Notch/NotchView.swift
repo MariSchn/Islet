@@ -276,24 +276,25 @@ struct PillRingView: View {
         return ring.segments.map { ($0.value / total * 50).rounded() }
     }
 
-    private func arcs(circumference: CGFloat) -> [(start: Double, end: Double, tint: Color.Resolved)] {
+    /// The gaps come off all segments in proportion, so that a small one next to large ones still shows as a dot.
+    static func arcs(for ring: PillStatus.Ring, circumference: CGFloat) -> [(start: Double, end: Double, tint: Color.Resolved)] {
         let segments = ring.segments.filter { $0.value > 0 }
         let total = segments.reduce(0) { $0 + $1.value }
         guard total > 0, circumference > 0 else { return [] }
-        let gap = segments.count > 1 ? Double((Self.visibleGap + Self.lineWidth) / circumference) : 0
-        var start = 0.0
+        let gap = segments.count > 1 ? min(Double((visibleGap + lineWidth) / circumference), 0.5 / Double(segments.count)) : 0
+        let available = 1 - gap * Double(segments.count)
+        var start = gap / 2
         return segments.map { segment in
-            let length = segment.value / total
-            defer { start += length }
-            let arcStart = start + gap / 2
-            return (arcStart, max(start + length - gap / 2, arcStart), segment.tint)
+            let end = start + segment.value / total * available
+            defer { start = end + gap }
+            return (start, end, segment.tint)
         }
     }
 
     var body: some View {
         GeometryReader { proxy in
             let diameter = min(proxy.size.width, proxy.size.height)
-            let arcs = arcs(circumference: .pi * diameter)
+            let arcs = Self.arcs(for: ring, circumference: .pi * diameter)
             ZStack {
                 if arcs.isEmpty {
                     Circle()
