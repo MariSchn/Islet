@@ -270,5 +270,7 @@ final class TimerStoreTests {
         #expect(TimerFormat.elapsed(0) == "0:00")
         #expect(TimerFormat.elapsed(59.9) == "0:59")
         #expect(TimerFormat.elapsed(3725) == "1:02:05")
+        #expect(TimerFormat.hundredths(84.376) == ".37")
+        #expect(TimerFormat.hundredths(84.076) == ".07")
     }
 }

@@ -8,21 +8,20 @@ import Testing
 @MainActor
 struct TimerSizingTests {
     @Test func timersHeightGrowsWithTimersUpToFourRows() {
-        let base: CGFloat = 2 * 12 + 24 + 10 + 32
-        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 0) == CGSize(width: 380, height: base))
-        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 1) == CGSize(width: 380, height: base + 10 + 34))
-        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 2) == CGSize(width: 380, height: base + 10 + 2 * 34 + 4))
-        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 4) == CGSize(width: 380, height: base + 10 + 4 * 34 + 3 * 4))
+        let base: CGFloat = 2 * 12 + 28 + 12 + 44
+        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 0) == CGSize(width: 400, height: base))
+        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 1) == CGSize(width: 400, height: base + 12 + 54))
+        #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 4) == CGSize(width: 400, height: base + 12 + 4 * 54))
         #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 5) == TimerPlugin.contentSize(mode: .timers, timerCount: 4))
         #expect(TimerPlugin.contentSize(mode: .timers, timerCount: 40) == TimerPlugin.contentSize(mode: .timers, timerCount: 4))
     }
 
     @Test func pomodoroAndStopwatchIgnoreTheTimerCount() {
-        let header: CGFloat = 2 * 12 + 24 + 10
-        #expect(TimerPlugin.contentSize(mode: .pomodoro, timerCount: 0) == CGSize(width: 380, height: header + 48 + 26 + 52 + 2 * 10))
-        #expect(TimerPlugin.contentSize(mode: .pomodoro, timerCount: 3) == TimerPlugin.contentSize(mode: .pomodoro, timerCount: 0))
-        #expect(TimerPlugin.contentSize(mode: .stopwatch, timerCount: 0) == CGSize(width: 380, height: header + 48 + 52 + 10))
-        #expect(TimerPlugin.contentSize(mode: .stopwatch, timerCount: 3) == TimerPlugin.contentSize(mode: .stopwatch, timerCount: 0))
+        let size = CGSize(width: 400, height: 2 * 12 + 28 + 12 + 128)
+        for mode in [TimerMode.pomodoro, .stopwatch] {
+            #expect(TimerPlugin.contentSize(mode: mode, timerCount: 0) == size)
+            #expect(TimerPlugin.contentSize(mode: mode, timerCount: 3) == size)
+        }
     }
 
     @Test func theScreenFillsTheSize() {
