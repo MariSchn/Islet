@@ -124,4 +124,14 @@ struct DownloadTrackerTests {
         #expect(!tracker.hasRecentListedDownloads(now: now))
         #expect(tracker.apply(listing(finals: ["old.zip": 1])) == ["old.zip"])
     }
+
+    @Test func readsAPublishedProgressBeforeItsPropertiesAreSet() {
+        let progress = Progress(parent: nil, userInfo: [.fileURLKey: URL(filePath: "/tmp/movie.mp4.crdownload")])
+        progress.kind = .file
+        progress.totalUnitCount = 10_000
+        progress.completedUnitCount = 2_550
+        #expect(DownloadMonitor.snapshot(of: progress) == PublishedProgress(name: "movie.mp4", fraction: 0.25, bytes: 2_550, isComplete: false))
+        progress.fileOperationKind = .copying
+        #expect(DownloadMonitor.snapshot(of: progress) == nil)
+    }
 }
