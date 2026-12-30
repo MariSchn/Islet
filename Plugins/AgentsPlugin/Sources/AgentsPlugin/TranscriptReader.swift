@@ -26,6 +26,36 @@ enum TranscriptReader {
         }
     }
 
+    /// Whether the transcript of a local session ends in the middle of a turn. `false` for agents whose transcripts don't tell.
+    static func isTurnRunning(in session: AgentSession) -> Bool {
+        guard !session.isRemote, let path = session.transcriptPath else { return false }
+        switch session.agent {
+        case .claudeCode: return lastMatch(at: path, isTurnRunning(after:)) ?? false
+        case .codex: return isCodexTurnRunning(at: path)
+        case .cursor, .antigravity, .pi: return false
+        }
+    }
+
+    private static func isTurnRunning(after line: Data) -> Bool? {
+        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              entry["isSidechain"] as? Bool != true,
+              let message = entry["message"] as? [String: Any]
+        else { return nil }
+        if entry["type"] as? String == "assistant" {
+            return message["stop_reason"] as? String == "tool_use" && entry["isApiErrorMessage"] as? Bool != true
+        }
+        if TranscriptMonitor.isInterruption(line) { return false }
+        let blocks = message["content"] as? [[String: Any]] ?? []
+        return blocks.contains { $0["type"] as? String == "tool_result" } || prompt(in: line) != nil ? true : nil
+    }
+
+    private static func isCodexTurnRunning(at path: String) -> Bool {
+        guard let data = mappedFile(at: path),
+              let start = data.range(of: Data(#""task_started""#.utf8), options: .backwards)
+        else { return false }
+        return [#""task_complete""#, #""turn_aborted""#].allSatisfy { data.range(of: Data($0.utf8), in: start.upperBound..<data.endIndex) == nil }
+    }
+
     /// IDs of the calls that have started or ended. Claude Code writes neither line before the user has answered.
     static func answeredCalls(in lines: Data, among calls: [ToolCall]) -> Set<String> {
         Set(calls.compactMap(\.id).filter { id in
@@ -65,7 +95,7 @@ enum TranscriptReader {
         return FileHandle(forReadingAtPath: path)
     }
 
-    private static func lastMatch(at path: String, _ match: (Data) -> String?) -> String? {
+    private static func lastMatch<Match>(at path: String, _ match: (Data) -> Match?) -> Match? {
         guard let handle = openRegularFile(at: path) else { return nil }
         defer { try? handle.close() }
         guard let end = try? handle.seekToEnd(),
@@ -73,7 +103,7 @@ enum TranscriptReader {
               let data = try? handle.read(upToCount: Int(tailSize))
         else { return nil }
         for line in data.split(separator: UInt8(ascii: "\n")).reversed() {
-            if let prompt = match(Data(line)) { return prompt }
+            if let match = match(Data(line)) { return match }
         }
         return nil
     }
