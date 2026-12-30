@@ -175,6 +175,59 @@ struct PluginRegistryTests {
         #expect(second.selectedID == "test.second")
     }
 
+    private func registerOptional(in registry: PluginRegistry) async throws -> StubPlugin {
+        let manifest = PluginManifest(id: "test.optional", displayName: "Optional", systemImage: "circle", isEnabledByDefault: false)
+        let entry = try await registry.register(manifest: manifest) { StubPlugin(context: $0) }
+        return try #require(entry.plugin as? StubPlugin)
+    }
+
+    @Test func aPluginThatIsOffByDefaultWaitsUntilTheUserTurnsItOn() async throws {
+        let registry = harness.makeRegistry()
+        let optional = try await registerOptional(in: registry)
+        #expect(!registry.isEnabled("test.optional"))
+        #expect(optional.activations == 0)
+        #expect(registry.selectedID == nil)
+        #expect(registry.enabledEntries.isEmpty)
+        #expect(registry.orderedEntries.map(\.id) == ["test.optional"])
+        #expect(harness.defaults.object(forKey: "islet.enabledPlugins") == nil)
+        #expect(harness.defaults.object(forKey: "islet.disabledPlugins") == nil)
+
+        await registry.setEnabled(true, for: "test.optional")
+        #expect(optional.activations == 1)
+        #expect(registry.selectedID == "test.optional")
+        #expect(registry.enabledEntries.map(\.id) == ["test.optional"])
+    }
+
+    @Test func theUsersChoiceForAPluginThatIsOffByDefaultIsPersisted() async throws {
+        let first = harness.makeRegistry()
+        _ = try await registerOptional(in: first)
+        await first.setEnabled(true, for: "test.optional")
+
+        let second = harness.makeRegistry()
+        #expect(try await registerOptional(in: second).activations == 1)
+        await second.setEnabled(false, for: "test.optional")
+
+        let third = harness.makeRegistry()
+        #expect(try await registerOptional(in: third).activations == 0)
+        #expect(!third.isEnabled("test.optional"))
+    }
+
+    @Test func theUsersChoiceOutlivesAChangedDefault() async throws {
+        let first = harness.makeRegistry()
+        try await harness.registerSecond(in: first)
+        await first.setEnabled(false, for: "test.second")
+        await first.setEnabled(true, for: "test.second")
+        _ = try await registerOptional(in: first)
+        await first.setEnabled(true, for: "test.optional")
+        await first.setEnabled(false, for: "test.optional")
+
+        let second = harness.makeRegistry()
+        try await second.register(manifest: PluginManifest(id: "test.second", displayName: "Second", systemImage: "square", isEnabledByDefault: false)) { StubPlugin(context: $0) }
+        #expect(second.isEnabled("test.second"))
+        try await second.register(manifest: PluginManifest(id: "test.optional", displayName: "Optional", systemImage: "circle")) { StubPlugin(context: $0) }
+        #expect(!second.isEnabled("test.optional"))
+    }
+
     @Test func theSavedSelectionSurvivesPluginsThatRegisterBeforeIt() async throws {
         let first = harness.makeRegistry()
         try await harness.registerStub(in: first)

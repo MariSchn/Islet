@@ -68,7 +68,7 @@ struct CounterPluginTests {
 }
 ```
 
-`register` awaits `activate()`, so the plugin is active when it returns. Use `await registry.setEnabled(false, for: CounterPlugin.manifest.id)` to exercise `deactivate()`. Suites that touch the plugin or the context must be `@MainActor`.
+`register` awaits `activate()`, so the plugin is active when it returns. One that is off by default has to be turned on first, with `await registry.setEnabled(true, for: entry.id)`. Use `await registry.setEnabled(false, for: entry.id)` to exercise `deactivate()`. Suites that touch the plugin or the context must be `@MainActor`.
 
 ## What to test
 

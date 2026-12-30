@@ -65,15 +65,17 @@ public final class PluginEntry: @MainActor Identifiable {
 @Observable
 public final class PluginRegistry {
     public private(set) var entries: [PluginEntry] = []
-    public private(set) var disabledIDs: Set<String>
     public private(set) var selectedID: String?
 
+    private var disabledIDs: Set<String>
+    private var enabledIDs: Set<String>
     private var order: [String]
     private var preferredID: String?
     private var expandedNotches: Set<ObjectIdentifier> = []
     private let storageRoot: URL
     private let userDefaults: UserDefaults
     private let disabledKey = "islet.disabledPlugins"
+    private let enabledKey = "islet.enabledPlugins"
     private let selectedKey = "islet.selectedPlugin"
     private let orderKey = "islet.pluginOrder"
 
@@ -81,6 +83,7 @@ public final class PluginRegistry {
         self.storageRoot = storageRoot
         self.userDefaults = userDefaults
         self.disabledIDs = Set(userDefaults.stringArray(forKey: disabledKey) ?? [])
+        self.enabledIDs = Set(userDefaults.stringArray(forKey: enabledKey) ?? [])
         self.preferredID = userDefaults.string(forKey: selectedKey)
         self.order = userDefaults.stringArray(forKey: orderKey) ?? []
     }
@@ -97,7 +100,7 @@ public final class PluginRegistry {
     }
 
     public var enabledEntries: [PluginEntry] {
-        orderedEntries.filter { !disabledIDs.contains($0.id) }
+        orderedEntries.filter { isEnabled($0.id) }
     }
 
     private var activeEntries: [PluginEntry] {
@@ -191,8 +194,10 @@ public final class PluginRegistry {
         entries.first { $0.id == id }
     }
 
+    /// The user's choice, or else the plugin's default.
     public func isEnabled(_ id: String) -> Bool {
-        !disabledIDs.contains(id)
+        if disabledIDs.contains(id) { return false }
+        return enabledIDs.contains(id) || entry(for: id)?.manifest.isEnabledByDefault != false
     }
 
     @discardableResult
@@ -231,10 +236,13 @@ public final class PluginRegistry {
 
         if enabled {
             disabledIDs.remove(id)
+            enabledIDs.insert(id)
         } else {
+            enabledIDs.remove(id)
             disabledIDs.insert(id)
         }
         userDefaults.set(Array(disabledIDs).sorted(), forKey: disabledKey)
+        userDefaults.set(Array(enabledIDs).sorted(), forKey: enabledKey)
         if !enabled {
             ensureSelection()
             updateScreenVisibility()

@@ -15,6 +15,7 @@ Ask the user for anything that isn't clear from the request:
 - **Manifest id**: `islet.<name>` for plugins that ship with Islet, otherwise reverse DNS such as `com.example.timer`. Letters, digits, `.`, `-` and `_` only. Never change it after release: it names the storage directory and prefixes the settings keys.
 - **Display name** and **SF Symbol** for the tab icon.
 - Whether it needs a **pill**, a **settings pane**, **file drops** or **background work**.
+- Whether it is **off by default** (`isEnabledByDefault: false` in the manifest), for plugins that only some people need.
 
 Check that `Plugins/<Name>Plugin` doesn't exist yet and that no manifest in `Plugins/*/Sources` uses the same id.
 
@@ -148,6 +149,8 @@ struct <Name>PluginTests {
 }
 ```
 
+If the plugin is off by default, turn it on after `register` with `await registry.setEnabled(true, for: entry.id)`.
+
 Derived values arrive on the next turn of the main actor, so wait for them as above instead of checking right away. Test models and size functions directly where possible.
 
 ## 4. Register it with the app
@@ -170,7 +173,7 @@ xcodegen generate
 xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Debug -derivedDataPath DerivedData build
 ```
 
-Fix every error and warning. Then relaunch with `pkill -x Islet; sleep 1; open DerivedData/Build/Products/Debug/Islet.app` and tell the user what to check in the notch: the tab icon, the expanded screen at the intended size, the pill, and the settings tab if there is one.
+Fix every error and warning. Then relaunch with `pkill -x Islet; sleep 1; open DerivedData/Build/Products/Debug/Islet.app` and tell the user what to check in the notch, after turning on a plugin that is off by default under Settings › Plugins: the tab icon, the expanded screen at the intended size, the pill, and the settings tab if there is one.
 
 ## 6. Document it
 

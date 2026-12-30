@@ -32,7 +32,7 @@ public protocol IsletPlugin: AnyObject {
 | `acceptedDropTypes` | Whenever the user drags content over the notch. | The types you accept make the notch react to matching drags and switch to this plugin during one (see [Drops](resources-and-concurrency.md#file-drops)). |
 | `makeSettingsView()` | Once, the first time the plugin's settings page is shown while it is enabled. Cached like the screen. | Return the `Section`s of the plugin's settings page, or `nil` if there is nothing to configure. |
 
-`init(context:)` is called when the host registers the plugin with `PluginRegistry.register(_:)`. It runs even for plugins the user has disabled, so keep it cheap and start work in `activate()`. At launch the host registers and activates the plugins one after another, so return from `activate()` quickly and move slow work, such as network requests or waiting for a permission, into a `Task`. Setting up `derive` and `observe` in the initializer is fine: they only read your model.
+`init(context:)` is called when the host registers the plugin with `PluginRegistry.register(_:)`. It runs even for plugins that are off, so keep it cheap and start work in `activate()`. At launch the host registers and activates the plugins one after another, so return from `activate()` quickly and move slow work, such as network requests or waiting for a permission, into a `Task`. Setting up `derive` and `observe` in the initializer is fine: they only read your model.
 
 ### Lifecycle
 
@@ -64,8 +64,9 @@ public struct PluginManifest: Sendable, Hashable {
     public let systemImage: String
     public let summary: String?
     public let tint: Color?
+    public let isEnabledByDefault: Bool
 
-    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil)
+    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil, isEnabledByDefault: Bool = true)
 
     public var hasValidID: Bool { get }
 }
@@ -76,6 +77,7 @@ public struct PluginManifest: Sendable, Hashable {
 - `systemImage` is an SF Symbol name, used for the tab icon in the navigation row and in the settings window.
 - `summary` is one short sentence that describes the plugin in Settings › Plugins and on its settings page.
 - `tint` colours the plugin's icon in the settings window. Without one, the icon is gray.
+- `isEnabledByDefault` is whether the plugin runs before the user has turned it on or off. Pass `false` for a plugin that only some people need: it is listed in Settings › Plugins, but stays out of the notch until it is turned on.
 
 `register` throws `PluginRegistryError.invalidID(_:)` for an invalid id and `PluginRegistryError.duplicateID(_:)` if the id is already registered.
 
@@ -274,7 +276,7 @@ Start it in `activate()` and stop it in `deactivate()`.
 
 Plugins don't need these at runtime, but they are public and useful in tests:
 
-- `PluginRegistry(storageRoot: URL, userDefaults: UserDefaults = .standard)` owns all plugins. `register(_:) async throws -> PluginEntry` (discardable result) registers and activates a plugin type; `register(manifest:make:)` does the same with a factory closure. `setEnabled(_:for:) async`, `isEnabled(_:)`, `entry(for:)`, `entries` (registration order), `orderedEntries` (the user's order from Settings › Plugins, stored under `islet.pluginOrder`, then any remaining entries in registration order), `enabledEntries` (`orderedEntries` without disabled plugins) and `selectedID` expose the rest of its state. `move(_:by:)` moves an entry within `orderedEntries`, clamped to the ends, and `move(fromOffsets:toOffset:)` moves entries the way `onMove` reports them; both store the order. `deactivateAll()` deactivates every plugin, and `setNotchExpanded(_:by:)` is how the host reports an open notch.
+- `PluginRegistry(storageRoot: URL, userDefaults: UserDefaults = .standard)` owns all plugins. `register(_:) async throws -> PluginEntry` (discardable result) registers a plugin type and activates it if it is on; `register(manifest:make:)` does the same with a factory closure. `setEnabled(_:for:) async`, `isEnabled(_:)`, `entry(for:)`, `entries` (registration order), `orderedEntries` (the user's order from Settings › Plugins, stored under `islet.pluginOrder`, then any remaining entries in registration order), `enabledEntries` (`orderedEntries` without disabled plugins) and `selectedID` expose the rest of its state. `move(_:by:)` moves an entry within `orderedEntries`, clamped to the ends, and `move(fromOffsets:toOffset:)` moves entries the way `onMove` reports them; both store the order. `deactivateAll()` deactivates every plugin, and `setNotchExpanded(_:by:)` is how the host reports an open notch.
 - `PluginEntry` exposes `manifest`, `context`, `plugin`, `state`, and the cached `screen` and `settingsView`.
 - `PluginState.isActive` is `true` only for `.active`.
 - `PillSelection` is the user's choice of how the collapsed pill is picked (see [Collapsed pill](collapsed-pill.md#which-plugins-pill-is-shown)).

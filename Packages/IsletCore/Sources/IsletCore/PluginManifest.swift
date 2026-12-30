@@ -6,13 +6,15 @@ public struct PluginManifest: Sendable, Hashable {
     public let systemImage: String
     public let summary: String?
     public let tint: Color?
+    public let isEnabledByDefault: Bool
 
-    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil) {
+    public init(id: String, displayName: String, systemImage: String, summary: String? = nil, tint: Color? = nil, isEnabledByDefault: Bool = true) {
         self.id = id
         self.displayName = displayName
         self.systemImage = systemImage
         self.summary = summary
         self.tint = tint
+        self.isEnabledByDefault = isEnabledByDefault
     }
 
     public var hasValidID: Bool {
