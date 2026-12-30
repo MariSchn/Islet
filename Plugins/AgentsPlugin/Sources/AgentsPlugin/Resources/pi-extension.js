@@ -5,7 +5,8 @@ import { request } from "node:http";
 import { hostname } from "node:os";
 
 const toolNames = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", grep: "Grep", find: "Glob" };
-const terminal = process.env.__CFBundleIdentifier ?? process.env.TERM_PROGRAM ?? "";
+// Outside of its Mac app, T3 Code has no bundle identifier.
+const terminal = process.env.__CFBundleIdentifier ?? (process.env.T3CODE_THREAD_ID ? "com.t3tools.t3code" : process.env.TERM_PROGRAM ?? "");
 const headers = {
   "Authorization": "Bearer @TOKEN@",
   "Content-Type": "application/json",

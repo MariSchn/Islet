@@ -796,6 +796,28 @@ struct AgentSessionStoreTests {
         #expect(store.sessions.isEmpty)
     }
 
+    @Test func finishedSessionsOfT3CodeOnAnotherMachineStayAfterTheirAgentEndsUntilTheyExpire() {
+        var time = Date(timeIntervalSinceReferenceDate: 0)
+        let store = AgentSessionStore(now: { time }, localHost: { "mac" }, appPID: { _ in nil })
+        func apply(_ kind: HookEvent.Kind, _ id: String, terminal: String = "com.t3tools.t3code") {
+            store.apply(HookEvent(kind: kind, sessionID: id, prompt: "go", agent: .codex, host: "server", terminal: TerminalApp(identifier: terminal), pid: 10))
+        }
+        for id in ["ended", "stopped"] { apply(.userPromptSubmit, id) }
+        apply(.userPromptSubmit, "terminal", terminal: "ghostty")
+        apply(.stop, "ended")
+        apply(.stop, "terminal", terminal: "ghostty")
+        for id in ["ended", "stopped", "terminal"] { store.apply(HookEvent(kind: .sessionEnd, sessionID: id)) }
+        #expect(store.sessions.map(\.id) == ["ended"])
+        #expect(store.sessions.first?.state == .done)
+        #expect(store.sessions.first?.pid == nil)
+
+        store.removeExitedSessions { _ in false }
+        #expect(store.sessions.map(\.id) == ["ended"])
+        time += AgentSessionStore.remoteExpiry
+        store.removeExitedSessions { _ in false }
+        #expect(store.sessions.isEmpty)
+    }
+
     @Test func statusChangesAreAnnouncedOncePreferringAttention() {
         var announcer = StatusAnnouncer()
         let store = AgentSessionStore()

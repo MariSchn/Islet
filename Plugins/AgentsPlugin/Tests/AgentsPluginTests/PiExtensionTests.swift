@@ -93,6 +93,12 @@ struct PiExtensionTests {
     }
 
     @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
+    func extensionRecognizesT3CodeWithoutItsApp() async throws {
+        let (events, _, _) = try await run("await handlers.session_shutdown({ reason: \"quit\" }, session);", environment: ["T3CODE_THREAD_ID": "1", "TERM_PROGRAM": "ghostty"])
+        #expect(events.map(\.terminal) == [TerminalApp(identifier: "com.t3tools.t3code")])
+    }
+
+    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
     func extensionIgnoresTheHiddenSessionsOfT3Code() async throws {
         _ = try await run("""
         const names = [];
@@ -102,7 +108,7 @@ struct PiExtensionTests {
         """)
     }
 
-    private func run(_ script: String) async throws -> (events: [HookEvent], updates: [StatusLineUpdate], pid: Int32) {
+    private func run(_ script: String, environment: [String: String] = ["__CFBundleIdentifier": "com.mitchellh.ghostty"]) async throws -> (events: [HookEvent], updates: [StatusLineUpdate], pid: Int32) {
         let received = HookServerTests.Received()
         let updates = HookServerTests.ReceivedUpdates()
         let port = HookServerTests().freePort()
@@ -142,7 +148,7 @@ struct PiExtensionTests {
         let process = Process()
         process.executableURL = Self.node.map { URL(filePath: $0) }
         process.arguments = [driver.path, installer.scriptURL.path]
-        process.environment = ["PATH": "/usr/bin:/bin", "__CFBundleIdentifier": "com.mitchellh.ghostty"]
+        process.environment = environment.merging(["PATH": "/usr/bin:/bin"]) { $1 }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             process.terminationHandler = { _ in continuation.resume() }
             do { try process.run() } catch { continuation.resume(throwing: error) }
