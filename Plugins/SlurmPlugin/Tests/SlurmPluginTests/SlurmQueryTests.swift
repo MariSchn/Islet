@@ -11,6 +11,9 @@ struct SlurmQueryTests {
             1-00:00:00|None|42_3|RUNNING|1799999000|1800000000|1800086400|1|debug|sweep | lr=3e-4
             UNLIMITED|JobHeldUser|43|PENDING|1800000000|N/A|N/A|1|long|held
             30:00|None|44|REVOKED|1800000000|N/A|N/A|1|long|elsewhere
+            1:00:00|None|45|COMPLETING|1799999000|1800000000|1800000090|1|normal|train
+            1:00:00|None|46|CANCELLED|1799999000|1800000050|1800000050|1|normal|train
+            1:00:00|None|47|CANCELLED|1799999000|1800000000|1800000050|1|normal|train
             CLUSTER: other
             """
         let reply = try #require(SlurmQuery.queue.reply(from: output))
@@ -19,6 +22,9 @@ struct SlurmQueryTests {
             SlurmJob(id: "41", name: "train", state: .queued, submitted: date(-1000), start: date(3600), end: date(7200), nodes: "4", partition: "normal", timeLimit: 3600, reason: "Priority"),
             SlurmJob(id: "42_3", name: "sweep | lr=3e-4", state: .running, submitted: date(-1000), start: date(0), end: date(86400), nodes: "1", partition: "debug", timeLimit: 86400),
             SlurmJob(id: "43", name: "held", state: .queued, submitted: date(0), nodes: "1", partition: "long", reason: "JobHeldUser"),
+            job("45", .running, submitted: -1000, start: 0, limit: 3600),
+            job("46", .cancelled, submitted: -1000, end: 50, limit: 3600),
+            job("47", .cancelled, submitted: -1000, start: 0, end: 50, limit: 3600),
         ])
     }
 
@@ -74,6 +80,7 @@ struct SlurmQueryTests {
             "42_0|\(start)|\(start + 50)|60|90000|COMPLETED|1|normal|Resources|sweep",
             "42_1|\(start)|\(start + 400)|60|90000|COMPLETED|1|normal|Resources|sweep",
             "42_2|\(start)|\(start + 500)|60|90000|COMPLETED|1|normal|Resources|sweep",
+            "43|\(start)||90|3600|CANCELLED|1|normal|Priority|train",
         ], time: start + 100, shell: "/bin/\(shell)")
         let client = SSHSlurmClient(runner: cluster, folder: cluster.folder)
         let failed = SlurmJob(id: "41", name: "it's | $HOME", state: .failed("Out of memory"), submitted: date(0), start: date(0), end: date(60), nodes: "2", partition: "hidden", timeLimit: 1800)
@@ -81,6 +88,7 @@ struct SlurmQueryTests {
         #expect(try await client.ask(.queue, on: "cluster") == reply(at: 100, [
             failed,
             job("42_0", .running, submitted: 0, start: 50, end: 90050, name: "sweep", limit: 90000),
+            job("43", .cancelled, submitted: 0, end: 90, limit: 3600),
             job("42_[1-2]", .queued, submitted: 0, start: 400, end: 90400, name: "sweep", limit: 90000, reason: "Resources"),
         ]))
         try cluster.setTime(start + 1000)
