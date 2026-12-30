@@ -26,9 +26,9 @@ final class AgentSessionStore {
         var pid: Int32?
         var isRemote: Bool
         var updatedAt: Date?
-        /// Sessions from a T3 Code server come back with their next turn.
+        /// Sessions from a T3 Code server come back with the user's next message.
         var t3Server: String?
-        var t3Run: String?
+        var t3PromptedAt: Date?
     }
 
     private(set) var sessions: [AgentSession] = []
@@ -100,7 +100,10 @@ final class AgentSessionStore {
 
     func apply(_ event: HookEvent) {
         let timestamp = now()
-        if event.kind == .other || isReportedByT3(host: event.host, terminal: event.terminal) {
+        if event.kind == .other { return }
+        if isReportedByT3(host: event.host, terminal: event.terminal) {
+            // Until its update, the hook script there didn't recognize T3 Code.
+            remove(event.sessionID)
             return
         }
         if event.kind == .sessionEnd {
@@ -232,7 +235,7 @@ final class AgentSessionStore {
 
     func updateT3Session(_ session: AgentSession) {
         if let dismissal = dismissed[session.id] {
-            guard session.t3Run != dismissal.t3Run else { return }
+            guard session.t3PromptedAt != dismissal.t3PromptedAt else { return }
             dismissed[session.id] = nil
         }
         let previous = sessions.first { $0.id == session.id }
@@ -278,7 +281,7 @@ final class AgentSessionStore {
 
     func dismiss(_ id: String) {
         guard let session = sessions.first(where: { $0.id == id }) else { return }
-        dismissed[id] = Dismissal(pid: session.pid, isRemote: session.isRemote, updatedAt: now(), t3Server: session.t3Server, t3Run: session.t3Run)
+        dismissed[id] = Dismissal(pid: session.pid, isRemote: session.isRemote, updatedAt: now(), t3Server: session.t3Server, t3PromptedAt: session.t3PromptedAt)
         remove(id)
     }
 

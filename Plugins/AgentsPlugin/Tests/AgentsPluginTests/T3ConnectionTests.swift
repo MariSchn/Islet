@@ -72,6 +72,7 @@ struct T3ConnectionTests {
     private let asking: [String: Any] = ["pendingRuntimeRequest": ["kind": "command"]]
     private let waiting: [String: Any] = ["pendingBackgroundTasks": [["taskId": "s", "kind": "subagent"]]]
     private let nextTurn: [String: Any] = ["activeRunId": "r2", "latestRunId": "r2"]
+    private let message: [String: Any] = ["latestUserAuthoredMessageAt": "2026-12-30T11:41:40.349Z"]
 
     @Test func sessionsFollowTheServer() async throws {
         let fixture = try Fixture()
@@ -194,6 +195,9 @@ struct T3ConnectionTests {
         prompt("same, by the name in T3 Code", host: "Big Box")
         prompt("ssh", host: "node1", terminal: nil)
         prompt("elsewhere", host: "node2")
+        // Before its update, the hook script there didn't recognize T3 Code.
+        prompt("updated", host: "node1", terminal: nil)
+        prompt("updated", host: "node1")
         #expect(fixture.states.keys.sorted() == ["a", "elsewhere", "ssh"])
 
         // Without the server, hooks are the only source.
@@ -205,7 +209,7 @@ struct T3ConnectionTests {
         #expect(fixture.states["fallback"] == .working)
     }
 
-    @Test func dismissedSessionsComeBackWithTheirNextTurn() async throws {
+    @Test func dismissedSessionsComeBackWithTheUsersNextMessage() async throws {
         let fixture = try Fixture()
         // While T3 Code prepares a turn, it has another start time.
         let preparing: [String: Any] = ["activityRunStatus": "preparing", "activityRunStartedAt": "2026-12-30T11:41:40.349Z"]
@@ -216,15 +220,17 @@ struct T3ConnectionTests {
         let server = try await fixture.connect([thread("a", asking), finished("b", ["latestRunCompletedAt": "2027-01-02T11:43:00.000Z"])])
         #expect(fixture.store.sessions.isEmpty)
         #expect(fixture.store.snapshot().dismissed?.keys.sorted() == ["a", "b"])
+        // Background tasks start turns, too.
         server.yield(.thread(try thread("a", nextTurn)))
-        server.yield(.thread(try thread("b", nextTurn)))
-        try await waitUntil { fixture.states == ["a": .working, "b": .working] }
+        server.yield(.thread(try thread("b", nextTurn.merging(message) { $1 })))
+        try await waitUntil { !fixture.store.sessions.isEmpty }
+        #expect(fixture.states == ["b": .working])
     }
 
     @Test func sessionsStayAsLongAsTheServerListsThem() async throws {
         let fixture = try Fixture()
         _ = try await fixture.connect([thread("a"), thread("b", asking), thread("c"), thread("d")])
-        let server = try await fixture.connect([thread("a"), thread("b", asking), finished("c"), thread("d", ["status": "queued", "activityRunStatus": NSNull()])])
+        let server = try await fixture.connect([thread("a", message), thread("b", asking), finished("c"), thread("d", ["status": "queued", "activityRunStatus": NSNull()])])
         fixture.time += AgentSessionStore.remoteAttentionExpiry
         fixture.store.markUnreachableSessions()
         fixture.store.removeExitedSessions { _ in true }
@@ -233,6 +239,7 @@ struct T3ConnectionTests {
 
         // After a restart, only the server knows how they are.
         let snapshot = try JSONDecoder().decode(SessionSnapshot.self, from: JSONEncoder().encode(fixture.store.snapshot()))
+        #expect(snapshot.sessions == fixture.store.sessions)
         let restored = AgentSessionStore(now: { fixture.time })
         restored.onAlert = { _ in fixture.alerts.append("again") }
         restored.restore(snapshot) { _ in false }

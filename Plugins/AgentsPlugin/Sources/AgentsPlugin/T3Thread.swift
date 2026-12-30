@@ -45,6 +45,7 @@ struct T3Thread: Sendable, Decodable {
     var latestRunStopRequested: Bool?
     var latestRunBackgroundWake: Bool?
     var latestRunQuiet: Bool?
+    var latestUserAuthoredMessageAt: Date?
     var lastError: String?
     var pendingRuntimeRequest: Request?
     var pendingBackgroundTasks: [PendingTask]?
@@ -75,6 +76,7 @@ extension T3Thread {
         session.isRemote = true
         session.t3Server = server
         session.t3Run = activeRunId ?? latestRunId
+        session.t3PromptedAt = latestUserAuthoredMessageAt
         session.terminal = .t3Code
         session.model = modelSelection.model
         session.cwd = directory
