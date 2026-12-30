@@ -3,7 +3,7 @@ import Foundation
 /// Reads what no hook reports from the transcripts of local sessions: stopped and failed turns, and prompts answered outside Islet.
 @MainActor
 final class TranscriptMonitor {
-    static let markers: Set<String> = ["[Request interrupted by user]", "[Request interrupted by user for tool use]"]
+    nonisolated static let markers: Set<String> = ["[Request interrupted by user]", "[Request interrupted by user for tool use]"]
     static let pollInterval: Duration = .seconds(1)
     private static let markerPrefix = Data("[Request interrupted by user".utf8)
     private static let codexInterruption = Data(#""turn_aborted""#.utf8)
@@ -126,7 +126,7 @@ final class TranscriptMonitor {
         return nil
     }
 
-    private static func isInterruption(_ line: Data) -> Bool {
+    nonisolated static func isInterruption(_ line: Data) -> Bool {
         guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return false }
         if entry["type"] as? String == "event_msg", let payload = entry["payload"] as? [String: Any] {
             return payload["type"] as? String == "turn_aborted" && payload["reason"] as? String == "interrupted"

@@ -100,7 +100,7 @@ extension AgentSession {
         closeRequests { _ in true }
     }
 
-    /// After a restart, only the next event tells whether the turn still runs.
+    /// After a restart, only the next event tells whether the turn still runs, unless the transcript does.
     mutating func suspendUnfinishedTurn() {
         guard state == .working else { return }
         turn = .interrupted

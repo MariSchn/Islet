@@ -306,11 +306,13 @@ final class AgentSessionStore {
     private func closeRequestsAnsweredMeanwhile(in path: String, of session: AgentSession) {
         guard session.askingCalls.contains(where: { $0.id != nil }) else { return }
         Task {
-            let answered = await Task.detached(priority: .utility) { TranscriptReader.answeredCalls(at: path, among: session.askingCalls) }.value
+            let (answered, isRunning) = await Task.detached(priority: .utility) {
+                (TranscriptReader.answeredCalls(at: path, among: session.askingCalls), TranscriptReader.isTurnRunning(in: session))
+            }.value
             update(session.id) {
                 guard $0.askingCalls == session.askingCalls else { return }
                 $0.closeRequests(answeredCalls: answered)
-                $0.suspendUnfinishedTurn()
+                if !isRunning { $0.suspendUnfinishedTurn() }
             }
         }
     }
@@ -337,7 +339,7 @@ final class AgentSessionStore {
         }
         func revived(_ session: AgentSession) -> AgentSession {
             var session = session
-            session.suspendUnfinishedTurn()
+            if session.state == .working, !TranscriptReader.isTurnRunning(in: session) { session.suspendUnfinishedTurn() }
             return session
         }
         sessions = snapshot.sessions.filter(isAlive).map(revived)

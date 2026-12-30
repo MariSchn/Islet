@@ -111,6 +111,43 @@ struct SessionPersistenceTests {
         #expect(restored.sessions.first { $0.id == "w" }?.state == .working)
     }
 
+    @Test(arguments: [
+        (AgentSession.Agent.claudeCode, [Self.prompt], AgentSession.State.working),
+        (.claudeCode, [Self.prompt, Self.toolUse], .working),
+        (.claudeCode, [Self.prompt, Self.toolUse, Self.toolResult, #"{"type":"ai-title"}"#], .working),
+        (.claudeCode, [Self.prompt, Self.reply], .interrupted),
+        (.claudeCode, [Self.prompt, Self.reply, Self.prompt], .working),
+        (.claudeCode, [Self.prompt, Self.toolUse, Self.interruption], .interrupted),
+        (.claudeCode, [], .interrupted),
+        (.codex, [Self.codex("task_started")], .working),
+        (.codex, [Self.codex("task_started"), Self.codex("task_complete")], .interrupted),
+        (.codex, [Self.codex("task_started"), Self.codex("turn_aborted")], .interrupted),
+        (.codex, [Self.codex("task_started"), Self.codex("task_complete"), Self.codex("task_started")], .working),
+    ])
+    func restoredTurnsGoOnWhenTheTranscriptIsUnfinished(agent: AgentSession.Agent, lines: [String], state: AgentSession.State) throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let transcript = directory.appending(path: "s.jsonl")
+        try Data(lines.map { $0 + "\n" }.joined().utf8).write(to: transcript)
+        let store = AgentSessionStore(localHost: { "mac" })
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s", transcriptPath: transcript.path, prompt: "go", agent: agent, pid: 1))
+
+        let restored = AgentSessionStore(localHost: { "mac" })
+        restored.restore(store.snapshot(), isRunning: { _ in true })
+        #expect(restored.sessions.first?.state == state)
+    }
+
+    private nonisolated static let prompt = #"{"type":"user","message":{"role":"user","content":"go"}}"#
+    private nonisolated static let toolUse = #"{"type":"assistant","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"call_1","name":"Bash","input":{}}]}}"#
+    private nonisolated static let toolResult = #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"ok"}]}}"#
+    private nonisolated static let reply = #"{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}"#
+    private nonisolated static let interruption = #"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#
+
+    private nonisolated static func codex(_ type: String) -> String {
+        #"{"type":"event_msg","payload":{"type":"\#(type)"}}"#
+    }
+
     @Test func restoredPromptsCloseWhenTheTranscriptHasTheAnswer() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
