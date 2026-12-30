@@ -23,7 +23,8 @@ public struct NotchGeometry: Sendable, Equatable {
     public static let announcementHeight: CGFloat = 26
     public static let announcementMaxWidth: CGFloat = 420
     public static let announcementPadding: CGFloat = 14
-    public static let announcementIconWidth: CGFloat = 20
+    public static let announcementIconWidth: CGFloat = 16
+    public static let announcementSpacing: CGFloat = 6
     public static var announcementFont: NSFont { .systemFont(ofSize: 12, weight: .semibold) }
 
     public let screenFrame: CGRect
@@ -150,7 +151,7 @@ public struct NotchGeometry: Sendable, Equatable {
     public func announcementShapeSize(for announcement: PillAnnouncement, pill: PillStatus?, contentSize: CGSize? = nil) -> CGSize {
         let pillWidth = pill.map { pillShapeSize(for: $0, contentSize: contentSize).width + 2 * abs(pillShapeOffset(for: $0, contentSize: contentSize)) } ?? notchSize.width
         let textWidth = ceil((announcement.text as NSString).size(withAttributes: [.font: Self.announcementFont]).width)
-        let iconWidth = announcement.systemImage == nil ? 0 : Self.announcementIconWidth
+        let iconWidth = announcement.systemImage == nil ? 0 : Self.announcementIconWidth + Self.announcementSpacing
         let wanted = max(pillWidth, textWidth + iconWidth + 2 * Self.announcementPadding)
         return CGSize(
             width: min(wanted, max(pillWidth, Self.announcementMaxWidth)),
