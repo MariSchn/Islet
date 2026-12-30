@@ -7,30 +7,30 @@ struct SlurmQueryTests {
         let output = """
             Welcome to the cluster | please read the news
             islet 1800000100
-            Priority|41|PENDING|1800003600|1800007200|4|normal|train
-            None|42_3|RUNNING|1800000000|1800086400|1|debug|sweep | lr=3e-4
-            JobHeldUser|43|PENDING|N/A|N/A|1|long|held
-            None|44|REVOKED|N/A|N/A|1|long|elsewhere
+            1:00:00|Priority|41|PENDING|1799999000|1800003600|1800007200|4|normal|train
+            1-00:00:00|None|42_3|RUNNING|1799999000|1800000000|1800086400|1|debug|sweep | lr=3e-4
+            UNLIMITED|JobHeldUser|43|PENDING|1800000000|N/A|N/A|1|long|held
+            30:00|None|44|REVOKED|1800000000|N/A|N/A|1|long|elsewhere
             CLUSTER: other
             """
         let reply = try #require(SlurmQuery.queue.reply(from: output))
         #expect(reply.date == date(100))
         #expect(reply.jobs == [
-            SlurmJob(id: "41", name: "train", state: .queued, start: date(3600), end: date(7200), nodes: "4", partition: "normal", reason: "Priority"),
-            SlurmJob(id: "42_3", name: "sweep | lr=3e-4", state: .running, start: date(0), end: date(86400), nodes: "1", partition: "debug"),
-            SlurmJob(id: "43", name: "held", state: .queued, nodes: "1", partition: "long", reason: "JobHeldUser"),
+            SlurmJob(id: "41", name: "train", state: .queued, submitted: date(-1000), start: date(3600), end: date(7200), nodes: "4", partition: "normal", timeLimit: 3600, reason: "Priority"),
+            SlurmJob(id: "42_3", name: "sweep | lr=3e-4", state: .running, submitted: date(-1000), start: date(0), end: date(86400), nodes: "1", partition: "debug", timeLimit: 86400),
+            SlurmJob(id: "43", name: "held", state: .queued, submitted: date(0), nodes: "1", partition: "long", reason: "JobHeldUser"),
         ])
     }
 
     @Test func readsTheHistory() throws {
         let output = """
             islet 1800000100
-            41|COMPLETED|1800000000|1800000060|1|normal|train
-            42|CANCELLED by 1000|None|1800000060|1|normal|train
-            43|PENDING|Unknown|Unknown|1|normal|train
+            41|COMPLETED|1799999990|1800000000|1800000060|1|normal|train
+            42|CANCELLED by 1000|1800000000|None|1800000060|1|normal|train
+            43|PENDING|1800000000|Unknown|Unknown|1|normal|train
             """
         let jobs = try #require(SlurmQuery.history(seconds: 60).reply(from: output)).jobs
-        #expect(jobs == [job("41", .completed, start: 0, end: 60), job("42", .cancelled, end: 60), job("43", .queued)])
+        #expect(jobs == [job("41", .completed, submitted: -10, start: 0, end: 60), job("42", .cancelled, submitted: 0, end: 60), job("43", .queued, submitted: 0)])
     }
 
     @Test func aReplyWithoutTheMarkerIsNotAnEmptyQueue() {
@@ -41,7 +41,7 @@ struct SlurmQueryTests {
     @Test func startupFilesCanPrintAnUnfinishedLine() async throws {
         let cluster = try FakeCluster(jobs: ["41|\(start)||0|3600|COMPLETED|1|normal|Priority|train"], time: start)
         let output = try await cluster.run(URL(filePath: "/usr/bin/ssh"), arguments: ["printf title; " + SlurmQuery.queue.command], timeout: .seconds(10)).output
-        #expect(SlurmQuery.queue.reply(from: String(decoding: output, as: UTF8.self)) == reply([job("41", .queued, reason: "Priority")]))
+        #expect(SlurmQuery.queue.reply(from: String(decoding: output, as: UTF8.self)) == reply([job("41", .queued, submitted: 0, limit: 3600, reason: "Priority")]))
     }
 
     @Test(arguments: [
@@ -70,23 +70,23 @@ struct SlurmQueryTests {
     @Test(arguments: ["sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh"])
     func theCommandsRunInAnyLoginShell(shell: String) async throws {
         let cluster = try FakeCluster(jobs: [
-            "41|\(start)|\(start)|60|3600|OUT_OF_MEMORY|2|hidden|Priority|it's | $HOME",
-            "42_0|\(start)|\(start + 50)|60|3600|COMPLETED|1|normal|Resources|sweep",
-            "42_1|\(start)|\(start + 400)|60|3600|COMPLETED|1|normal|Resources|sweep",
-            "42_2|\(start)|\(start + 500)|60|3600|COMPLETED|1|normal|Resources|sweep",
+            "41|\(start)|\(start)|60|1800|OUT_OF_MEMORY|2|hidden|Priority|it's | $HOME",
+            "42_0|\(start)|\(start + 50)|60|90000|COMPLETED|1|normal|Resources|sweep",
+            "42_1|\(start)|\(start + 400)|60|90000|COMPLETED|1|normal|Resources|sweep",
+            "42_2|\(start)|\(start + 500)|60|90000|COMPLETED|1|normal|Resources|sweep",
         ], time: start + 100, shell: "/bin/\(shell)")
         let client = SSHSlurmClient(runner: cluster, folder: cluster.folder)
-        let failed = SlurmJob(id: "41", name: "it's | $HOME", state: .failed("Out of memory"), start: date(0), end: date(60), nodes: "2", partition: "hidden")
+        let failed = SlurmJob(id: "41", name: "it's | $HOME", state: .failed("Out of memory"), submitted: date(0), start: date(0), end: date(60), nodes: "2", partition: "hidden", timeLimit: 1800)
 
         #expect(try await client.ask(.queue, on: "cluster") == reply(at: 100, [
             failed,
-            job("42_0", .running, start: 50, end: 3650, name: "sweep"),
-            job("42_[1-2]", .queued, start: 400, end: 4000, name: "sweep", reason: "Resources"),
+            job("42_0", .running, submitted: 0, start: 50, end: 90050, name: "sweep", limit: 90000),
+            job("42_[1-2]", .queued, submitted: 0, start: 400, end: 90400, name: "sweep", limit: 90000, reason: "Resources"),
         ]))
         try cluster.setTime(start + 1000)
         #expect(try await client.ask(.history(seconds: 600), on: "cluster") == reply(at: 1000, [
-            job("42_1", .completed, start: 400, end: 460, name: "sweep"),
-            job("42_2", .completed, start: 500, end: 560, name: "sweep"),
+            job("42_1", .completed, submitted: 0, start: 400, end: 460, name: "sweep"),
+            job("42_2", .completed, submitted: 0, start: 500, end: 560, name: "sweep"),
         ]))
     }
 }

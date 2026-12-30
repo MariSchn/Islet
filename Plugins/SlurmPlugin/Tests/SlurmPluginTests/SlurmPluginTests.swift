@@ -1,6 +1,7 @@
 import Foundation
 import IsletCore
 import IsletTestSupport
+import SwiftUI
 import Testing
 @testable import SlurmPlugin
 
@@ -8,6 +9,7 @@ import Testing
 struct SlurmPluginTests {
     @Test func theScreenFillsTheSize() async {
         let jobs = (0..<3).map { job("\($0)", .running, start: -60, end: 3600) }
+        let results = (3..<5).map { job("\($0)", .completed, start: -60, end: -30) }
         let queues: [[Result<SlurmReply, SlurmError>?]] = [
             [],
             [nil],
@@ -15,6 +17,8 @@ struct SlurmPluginTests {
             [.failure(.loginFailed)],
             [.success(reply(at: 0, jobs))],
             [.success(reply(at: 0, jobs)), .failure(.slurmMissing), .success(reply(at: 0, Array(jobs.prefix(1))))],
+            [.success(reply(at: 0, results))],
+            [.success(reply(at: 0, jobs + results))],
         ]
         for queues in queues {
             let clients = queues.map { $0.map { StubSlurmClient(queue: $0) } }
@@ -22,17 +26,42 @@ struct SlurmPluginTests {
             for (cluster, client) in zip(controller.clusters, clients) where client != nil {
                 await cluster.check()
             }
-            let size = SlurmPlugin.contentSize(forRowCounts: controller.clusters.map { $0.rows?.count ?? 0 })
-            if controller.clusters.isEmpty {
-                #expect(size.height == 2 * SlurmPlugin.contentPadding + SlurmPlugin.messageHeight)
-            } else {
-                #expect(abs(unusedHeight(of: size, showing: SlurmScreen(controller: controller))) <= 1)
+            guard let cluster = controller.clusters.first else {
+                #expect(SlurmPlugin.contentSize(for: []).height == 2 * SlurmPlugin.contentPadding + SlurmPlugin.messageHeight)
+                continue
             }
+            func expectToFit() {
+                let height = min(listHeight(of: SlurmScreen(controller: controller)), SlurmPlugin.maxListHeight)
+                #expect(SlurmPlugin.contentSize(for: controller.clusters).height == 2 * SlurmPlugin.contentPadding + height)
+            }
+            expectToFit()
+            if let row = cluster.rows?.first {
+                cluster.toggleExpanded(row.id)
+                expectToFit()
+            }
+            cluster.toggleEarlier()
+            expectToFit()
         }
     }
 
-    @Test func aLongListScrolls() {
-        #expect(SlurmPlugin.contentSize(forRowCounts: [500]).height == 2 * SlurmPlugin.contentPadding + SlurmPlugin.maxListHeight)
+    /// A lazy list only estimates its height until its rows are laid out in a window.
+    private func listHeight(of screen: some View) -> CGFloat {
+        let size = CGSize(width: SlurmPlugin.contentWidth - 2 * SlurmPlugin.contentPadding, height: 1000)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: screen.frame(width: size.width, height: size.height))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func scrollView(in view: NSView) -> NSScrollView? {
+            view as? NSScrollView ?? view.subviews.lazy.compactMap(scrollView).first
+        }
+        return scrollView(in: host)?.documentView?.frame.height ?? 0
+    }
+
+    @Test func aLongListScrolls() async {
+        let controller = SlurmController(hosts: ["cluster"], client: StubSlurmClient(queue: .success(reply((0..<500).map { job("\($0)", .running) }))), networkUpdates: neverUpdates, awayUpdates: neverUpdates)
+        await controller.clusters[0].check()
+        #expect(SlurmPlugin.contentSize(for: controller.clusters).height == 2 * SlurmPlugin.contentPadding + SlurmPlugin.maxListHeight)
     }
 
     private func register(in harness: Harness, client: any SlurmClient) async throws -> (PluginRegistry, PluginEntry, SlurmController) {
@@ -43,7 +72,7 @@ struct SlurmPluginTests {
         return (registry, entry, try #require(entry.plugin as? SlurmPlugin).controller)
     }
 
-    @Test func showsAndAnnouncesResultsUntilTheScreenCloses() async throws {
+    @Test func showsAndAnnouncesResults() async throws {
         let harness = Harness()
         harness.defaults.set(["cluster"], forKey: "plugin.islet.slurm.hosts")
         let client = StubSlurmClient(queue: .success(reply([job("41", .running)])))
@@ -59,7 +88,7 @@ struct SlurmPluginTests {
         registry.setNotchExpanded(true, by: harness)
         try await waitUntil { controller.isScreenVisible }
         registry.setNotchExpanded(false, by: harness)
-        try await waitUntil { entry.context.pillStatus == nil }
+        try await waitUntil { !controller.isScreenVisible }
         await registry.setEnabled(false, for: entry.id)
         #expect(client.disconnected == ["cluster"])
     }
@@ -76,11 +105,12 @@ struct SlurmPluginTests {
         controller.showsPill = false
         controller.announcesChanges = false
         controller.showsLastUpdate = false
-        try await waitUntil { entry.context.contentSize == SlurmPlugin.contentSize(forRowCounts: [1]) && controller.seenUntil == ["cluster": date(0)] }
+        try await waitUntil { controller.seenUntil == ["cluster": date(0)] && entry.context.contentSize == SlurmPlugin.contentSize(for: controller.clusters) }
+        controller.clusters[0].clearEarlier()
         await registry.deactivateAll()
 
         client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), start: -60, end: -10), job("42", .completed, start: 0, end: 30)])))
-        try await waitUntil { harness.defaults.object(forKey: "plugin.islet.slurm.seenUntil") != nil }
+        try await waitUntil { ["seenUntil", "clearedUntil"].allSatisfy { harness.defaults.object(forKey: "plugin.islet.slurm." + $0) != nil } }
         let (nextRegistry, _, restored) = try await register(in: harness, client: client)
         #expect(restored.hosts == ["cluster"])
         #expect(restored.activeInterval == 5)
@@ -89,8 +119,8 @@ struct SlurmPluginTests {
         #expect(!restored.announcesChanges)
         #expect(!restored.showsLastUpdate)
         try await waitUntil { restored.clusters[0].rows != nil }
-        #expect(restored.clusters[0].rows?.map(\.isNew) == [true, false])
-        #expect(restored.clusters[0].rows?.map(\.job.id) == ["42", "41"])
+        #expect(restored.clusters[0].rows?.map(\.isNew) == [true])
+        #expect(restored.clusters[0].rows?.map(\.job.id) == ["42"])
         await nextRegistry.deactivateAll()
     }
 }

@@ -4,25 +4,34 @@ import SwiftUI
 @MainActor
 public final class SlurmPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.slurm", displayName: "Slurm", systemImage: "server.rack", summary: "Your jobs on Slurm clusters, over SSH.", tint: .blue, isEnabledByDefault: false)
-    static let contentWidth: CGFloat = 480
+    static let contentWidth: CGFloat = 520
     static let contentPadding: CGFloat = 12
     static let messageHeight: CGFloat = 96
-    static let sectionHeaderHeight: CGFloat = 18
-    static let sectionSpacing: CGFloat = 8
-    static let rowHeight: CGFloat = 40
-    static let maxListHeight: CGFloat = 300
+    static let headerHeight: CGFloat = 30
+    static let clusterSpacing: CGFloat = 12
+    static let rowHeight: CGFloat = 44
+    static let detailHeight: CGFloat = 78
+    static let earlierLineHeight: CGFloat = 34
+    static let maxListHeight: CGFloat = 380
 
-    /// The size for the number of rows of each cluster. A cluster without rows shows a message instead.
-    static func contentSize(forRowCounts counts: [Int]) -> CGSize {
-        guard !counts.isEmpty else { return CGSize(width: contentWidth, height: 2 * contentPadding + messageHeight) }
-        let height = CGFloat(counts.count) * sectionHeaderHeight
-            + CGFloat(counts.count - 1) * sectionSpacing
-            + CGFloat(counts.reduce(0) { $0 + max($1, 1) }) * rowHeight
+    static func contentSize(for clusters: [ClusterMonitor]) -> CGSize {
+        guard !clusters.isEmpty else { return CGSize(width: contentWidth, height: 2 * contentPadding + messageHeight) }
+        let height = clusters.map(height).reduce(0, +) + CGFloat(clusters.count - 1) * clusterSpacing
         return CGSize(width: contentWidth, height: 2 * contentPadding + min(height, maxListHeight))
+    }
+
+    private static func height(of cluster: ClusterMonitor) -> CGFloat {
+        guard let rows = cluster.rows, !rows.isEmpty else { return headerHeight + rowHeight }
+        let shown = rows.filter { !$0.isEarlier || cluster.showsEarlier }
+        return headerHeight
+            + CGFloat(shown.count) * rowHeight
+            + CGFloat(shown.count { cluster.expandedRows.contains($0.id) }) * detailHeight
+            + (rows.contains(where: \.isEarlier) ? earlierLineHeight : 0)
     }
 
     private static let hostsKey = "hosts"
     private static let seenUntilKey = "seenUntil"
+    private static let clearedUntilKey = "clearedUntil"
     private static let activeIntervalKey = "activeInterval"
     private static let awayIntervalKey = "awayInterval"
     private static let showsPillKey = "showsPill"
@@ -40,6 +49,7 @@ public final class SlurmPlugin: IsletPlugin {
         let controller = SlurmController(
             hosts: settings.value(forKey: Self.hostsKey) ?? [],
             seenUntil: settings.value(forKey: Self.seenUntilKey) ?? [:],
+            clearedUntil: settings.value(forKey: Self.clearedUntilKey) ?? [:],
             activeInterval: settings.value(forKey: Self.activeIntervalKey) ?? 15,
             awayInterval: settings.value(forKey: Self.awayIntervalKey) ?? 300,
             showsPill: settings.value(forKey: Self.showsPillKey) ?? true,
@@ -51,10 +61,11 @@ public final class SlurmPlugin: IsletPlugin {
             logger: context.logger
         ) { [unowned context] in context.announce($0) }
         self.controller = controller
-        context.derive(\.contentSize) { Self.contentSize(forRowCounts: controller.clusters.map { $0.rows?.count ?? 0 }) }
+        context.derive(\.contentSize) { Self.contentSize(for: controller.clusters) }
         context.derive(\.pillStatus) { controller.pillStatus }
         context.observe({ controller.hosts }) { settings.set($0, forKey: Self.hostsKey) }
         context.observe({ controller.seenUntil }) { settings.set($0, forKey: Self.seenUntilKey) }
+        context.observe({ controller.clearedUntil }) { settings.set($0, forKey: Self.clearedUntilKey) }
         context.observe({ controller.activeInterval }) { settings.set($0, forKey: Self.activeIntervalKey) }
         context.observe({ controller.awayInterval }) { settings.set($0, forKey: Self.awayIntervalKey) }
         context.observe({ controller.showsPill }) { settings.set($0, forKey: Self.showsPillKey) }

@@ -12,8 +12,8 @@ struct ClusterMonitorTests {
 
     private let clock = Clock()
 
-    private func makeMonitor(_ client: any SlurmClient, interval: TimeInterval = 1000, seenUntil: Date? = nil, announce: @escaping @MainActor ([JobChange]) -> Void = { _ in }) -> ClusterMonitor {
-        ClusterMonitor(host: "cluster", client: client, interval: interval, seenUntil: seenUntil, now: { [clock] in clock.now }, announce: announce)
+    private func makeMonitor(_ client: any SlurmClient, interval: TimeInterval = 1000, seenUntil: Date? = nil, clearedUntil: Date? = nil, announce: @escaping @MainActor ([JobChange]) -> Void = { _ in }) -> ClusterMonitor {
+        ClusterMonitor(host: "cluster", client: client, interval: interval, seenUntil: seenUntil, clearedUntil: clearedUntil, now: { [clock] in clock.now }, announce: announce)
     }
 
     /// Checks the fake cluster at each time, and returns what the notch shows and announces.
@@ -43,7 +43,7 @@ struct ClusterMonitorTests {
         monitor.markSeen()
         #expect(monitor.rows?.first?.isNew == false)
         #expect(try await follow(cluster, with: monitor, at: 3660) == ["41 ×1 failed(\"Out of memory\")"])
-        #expect(try await follow(cluster, with: monitor, at: 360 + 24 * 3600) == [])
+        #expect(try await follow(cluster, with: monitor, at: 3600 + 24 * 3600) == [])
         #expect(announced.count == 2)
     }
 
@@ -116,6 +116,98 @@ struct ClusterMonitorTests {
         #expect(announced.map(\.kind) == [.failed])
         monitor.markSeen()
         #expect(monitor.seenUntil == date(3600))
+    }
+
+    @Test func aSeenResultStaysForADayAfterTheLook() async throws {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .running)])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        func check(at seconds: Int, _ jobs: [SlurmJob] = []) async {
+            clock.now = date(seconds)
+            client.setQueue(.success(reply(at: seconds, jobs)))
+            await monitor.check()
+        }
+        let day = 24 * 3600
+        await check(at: 60, [job("41", .failed("Failed"), end: 50)])
+        // Nobody looks for three days.
+        await check(at: 3 * day)
+        #expect(monitor.rows?.map(\.isNew) == [true])
+        monitor.markSeen()
+        await check(at: 4 * day - 1)
+        #expect(monitor.rows?.map(\.isEarlier) == [true])
+        await check(at: 4 * day)
+        #expect(monitor.rows == [])
+    }
+
+    @Test func aRetryReplacesTheSeenResult() async throws {
+        let client = StubSlurmClient()
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        func check(at seconds: Int, _ jobs: [SlurmJob]) async -> [String]? {
+            clock.now = date(seconds)
+            client.setQueue(.success(reply(at: seconds, jobs)))
+            await monitor.check()
+            return monitor.rows?.map(\.job.id)
+        }
+        let failed = [job("41", .failed("Failed"), submitted: 10, end: 60), job("42", .failed("Failed"), submitted: 10, end: 60, name: "other")]
+        // Submitted before the job failed, so it is no retry.
+        let sibling = job("43", .running, submitted: 11)
+        let retry = job("44", .queued, submitted: 90)
+        #expect(await check(at: 75, failed + [sibling]) == ["41", "42", "43"])
+        #expect(await check(at: 100, failed + [sibling, retry]) == ["41", "42", "43", "44"])
+        monitor.markSeen()
+        #expect(monitor.rows?.map(\.job.id) == ["43", "44", "42"])
+        #expect(await check(at: 115, failed + [sibling, job("44", .cancelled, submitted: 90, end: 110)]) == ["43", "44", "42"])
+    }
+
+    @Test func clearingRemovesTheSeenResults() async throws {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .running), job("42", .running, name: "other")])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        let results = [job("41", .completed, end: 50), job("42", .failed("Failed"), end: 40, name: "other")]
+        client.setQueue(.success(reply(at: 60, [results[0], job("42", .running, name: "other")])))
+        await monitor.check()
+        monitor.markSeen()
+        // Its end arrives late, and before the user clears the list.
+        client.setQueue(.success(reply(at: 75, results)))
+        await monitor.check()
+        monitor.clearEarlier()
+        #expect(monitor.rows?.map(\.job.id) == ["42"])
+        monitor.markSeen()
+        await monitor.check()
+        #expect(monitor.rows?.map(\.job.id) == ["42"])
+
+        let restored = makeMonitor(StubSlurmClient(queue: .success(reply(at: 90, results))), seenUntil: monitor.seenUntil, clearedUntil: monitor.clearedUntil)
+        await restored.check()
+        #expect(restored.rows?.contains { $0.job.id == "41" } == false)
+    }
+
+    @Test func earlierResultsAreListedWhenThereIsNothingElse() async {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .completed, end: -10), job("42", .running, name: "other")])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        #expect(!monitor.showsEarlier)
+        monitor.toggleEarlier()
+        #expect(monitor.showsEarlier)
+        monitor.markSeen()
+        #expect(!monitor.showsEarlier)
+        client.setQueue(.success(reply(at: 60, [job("41", .completed, end: -10)])))
+        client.setHistory(.success(reply([job("42", .completed, end: 50, name: "other")])))
+        await monitor.check()
+        #expect(!monitor.showsEarlier)
+        monitor.markSeen()
+        #expect(monitor.showsEarlier)
+        monitor.toggleEarlier()
+        #expect(!monitor.showsEarlier)
+    }
+
+    @Test func aQueuedJobThatVanishesHasNoStart() async {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .queued, start: 600)])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        client.setQueue(.success(reply(at: 60)))
+        await monitor.check()
+        #expect(monitor.rows?.map(\.job) == [job("41", .ended, end: 60)])
     }
 
     @Test func afterALaunchOnlyResultsSinceTheLastLookAreNew() async throws {

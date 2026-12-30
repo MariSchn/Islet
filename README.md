@@ -136,9 +136,9 @@ If Islet isn't running, `islet` only prints a message, so your scripts go on wit
 
 ### Slurm
 
-<img src="docs/assets/slurm.png" alt="The Slurm screen: on one cluster a job that ran out of memory, a finished job, two running jobs and a queued job array, and a queued job on a second cluster">
+<img src="docs/assets/slurm.png" alt="The Slurm screen: a job that ran out of memory, a running job opened to show when it started and has to end, a job array with running and queued tasks, and a line with earlier results">
 
-Your queued and running jobs on one or more **Slurm** clusters, and an announcement when a job starts, finishes or fails. Islet asks the clusters over your own `ssh`, as often as you choose.
+Your queued and running jobs on one or more **Slurm** clusters with the time they have left or still wait, and an announcement when a job starts, finishes or fails. Results stay on top until you have looked at them and leave the list a day later. Islet asks the clusters over your own `ssh`, as often as you choose.
 
 <br>
 

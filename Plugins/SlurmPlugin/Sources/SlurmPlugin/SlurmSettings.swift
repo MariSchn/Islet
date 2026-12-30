@@ -58,7 +58,7 @@ struct SlurmSettings: View {
         Section {
             Toggle("Show when your jobs were last updated", isOn: $controller.showsLastUpdate)
         } header: {
-            Text("Job List")
+            SettingLabel("Job List", info: "Results stay at the top until you have looked at them, and then move to “Earlier”. They leave after a day, when you clear them, or when you submit a job with the same name again.")
         }
     }
 

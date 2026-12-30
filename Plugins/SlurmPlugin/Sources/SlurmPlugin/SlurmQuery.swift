@@ -16,8 +16,8 @@ enum SlurmQuery: Sendable, Equatable {
     /// The login shell can be any shell, so the command is one line without `'`, `!` and `\` inside the quotes.
     var command: String {
         let query = switch self {
-        case .queue: #"squeue -h -a -t all -u "$(id -un)" -o "%r|%i|%T|%S|%e|%D|%P|%j""#
-        case .history(let seconds): "sacct -X -n -P -S now-\(seconds)seconds -o JobID,State,Start,End,NNodes,Partition,JobName"
+        case .queue: #"squeue -h -a -t all -u "$(id -un)" -o "%l|%r|%i|%T|%V|%S|%e|%D|%P|%j""#
+        case .history(let seconds): "sacct -X -n -P -S now-\(seconds)seconds -o JobID,State,Submit,Start,End,NNodes,Partition,JobName"
         }
         return #"sh -c 'command -v squeue >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1; export SLURM_TIME_FORMAT=%s SLURM_BITSTR_LEN=0; echo; echo "islet $(date +%s)"; \#(query)'"#
     }
@@ -31,27 +31,41 @@ enum SlurmQuery: Sendable, Equatable {
 
     private func job(from line: Substring) -> SlurmJob? {
         guard self == .queue else { return SlurmJob(line: line) }
-        guard let end = line.firstIndex(of: "|") else { return nil }
-        var job = SlurmJob(line: line[end...].dropFirst())
-        job?.reason = line[..<end] == "None" ? nil : String(line[..<end])
+        let fields = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+        guard fields.count == 3 else { return nil }
+        var job = SlurmJob(line: fields[2])
+        job?.timeLimit = TimeInterval(slurmDuration: fields[0])
+        job?.reason = fields[1] == "None" ? nil : String(fields[1])
         return job
     }
 }
 
 private extension SlurmJob {
-    /// Reads `id|state|start|end|nodes|partition|name`. The name comes last because it can contain anything.
+    /// Reads `id|state|submitted|start|end|nodes|partition|name`. The name comes last because it can contain anything.
     init?(line: Substring) {
-        let fields = line.split(separator: "|", maxSplits: 6, omittingEmptySubsequences: false)
-        guard fields.count == 7, let state = State(slurmState: fields[1]) else { return nil }
+        let fields = line.split(separator: "|", maxSplits: 7, omittingEmptySubsequences: false)
+        guard fields.count == 8, let state = State(slurmState: fields[1]) else { return nil }
         self.init(
             id: String(fields[0]),
-            name: String(fields[6]),
+            name: String(fields[7]),
             state: state,
-            start: Date(epoch: fields[2]),
-            end: Date(epoch: fields[3]),
-            nodes: String(fields[4]),
-            partition: String(fields[5])
+            submitted: Date(epoch: fields[2]),
+            start: Date(epoch: fields[3]),
+            end: Date(epoch: fields[4]),
+            nodes: String(fields[5]),
+            partition: String(fields[6])
         )
+    }
+}
+
+private extension TimeInterval {
+    /// Reads `days-hours:minutes:seconds`, where the days and hours can be missing. `nil` without a limit.
+    init?(slurmDuration: Substring) {
+        let parts = slurmDuration.split(separator: "-")
+        let clock = parts.last?.split(separator: ":").compactMap { Double($0) } ?? []
+        guard clock.count > 1 else { return nil }
+        let days = parts.count > 1 ? Double(parts[0]) ?? 0 : 0
+        self = clock.reduce(0) { $0 * 60 + $1 } + days * 24 * 60 * 60
     }
 }
 

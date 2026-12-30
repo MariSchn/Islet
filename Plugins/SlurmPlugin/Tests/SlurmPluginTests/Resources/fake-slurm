@@ -37,6 +37,11 @@ function time(seconds) {
   if (seconds == "") return tool == "sacct" ? "Unknown" : "N/A"
   return time_format == "%s" ? seconds : "Tomorr 00:45"
 }
+function duration(seconds,    clock) {
+  clock = sprintf("%02d:%02d", seconds / 60 % 60, seconds % 60)
+  if (seconds >= 3600) clock = sprintf(seconds < 86400 ? "%d:%s" : "%02d:%s", seconds / 3600 % 24, clock)
+  return (seconds < 86400 ? "" : int(seconds / 86400) "-") clock
+}
 function show(id,    line, i, count, names) {
   if (tool == "sacct") {
     count = split(format, names, ",")
@@ -67,6 +72,8 @@ function close_range(array) {
   for (i = 11; i <= NF; i++) name = name "|" $i
   value["i"] = value["JobID"] = "<id>"
   value["T"] = value["State"] = state
+  value["V"] = value["Submit"] = time($2)
+  value["l"] = duration($5)
   value["S"] = value["Start"] = time(start)
   value["e"] = value["End"] = time(end)
   value["D"] = value["NNodes"] = $7

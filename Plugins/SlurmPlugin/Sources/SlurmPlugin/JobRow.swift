@@ -18,6 +18,11 @@ struct JobRow: Sendable, Equatable, Identifiable {
         ID(arrayID: job.arrayID, state: job.state, isNew: isNew)
     }
 
+    /// A result that the user has seen.
+    var isEarlier: Bool {
+        !isNew && !job.isActive
+    }
+
     /// New failures come first, then other new results, running jobs, queued jobs and earlier results.
     static func rows(for jobs: [SlurmJob], new: Set<SlurmJob.ID>) -> [JobRow] {
         let sorted = jobs.enumerated()
@@ -44,7 +49,7 @@ struct JobRow: Sendable, Equatable, Identifiable {
         case .failed where isNew: 0
         case .running: 2
         case .queued: 3
-        default: isNew ? 1 : 4
+        default: isEarlier ? 4 : 1
         }
     }
 
@@ -60,25 +65,25 @@ struct JobCounts: Equatable {
     var running = 0
     var queued = 0
     var finished = 0
+    var cancelled = 0
     /// Ended with an unknown result.
     var ended = 0
 
-    /// Results only count until the user has seen them.
-    init(_ rows: [JobRow]) {
+    init(_ rows: some Sequence<JobRow>) {
         for row in rows {
             switch row.job.state {
-            case .failed: failed += row.isNew ? row.taskCount : 0
+            case .failed: failed += row.taskCount
             case .running: running += row.taskCount
             case .queued: queued += row.taskCount
-            case .completed: finished += row.isNew ? row.taskCount : 0
-            case .ended: ended += row.isNew ? row.taskCount : 0
-            case .cancelled: break
+            case .completed: finished += row.taskCount
+            case .cancelled: cancelled += row.taskCount
+            case .ended: ended += row.taskCount
             }
         }
     }
 
     var text: String {
-        [(failed, "failed"), (running, "running"), (queued, "queued"), (finished, "finished"), (ended, "ended")]
+        [(failed, "failed"), (running, "running"), (queued, "queued"), (finished, "finished"), (cancelled, "cancelled"), (ended, "ended")]
             .filter { $0.0 > 0 }
             .map { "\($0.0) \($0.1)" }
             .joined(separator: " · ")

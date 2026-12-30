@@ -22,28 +22,33 @@ final class SlurmController {
     var isScreenVisible = false {
         didSet {
             guard isScreenVisible != oldValue else { return }
-            for cluster in clusters {
-                if isScreenVisible {
-                    cluster.refresh(ifOlderThan: cluster.error == nil ? 5 : 30)
-                } else {
-                    cluster.markSeen()
-                }
+            if isScreenVisible {
+                openedAt = now()
+                clusters.forEach { $0.refresh(ifOlderThan: $0.error == nil ? 5 : 30) }
+            } else if now().timeIntervalSince(openedAt) >= Self.minLookDuration {
+                clusters.forEach { $0.markSeen() }
             }
         }
     }
 
+    /// The notch also opens when the pointer only crosses it.
+    private static let minLookDuration: TimeInterval = 1
+
     @ObservationIgnored private let client: any SlurmClient
     @ObservationIgnored private let networkUpdates: NetworkUpdates
     @ObservationIgnored private let awayUpdates: AwayUpdates
+    @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let logger: Logger
     @ObservationIgnored private let announce: @MainActor (PillAnnouncement) -> Void
     @ObservationIgnored private var isAway = false
+    @ObservationIgnored private var openedAt = Date.distantPast
     @ObservationIgnored private var networkTask: Task<Void, Never>?
     @ObservationIgnored private var awayTask: Task<Void, Never>?
 
     init(
         hosts: [String],
         seenUntil: [String: Date] = [:],
+        clearedUntil: [String: Date] = [:],
         activeInterval: TimeInterval = 15,
         awayInterval: TimeInterval = 300,
         showsPill: Bool = true,
@@ -52,6 +57,7 @@ final class SlurmController {
         client: any SlurmClient,
         networkUpdates: @escaping NetworkUpdates = NetworkStatus.updates,
         awayUpdates: @escaping AwayUpdates = UserPresence.awayUpdates,
+        now: @escaping @MainActor () -> Date = { .now },
         logger: Logger = Logger(subsystem: "Islet", category: "islet.slurm"),
         announce: @escaping @MainActor (PillAnnouncement) -> Void = { _ in }
     ) {
@@ -63,9 +69,10 @@ final class SlurmController {
         self.client = client
         self.networkUpdates = networkUpdates
         self.awayUpdates = awayUpdates
+        self.now = now
         self.logger = logger
         self.announce = announce
-        clusters = hosts.map { makeCluster($0, seenUntil: seenUntil[$0]) }
+        clusters = hosts.map { makeCluster($0, seenUntil: seenUntil[$0], clearedUntil: clearedUntil[$0]) }
     }
 
     var hosts: [String] {
@@ -73,7 +80,15 @@ final class SlurmController {
     }
 
     var seenUntil: [String: Date] {
-        Dictionary(uniqueKeysWithValues: clusters.compactMap { cluster in cluster.seenUntil.map { (cluster.host, $0) } })
+        dates(\.seenUntil)
+    }
+
+    var clearedUntil: [String: Date] {
+        dates(\.clearedUntil)
+    }
+
+    private func dates(_ date: KeyPath<ClusterMonitor, Date?>) -> [String: Date] {
+        Dictionary(uniqueKeysWithValues: clusters.compactMap { cluster in cluster[keyPath: date].map { (cluster.host, $0) } })
     }
 
     var pillStatus: PillStatus? {
@@ -116,7 +131,7 @@ final class SlurmController {
 
     func add(_ host: String) {
         guard !hosts.contains(host) else { return }
-        let cluster = makeCluster(host, seenUntil: nil)
+        let cluster = makeCluster(host)
         clusters.append(cluster)
         if networkTask != nil { cluster.start() }
     }
@@ -145,8 +160,8 @@ final class SlurmController {
         }
     }
 
-    private func makeCluster(_ host: String, seenUntil: Date?) -> ClusterMonitor {
-        ClusterMonitor(host: host, client: client, interval: interval, seenUntil: seenUntil, logger: logger) { [weak self] changes in
+    private func makeCluster(_ host: String, seenUntil: Date? = nil, clearedUntil: Date? = nil) -> ClusterMonitor {
+        ClusterMonitor(host: host, client: client, interval: interval, seenUntil: seenUntil, clearedUntil: clearedUntil, now: now, logger: logger) { [weak self] changes in
             guard let self, announcesChanges, let announcement = JobChange.announcement(for: changes) else { return }
             announce(announcement)
         }

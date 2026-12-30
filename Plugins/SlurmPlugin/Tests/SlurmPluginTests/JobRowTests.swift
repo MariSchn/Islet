@@ -26,10 +26,11 @@ struct JobRowTests {
         #expect(Set(rows.map(\.id)).count == rows.count)
     }
 
-    @Test func countsResultsUntilTheyAreSeen() {
+    @Test func countsEveryTask() {
         let jobs = [job("1_[0-7]", .queued), job("2", .running), job("3", .completed), job("4", .completed), job("5", .failed("Failed")), job("6", .cancelled), job("7", .ended)]
-        #expect(JobCounts(JobRow.rows(for: jobs, new: ["3", "5", "6", "7"])).text == "1 failed · 1 running · 8 queued · 1 finished · 1 ended")
-        #expect(JobCounts(JobRow.rows(for: jobs, new: [])).text == "1 running · 8 queued")
+        let rows = JobRow.rows(for: jobs, new: ["3", "5", "7"])
+        #expect(JobCounts(rows.filter { !$0.isEarlier }).text == "1 failed · 1 running · 8 queued · 1 finished · 1 ended")
+        #expect(JobCounts(rows.filter(\.isEarlier)).text == "1 finished · 1 cancelled")
         #expect(JobCounts([]).text == "")
     }
 

@@ -31,15 +31,23 @@ struct SlurmControllerTests {
         await controller.stop()
     }
 
-    @Test func resultsAreSeenOnceTheScreenCloses() async throws {
+    @Test func resultsAreSeenOnceTheScreenClosesAfterALook() async throws {
         let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .running)])))
-        let controller = makeController(client)
+        var now = date(0)
+        let controller = SlurmController(hosts: ["cluster"], client: client, networkUpdates: neverUpdates, awayUpdates: neverUpdates, now: { now })
         await controller.clusters[0].check()
         #expect(controller.pillStatus?.priority == .ambient)
         client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), start: 0, end: 50)])))
         await controller.clusters[0].check()
         #expect(controller.pillStatus?.priority == .attention)
+        // The pointer only crosses the notch.
         controller.isScreenVisible = true
+        now += 0.5
+        controller.isScreenVisible = false
+        #expect(controller.pillStatus?.priority == .attention)
+        #expect(controller.seenUntil == ["cluster": date(0)])
+        controller.isScreenVisible = true
+        now += 1
         #expect(controller.pillStatus != nil)
         controller.isScreenVisible = false
         #expect(controller.pillStatus == nil)

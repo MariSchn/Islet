@@ -15,12 +15,15 @@ struct SlurmJob: Sendable, Equatable, Identifiable {
     var id: String
     var name: String
     var state: State
+    var submitted: Date?
     /// While the job is queued, when Slurm expects it to start.
     var start: Date?
     /// While the job is running, when it reaches its time limit.
     var end: Date?
     var nodes: String
     var partition: String
+    /// Only known while the queue lists the job.
+    var timeLimit: TimeInterval?
     /// Why the job is queued.
     var reason: String?
 
