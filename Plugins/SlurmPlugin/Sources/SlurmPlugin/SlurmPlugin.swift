@@ -31,6 +31,7 @@ public final class SlurmPlugin: IsletPlugin {
 
     private static let hostsKey = "hosts"
     private static let seenUntilKey = "seenUntil"
+    private static let seenAtKey = "seenAt"
     private static let clearedUntilKey = "clearedUntil"
     private static let activeIntervalKey = "activeInterval"
     private static let awayIntervalKey = "awayInterval"
@@ -49,6 +50,7 @@ public final class SlurmPlugin: IsletPlugin {
         let controller = SlurmController(
             hosts: settings.value(forKey: Self.hostsKey) ?? [],
             seenUntil: settings.value(forKey: Self.seenUntilKey) ?? [:],
+            seenAt: settings.value(forKey: Self.seenAtKey) ?? [:],
             clearedUntil: settings.value(forKey: Self.clearedUntilKey) ?? [:],
             activeInterval: settings.value(forKey: Self.activeIntervalKey) ?? 15,
             awayInterval: settings.value(forKey: Self.awayIntervalKey) ?? 300,
@@ -65,6 +67,7 @@ public final class SlurmPlugin: IsletPlugin {
         context.derive(\.pillStatus) { controller.pillStatus }
         context.observe({ controller.hosts }) { settings.set($0, forKey: Self.hostsKey) }
         context.observe({ controller.seenUntil }) { settings.set($0, forKey: Self.seenUntilKey) }
+        context.observe({ controller.seenAt }) { settings.set($0, forKey: Self.seenAtKey) }
         context.observe({ controller.clearedUntil }) { settings.set($0, forKey: Self.clearedUntilKey) }
         context.observe({ controller.activeInterval }) { settings.set($0, forKey: Self.activeIntervalKey) }
         context.observe({ controller.awayInterval }) { settings.set($0, forKey: Self.awayIntervalKey) }

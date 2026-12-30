@@ -95,7 +95,7 @@ struct SlurmPluginTests {
 
     @Test func remembersTheSettingsAndWhatTheUserHasSeen() async throws {
         let harness = Harness()
-        let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .failed("Failed"), start: -60, end: -10)])))
+        let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .failed("Failed"), start: -60, end: -10), job("44", .running)])))
         let (registry, entry, controller) = try await register(in: harness, client: client)
         #expect(client.queries.isEmpty)
         await registry.setEnabled(true, for: entry.id)
@@ -107,10 +107,16 @@ struct SlurmPluginTests {
         controller.showsLastUpdate = false
         try await waitUntil { controller.seenUntil == ["cluster": date(0)] && entry.context.contentSize == SlurmPlugin.contentSize(for: controller.clusters) }
         controller.clusters[0].clearEarlier()
+        client.setQueue(.success(reply(at: 20, [job("43", .completed, start: 0, end: 10, name: "seen")])))
+        client.setHistory(.failure(.timedOut))
+        await controller.clusters[0].check()
+        // The result of the other job is missing, so the date of the look isn't enough.
+        controller.clusters[0].markSeen()
+        #expect(controller.seenUntil == ["cluster": date(0)])
         await registry.deactivateAll()
 
-        client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), start: -60, end: -10), job("42", .completed, start: 0, end: 30)])))
-        try await waitUntil { ["seenUntil", "clearedUntil"].allSatisfy { harness.defaults.object(forKey: "plugin.islet.slurm." + $0) != nil } }
+        client.setQueue(.success(reply(at: 60, [job("41", .failed("Failed"), start: -60, end: -10), job("42", .completed, start: 0, end: 30), job("43", .completed, start: 0, end: 10, name: "seen")])))
+        try await waitUntil { ["seenUntil", "seenAt", "clearedUntil"].allSatisfy { harness.defaults.object(forKey: "plugin.islet.slurm." + $0) != nil } }
         let (nextRegistry, _, restored) = try await register(in: harness, client: client)
         #expect(restored.hosts == ["cluster"])
         #expect(restored.activeInterval == 5)
@@ -119,8 +125,8 @@ struct SlurmPluginTests {
         #expect(!restored.announcesChanges)
         #expect(!restored.showsLastUpdate)
         try await waitUntil { restored.clusters[0].rows != nil }
-        #expect(restored.clusters[0].rows?.map(\.isNew) == [true])
-        #expect(restored.clusters[0].rows?.map(\.job.id) == ["42"])
+        #expect(restored.clusters[0].rows?.map(\.isNew) == [true, false])
+        #expect(restored.clusters[0].rows?.map(\.job.id) == ["42", "43"])
         await nextRegistry.deactivateAll()
     }
 }

@@ -12,8 +12,8 @@ struct ClusterMonitorTests {
 
     private let clock = Clock()
 
-    private func makeMonitor(_ client: any SlurmClient, interval: TimeInterval = 1000, seenUntil: Date? = nil, clearedUntil: Date? = nil, announce: @escaping @MainActor ([JobChange]) -> Void = { _ in }) -> ClusterMonitor {
-        ClusterMonitor(host: "cluster", client: client, interval: interval, seenUntil: seenUntil, clearedUntil: clearedUntil, now: { [clock] in clock.now }, announce: announce)
+    private func makeMonitor(_ client: any SlurmClient, interval: TimeInterval = 1000, seenUntil: Date? = nil, seenAt: [SlurmJob.ID: Date] = [:], clearedUntil: Date? = nil, announce: @escaping @MainActor ([JobChange]) -> Void = { _ in }) -> ClusterMonitor {
+        ClusterMonitor(host: "cluster", client: client, interval: interval, seenUntil: seenUntil, seenAt: seenAt, clearedUntil: clearedUntil, now: { [clock] in clock.now }, announce: announce)
     }
 
     /// Checks the fake cluster at each time, and returns what the notch shows and announces.
@@ -93,6 +93,8 @@ struct ClusterMonitorTests {
         #expect(try await follow(cluster, with: monitor, at: 7215) == ["41 ×1 ended"])
         #expect(try await follow(cluster, with: monitor, at: 7500) == ["41 ×1 failed(\"Failed\") new"])
         #expect(announced.map(\.kind) == [.ended, .failed])
+        let restored = makeMonitor(SSHSlurmClient(runner: cluster, folder: cluster.folder), seenUntil: monitor.seenUntil, seenAt: monitor.seenAt)
+        #expect(try await follow(cluster, with: restored, at: 7515) == ["41 ×1 failed(\"Failed\") new"])
     }
 
     @Test func aLookDoesNotCoverResultsThatAreStillMissing() async {
@@ -139,6 +141,52 @@ struct ClusterMonitorTests {
         #expect(monitor.rows == [])
     }
 
+    @Test func aSeenResultDoesNotComeBackWhileAnotherOneIsMissing() async {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .running), job("42", .queued, name: "evaluate")])))
+        var announced: [JobChange] = []
+        let monitor = makeMonitor(client) { announced += $0 }
+        await monitor.check()
+        func check(_ monitor: ClusterMonitor, at seconds: Int) async -> [String]? {
+            clock.now = date(seconds)
+            client.setQueue(.success(reply(at: seconds)))
+            await monitor.check()
+            return monitor.rows?.map { $0.job.id + ($0.isNew ? " new" : "") }
+        }
+        // The history never lists the job that waited for the failed one.
+        client.setHistory(.success(reply([job("41", .failed("Failed"), end: 1800)])))
+        #expect(await check(monitor, at: 3600) == ["41 new", "42 new"])
+        monitor.markSeen()
+        #expect(monitor.seenUntil == date(0))
+        #expect(Set(announced.map(\.kind)) == [.failed, .ended])
+
+        let restored = makeMonitor(client, seenUntil: monitor.seenUntil, seenAt: monitor.seenAt)
+        #expect(await check(restored, at: 7200) == ["41"])
+
+        let day = 24 * 3600
+        #expect(await check(monitor, at: day) == ["42", "41"])
+        // The second of these checks doesn't ask for the history.
+        for seconds in [day + 3600, day + 3615, day + 7200] {
+            #expect(await check(monitor, at: seconds) == [])
+        }
+        #expect(announced.count == 2)
+    }
+
+    @Test func withoutAHistoryLooksAreForgottenAfterTwoWeeks() async {
+        let client = StubSlurmClient(queue: .success(reply([job("41", .running)])), history: .failure(.commandFailed("Slurm accounting storage is disabled")))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        client.setQueue(.success(reply(at: 60, [job("41", .completed, end: 50)])))
+        await monitor.check()
+        monitor.markSeen()
+        let twoWeeks = 14 * 24 * 3600
+        client.setQueue(.success(reply(at: twoWeeks)))
+        await monitor.check()
+        #expect(monitor.seenAt == ["41": date(60)])
+        client.setQueue(.success(reply(at: twoWeeks + 60)))
+        await monitor.check()
+        #expect(monitor.seenAt.isEmpty)
+    }
+
     @Test func aRetryReplacesTheSeenResult() async throws {
         let client = StubSlurmClient()
         let monitor = makeMonitor(client)
@@ -158,6 +206,19 @@ struct ClusterMonitorTests {
         monitor.markSeen()
         #expect(monitor.rows?.map(\.job.id) == ["43", "44", "42"])
         #expect(await check(at: 115, failed + [sibling, job("44", .cancelled, submitted: 90, end: 110)]) == ["43", "44", "42"])
+    }
+
+    @Test func aRequeuedTaskIsNoRetryOfItsArray() async {
+        let client = StubSlurmClient(queue: .success(reply([job("42_0", .running, submitted: -60), job("42_1", .running, submitted: -60)])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        let failed = job("42_0", .failed("Failed"), submitted: -60, end: 50)
+        client.setQueue(.success(reply(at: 60, [failed, job("42_1", .running, submitted: -60)])))
+        await monitor.check()
+        monitor.markSeen()
+        client.setQueue(.success(reply(at: 120, [failed, job("42_1", .queued, submitted: 100)])))
+        await monitor.check()
+        #expect(monitor.rows?.map(\.job.id) == ["42_1", "42_0"])
     }
 
     @Test func clearingRemovesTheSeenResults() async throws {
@@ -199,6 +260,22 @@ struct ClusterMonitorTests {
         #expect(monitor.showsEarlier)
         monitor.toggleEarlier()
         #expect(!monitor.showsEarlier)
+    }
+
+    @Test func aCardStaysOpenUntilItsRowIsGone() async throws {
+        let client = StubSlurmClient(queue: .success(reply([job("42_0", .completed, end: -10), job("42_1", .running)])))
+        let monitor = makeMonitor(client)
+        await monitor.check()
+        let row = try #require(monitor.rows?.first { $0.job.id == "42_1" }?.id)
+        monitor.toggleExpanded(row)
+        await monitor.check()
+        #expect(monitor.expandedRows == [row])
+        monitor.toggleExpanded(row)
+        #expect(monitor.expandedRows.isEmpty)
+        monitor.toggleExpanded(row)
+        client.setQueue(.success(reply(at: 60, [job("42_1", .completed, end: 50)])))
+        await monitor.check()
+        #expect(monitor.expandedRows.isEmpty)
     }
 
     @Test func aQueuedJobThatVanishesHasNoStart() async {
@@ -267,6 +344,22 @@ struct ClusterMonitorTests {
         client.setQueue(.success(reply(at: 30, [job("41", .failed("Node failed"), end: 25)])))
         await monitor.check()
         #expect(monitor.rows?.map(\.isNew) == [true])
+
+        // It is queued again and fails between two checks.
+        monitor.markSeen()
+        await monitor.check()
+        #expect(monitor.rows?.map(\.isNew) == [false])
+        client.setQueue(.success(reply(at: 40, [job("41", .failed("Node failed"), end: 35)])))
+        await monitor.check()
+        #expect(monitor.rows?.map(\.isNew) == [true])
+
+        // It is queued again and cancelled after the user has cleared the list.
+        monitor.markSeen()
+        monitor.clearEarlier()
+        #expect(monitor.rows == [])
+        client.setQueue(.success(reply(at: 50, [job("41", .cancelled, end: 45)])))
+        await monitor.check()
+        #expect(monitor.rows?.map(\.isNew) == [false])
     }
 
     @Test func cancelledJobsAreNotNewResults() async {
