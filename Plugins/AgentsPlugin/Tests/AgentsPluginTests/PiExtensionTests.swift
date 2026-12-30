@@ -92,10 +92,10 @@ struct PiExtensionTests {
         #expect(events.map(\.kind) == [.sessionEnd])
     }
 
-    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
-    func extensionRecognizesT3CodeWithoutItsApp() async throws {
-        let (events, _, _) = try await run("await handlers.session_shutdown({ reason: \"quit\" }, session);", environment: ["T3CODE_THREAD_ID": "1", "TERM_PROGRAM": "ghostty"])
-        #expect(events.map(\.terminal) == [TerminalApp(identifier: "com.t3tools.t3code")])
+    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"), arguments: [("ghostty", "com.t3tools.t3code"), ("t3code", "t3code")])
+    func extensionRecognizesT3CodeWithoutItsApp(program: String, terminal: String) async throws {
+        let (events, _, _) = try await run("await handlers.session_shutdown({ reason: \"quit\" }, session);", environment: ["T3CODE_THREAD_ID": "1", "TERM_PROGRAM": program])
+        #expect(events.map(\.terminal) == [TerminalApp(identifier: terminal)])
     }
 
     @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))

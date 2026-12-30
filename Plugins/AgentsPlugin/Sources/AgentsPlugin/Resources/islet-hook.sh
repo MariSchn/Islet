@@ -77,8 +77,8 @@ case "$agent" in
 esac
 
 terminal="${__CFBundleIdentifier:-$TERM_PROGRAM}"
-# Outside of its Mac app, T3 Code has no bundle identifier.
-if [ -z "$__CFBundleIdentifier" ] && { [ -n "$T3CODE_THREAD_ID" ] || [ "$CODEX_INTERNAL_ORIGINATOR_OVERRIDE" = "T3 Code" ]; }; then
+# Outside of its Mac app, T3 Code has no bundle identifier. Agents that the user starts in its terminal aren't its own.
+if [ -z "$__CFBundleIdentifier" ] && [ "$TERM_PROGRAM" != t3code ] && { [ -n "$T3CODE_THREAD_ID" ] || [ "$CODEX_INTERNAL_ORIGINATOR_OVERRIDE" = "T3 Code" ]; }; then
   terminal=com.t3tools.t3code
 fi
 tty=""

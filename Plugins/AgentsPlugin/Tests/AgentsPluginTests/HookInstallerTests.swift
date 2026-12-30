@@ -259,6 +259,7 @@ struct HookInstallerTests {
             (true, "islet main", "vscode", ["TERM_PROGRAM": "vscode", "VSCODE_GIT_ASKPASS_MAIN": "/home/me/.vscode-server/bin/abc/extensions/git/dist/askpass-main.js"]),
             (true, "islet main", "com.t3tools.t3code", ["T3CODE_THREAD_ID": "1", "TERM_PROGRAM": "fallback"]),
             (true, "islet main", "com.t3tools.t3code", ["CODEX_INTERNAL_ORIGINATOR_OVERRIDE": "T3 Code"]),
+            (true, "islet main", "t3code", ["T3CODE_THREAD_ID": "1", "TERM_PROGRAM": "t3code"]),
             (true, "islet main", "com.example.terminal", ["__CFBundleIdentifier": "com.example.terminal", "T3CODE_THREAD_ID": "1"]),
             (false, "", "fallback", ["TERM_PROGRAM": "fallback", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE": "codex_vscode"]),
         ]
