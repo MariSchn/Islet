@@ -54,6 +54,26 @@ struct SlurmControllerTests {
         #expect(controller.seenUntil == ["cluster": date(60)])
     }
 
+    @Test func aResultThatArrivesJustBeforeTheScreenClosesStaysNew() async throws {
+        let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .running)])))
+        var now = date(0)
+        let controller = SlurmController(hosts: ["cluster"], client: client, networkUpdates: neverUpdates, awayUpdates: neverUpdates, now: { now })
+        await controller.clusters[0].check()
+        controller.isScreenVisible = true
+        now += 10
+        client.setQueue(.success(reply(at: 10, [job("41", .failed("Failed"), end: 5)])))
+        await controller.clusters[0].check()
+        now += 0.5
+        controller.isScreenVisible = false
+        #expect(controller.pillStatus?.priority == .attention)
+        // Later checks with the same result don't count as new ones.
+        controller.isScreenVisible = true
+        now += 1
+        await controller.clusters[0].check()
+        controller.isScreenVisible = false
+        #expect(controller.pillStatus == nil)
+    }
+
     @Test func thePillWarnsWhenAClusterWithActiveJobsStopsAnswering() async {
         let client = StubSlurmClient(queue: .success(reply(at: 0, [job("41", .running)])))
         let controller = makeController(client)

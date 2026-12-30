@@ -67,7 +67,9 @@ function close_range(array) {
   if (tool == "squeue" && $8 == "hidden" && !has("-a")) next
   if (state == $6 && tool == "sacct" && state == "CANCELLED") state = "CANCELLED by 1000"
   end = state == "PENDING" || state == "RUNNING" ? (tool == "sacct" || $3 == "" ? "" : $3 + $5) : ended
-  start = state == "PENDING" && tool == "sacct" ? "" : $3
+  start = $3
+  if (state == "PENDING" && tool == "sacct") start = ""
+  if (state == "CANCELLED" && start == "") start = ended
   name = $10
   for (i = 11; i <= NF; i++) name = name "|" $i
   value["i"] = value["JobID"] = "<id>"

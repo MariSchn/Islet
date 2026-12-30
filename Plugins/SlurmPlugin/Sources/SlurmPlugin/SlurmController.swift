@@ -25,8 +25,10 @@ final class SlurmController {
             if isScreenVisible {
                 openedAt = now()
                 clusters.forEach { $0.refresh(ifOlderThan: $0.error == nil ? 5 : 30) }
-            } else if now().timeIntervalSince(openedAt) >= Self.minLookDuration {
-                clusters.forEach { $0.markSeen() }
+            } else {
+                // Results that arrived just before stay new.
+                let latest = now().addingTimeInterval(-Self.minLookDuration)
+                clusters.filter { max(openedAt, $0.newResultsAt) <= latest }.forEach { $0.markSeen() }
             }
         }
     }
@@ -48,6 +50,7 @@ final class SlurmController {
     init(
         hosts: [String],
         seenUntil: [String: Date] = [:],
+        seenAt: [String: [SlurmJob.ID: Date]] = [:],
         clearedUntil: [String: Date] = [:],
         activeInterval: TimeInterval = 15,
         awayInterval: TimeInterval = 300,
@@ -72,7 +75,7 @@ final class SlurmController {
         self.now = now
         self.logger = logger
         self.announce = announce
-        clusters = hosts.map { makeCluster($0, seenUntil: seenUntil[$0], clearedUntil: clearedUntil[$0]) }
+        clusters = hosts.map { makeCluster($0, seenUntil: seenUntil[$0], seenAt: seenAt[$0] ?? [:], clearedUntil: clearedUntil[$0]) }
     }
 
     var hosts: [String] {
@@ -81,6 +84,10 @@ final class SlurmController {
 
     var seenUntil: [String: Date] {
         dates(\.seenUntil)
+    }
+
+    var seenAt: [String: [SlurmJob.ID: Date]] {
+        Dictionary(uniqueKeysWithValues: clusters.map { ($0.host, $0.seenAt) })
     }
 
     var clearedUntil: [String: Date] {
@@ -160,8 +167,8 @@ final class SlurmController {
         }
     }
 
-    private func makeCluster(_ host: String, seenUntil: Date? = nil, clearedUntil: Date? = nil) -> ClusterMonitor {
-        ClusterMonitor(host: host, client: client, interval: interval, seenUntil: seenUntil, clearedUntil: clearedUntil, now: now, logger: logger) { [weak self] changes in
+    private func makeCluster(_ host: String, seenUntil: Date? = nil, seenAt: [SlurmJob.ID: Date] = [:], clearedUntil: Date? = nil) -> ClusterMonitor {
+        ClusterMonitor(host: host, client: client, interval: interval, seenUntil: seenUntil, seenAt: seenAt, clearedUntil: clearedUntil, now: now, logger: logger) { [weak self] changes in
             guard let self, announcesChanges, let announcement = JobChange.announcement(for: changes) else { return }
             announce(announcement)
         }

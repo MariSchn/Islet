@@ -45,13 +45,17 @@ private extension SlurmJob {
     init?(line: Substring) {
         let fields = line.split(separator: "|", maxSplits: 7, omittingEmptySubsequences: false)
         guard fields.count == 8, let state = State(slurmState: fields[1]) else { return nil }
+        let start = Date(epoch: fields[3])
+        let end = Date(epoch: fields[4])
         self.init(
             id: String(fields[0]),
             name: String(fields[7]),
             state: state,
             submitted: Date(epoch: fields[2]),
-            start: Date(epoch: fields[3]),
-            end: Date(epoch: fields[4]),
+            // Slurm sets both dates when a job is cancelled before it starts.
+            start: state == .cancelled && start == end ? nil : start,
+            // Slurm already lists the real end here, not the time limit.
+            end: fields[1] == "COMPLETING" ? nil : end,
             nodes: String(fields[5]),
             partition: String(fields[6])
         )

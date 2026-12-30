@@ -26,10 +26,14 @@ final class ClusterMonitor: Identifiable {
     private(set) var error: String?
     /// Up to when the user has seen the results, by the clock of the cluster.
     private(set) var seenUntil: Date?
+    /// When the user saw each recent result, by the clock of the cluster.
+    private(set) var seenAt: [SlurmJob.ID: Date]
     /// Up to when the user has removed the results, by the clock of the cluster.
     private(set) var clearedUntil: Date?
     /// The number of failed checks since the last successful one.
     private(set) var failures = 0
+    /// When the latest new results arrived, by the clock of the Mac.
+    @ObservationIgnored private(set) var newResultsAt = Date.distantPast
 
     var interval: TimeInterval {
         didSet {
@@ -43,8 +47,6 @@ final class ClusterMonitor: Identifiable {
     @ObservationIgnored private let announce: @MainActor ([JobChange]) -> Void
     @ObservationIgnored private var jobs: [SlurmJob] = []
     @ObservationIgnored private var newResults: Set<SlurmJob.ID> = []
-    /// When the user saw a new result, by the clock of the cluster.
-    @ObservationIgnored private var seenAt: [SlurmJob.ID: Date] = [:]
     @ObservationIgnored private var repliedAt: Date?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var isChecking = false
@@ -60,6 +62,7 @@ final class ClusterMonitor: Identifiable {
         client: any SlurmClient,
         interval: TimeInterval,
         seenUntil: Date? = nil,
+        seenAt: [SlurmJob.ID: Date] = [:],
         clearedUntil: Date? = nil,
         now: @escaping @MainActor () -> Date = { .now },
         logger: Logger = Logger(subsystem: "Islet", category: "islet.slurm"),
@@ -69,6 +72,7 @@ final class ClusterMonitor: Identifiable {
         self.client = client
         self.interval = interval
         self.seenUntil = seenUntil
+        self.seenAt = seenAt
         self.clearedUntil = clearedUntil
         self.now = now
         self.logger = logger
@@ -216,15 +220,18 @@ final class ClusterMonitor: Identifiable {
 
         let new = results.values.filter { job in
             guard job.state != .cancelled else { return false }
-            guard let known = previous[job.id] else { return (job.end ?? .distantPast) > seenUntil }
             // The history can have the result of a job that ended earlier.
-            return known.isActive || known.state == .ended && job.state != .ended
+            if let known = previous[job.id], known.isActive || known.state == .ended && job.state != .ended { return true }
+            // A job that is queued again after its end can also end again between two checks.
+            return !newResults.contains(job.id) && job.end ?? .distantPast > max(seenUntil, seenAt[job.id] ?? .distantPast)
         }.map(\.id)
+        if !new.isEmpty { newResultsAt = now() }
         newResults = newResults.union(new).filter { results[$0].map { $0.state != .cancelled } ?? false }
-        let recent = results.values.filter { job in
-            newResults.contains(job.id) || seenDate(of: job) > queue.date.addingTimeInterval(-Self.resultAge)
-        }
-        seenAt = seenAt.filter { results[$0.key] != nil }
+        let dayAgo = queue.date.addingTimeInterval(-Self.resultAge)
+        let recent = results.values.filter { newResults.contains($0.id) || seenDate(of: $0) > dayAgo }
+        // Until the history is complete, it also returns results that the user saw earlier.
+        let oldest = max(min(seenUntil, dayAgo), queue.date.addingTimeInterval(-Self.maxHistory))
+        seenAt = seenAt.filter { $0.value > oldest && !newResults.contains($0.key) }
         let current = active + recent.sorted { $0.id < $1.id }
         let changes = rows == nil ? [] : JobChange.changes(from: jobs, to: current, new: Set(new))
         jobs = current
@@ -236,17 +243,21 @@ final class ClusterMonitor: Identifiable {
 
     /// Leaves out the seen results that the user has cleared, and those of jobs that were submitted again under the same name.
     private func updateRows() {
-        let lastSubmitted = Dictionary(jobs.map { ($0.name, $0.submitted ?? .distantPast) }, uniquingKeysWith: max)
+        // A task that is queued again gets a new date, but its job array was not submitted again.
+        let submissions = Dictionary(grouping: jobs, by: \.arrayID).values.map { ($0[0].name, $0.compactMap(\.submitted).min() ?? .distantPast) }
+        let lastSubmitted = Dictionary(submissions, uniquingKeysWith: max)
         let shown = jobs.filter { job in
             guard !job.isActive, !newResults.contains(job.id) else { return true }
             return seenDate(of: job) > clearedUntil ?? .distantPast && job.end ?? .distantPast >= lastSubmitted[job.name] ?? .distantPast
         }
-        rows = JobRow.rows(for: shown, new: newResults)
+        let rows = JobRow.rows(for: shown, new: newResults)
+        self.rows = rows
+        expandedRows = expandedRows.intersection(rows.map(\.id))
     }
 
-    /// Results from before the last launch were seen some time after they ended.
+    /// Without a known look, the user saw the result some time after the job ended.
     private func seenDate(of job: SlurmJob) -> Date {
-        seenAt[job.id] ?? job.end ?? .distantPast
+        max(seenAt[job.id] ?? .distantPast, job.end ?? .distantPast)
     }
 
     private func reschedule(within limit: TimeInterval = .infinity) {
