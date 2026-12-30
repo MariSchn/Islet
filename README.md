@@ -76,7 +76,7 @@ Every **Claude Code**, **Codex**, **Antigravity** and **Pi** session, live:
 - Allow or deny permission requests and answer questions from the notch.
 - See each session's state, current tool call, model, context use, cost, branch and pull request.
 - Jump to the session's terminal tab, tmux pane or editor window in one click.
-- Follow sessions on remote machines over SSH, and keep an eye on your Claude and Codex usage limits.
+- Follow sessions on remote machines over SSH or through T3 Code, and keep an eye on your Claude and Codex usage limits.
 
 ### Media
 
@@ -205,7 +205,7 @@ To start one, run the `/new-plugin` skill in Claude Code or follow the [getting 
 
 ## Privacy
 
-Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests, the Slurm plugin asks your clusters for your jobs over SSH once you add some, and the Agents plugin asks Claude Code and Codex for your usage limits if you show them.
+Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests, the Slurm plugin asks your clusters for your jobs over SSH once you add some, and the Agents plugin asks Claude Code and Codex for your usage limits if you show them, and stays connected to T3 Code on the machines you add.
 
 To follow your agents, Islet adds a small script to `~/.claude`, `~/.codex`, `~/.gemini` or `~/.pi` that forwards session events to Islet on your Mac (`127.0.0.1`). The optional status line connection wraps your Claude Code status line command and keeps showing your own status line. Both are removed again with **Disconnect**. See [SECURITY.md](SECURITY.md) for details.
 
@@ -263,7 +263,7 @@ Connect the agent and turn on <b>Show usage limits</b> under <b>Settings › Age
 <details>
 <summary><b>Can I follow agents running on another machine?</b></summary>
 <br>
-Yes, over SSH. <b>Settings › Agents › Remote Machines</b> has the line for your SSH config and a one-time install command for the remote machine.
+Yes, over SSH. <b>Settings › Agents › Remote Machines</b> has the line for your SSH config and a one-time install command for the remote machine. Sessions in T3 Code also show up without SSH: run the command from <b>T3 Code on Other Machines</b> there and paste its output. That needs T3 Connect on the other machine and shows whether an agent works, needs you or is done, but not its single steps.
 </details>
 
 <br>

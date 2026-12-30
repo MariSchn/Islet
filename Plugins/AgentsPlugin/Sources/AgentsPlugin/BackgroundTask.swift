@@ -19,12 +19,16 @@ struct BackgroundTask: Sendable, Equatable, Codable {
         self.until = until
     }
 
+    init(id: String, kind: String, description: String?) {
+        let description = description ?? "background task"
+        self.init(id: id, label: kind == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
+    }
+
     /// An entry of the list that Claude Code sends at the end of a turn.
     init?(listed task: JSONValue) {
         guard let id = task["id"]?.stringValue else { return nil }
-        let description = task["description"]?.stringValue ?? "background task"
         let type = task["type"]?.stringValue ?? ""
-        self.init(id: id, label: type == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
+        self.init(id: id, kind: type, description: task["description"]?.stringValue)
         runsAgents = !["shell", "monitor", "cloud session", "MCP task"].contains(type)
     }
 

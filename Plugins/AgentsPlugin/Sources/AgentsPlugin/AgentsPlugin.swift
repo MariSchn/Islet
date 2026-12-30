@@ -78,6 +78,7 @@ public final class AgentsPlugin: IsletPlugin {
 
     private static let tokenKey = "hookToken"
     private static let remoteTokenKey = "remoteHookToken"
+    private static let t3ServersKey = "t3Servers"
     private static let usageKey = "showUsage"
     private static let codexPermissionsInTerminalKey = "codexPermissionsInTerminal"
     private static let usagePriorityKey = "usagePriority"
@@ -119,12 +120,14 @@ public final class AgentsPlugin: IsletPlugin {
             display: display,
             showsUsage: settings.value(forKey: Self.usageKey) ?? false,
             storageDirectory: context.storageDirectory,
+            t3Servers: (settings.value(forKey: Self.t3ServersKey) ?? []).compactMap(T3Server.init),
             logger: context.logger
         )
         controller.answersCodexPermissionsInTerminal = settings.value(forKey: Self.codexPermissionsInTerminalKey) ?? false
         self.controller = controller
 
         context.observe({ controller.remoteToken }) { settings.set($0, forKey: Self.remoteTokenKey) }
+        context.observe({ controller.t3Connections.map(\.server.line) }) { settings.set($0, forKey: Self.t3ServersKey) }
         context.observe({ controller.showsUsage }) { settings.set($0, forKey: Self.usageKey) }
         context.observe({ controller.answersCodexPermissionsInTerminal }) { settings.set($0, forKey: Self.codexPermissionsInTerminalKey) }
         context.observe({ controller.alerts }) { Self.save($0, Self.alertKeys, to: settings) }

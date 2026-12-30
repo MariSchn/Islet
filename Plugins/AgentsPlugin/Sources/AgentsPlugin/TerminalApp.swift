@@ -30,6 +30,8 @@ struct TerminalApp: Sendable, Equatable, Hashable, Codable {
         "com.todesktop.230313mzl4w4u92",
     ]
 
+    static let t3Code = TerminalApp(identifier: "com.t3tools.t3code")
+
     let bundleIdentifier: String
 
     init?(identifier: String) {
@@ -38,7 +40,7 @@ struct TerminalApp: Sendable, Equatable, Hashable, Codable {
         bundleIdentifier = Self.programs[trimmed] ?? trimmed
     }
 
-    var isT3Code: Bool { bundleIdentifier == "com.t3tools.t3code" }
+    var isT3Code: Bool { self == Self.t3Code }
 
     var targeting: Targeting {
         switch bundleIdentifier {

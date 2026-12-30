@@ -72,7 +72,7 @@ struct SessionRow: View {
                             .font(.system(size: 11))
                             .foregroundStyle(session.isUnreachable ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
                             .lineLimit(1)
-                            .help(session.isUnreachable ? "No updates from \(host) for a while. Is the SSH tunnel still up?" : "Running on \(host)")
+                            .help(hostHelp(host))
                     }
                     Spacer(minLength: 0)
                     if let badge = session.details.badgeText {
@@ -146,6 +146,11 @@ struct SessionRow: View {
                 }
             }
         }
+    }
+
+    private func hostHelp(_ host: String) -> String {
+        if !session.isUnreachable { return "Running on \(host)" }
+        return session.t3Server == nil ? "No updates from \(host) for a while. Is the SSH tunnel still up?" : "Islet can't reach T3 Code on \(host) at the moment."
     }
 
     private var detailStyle: AnyShapeStyle {
@@ -391,9 +396,10 @@ struct ActivityView: View {
             }
             SectionHeader("Recent activity")
             if session.activities.isEmpty {
-                Text("No tool calls yet")
+                Text(session.t3Server == nil ? "No tool calls yet" : "Not available for T3 Code on other machines")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: AgentsPlugin.activityEntryHeight)
             }
             ForEach(AgentsPlugin.visibleActivities(of: session, historyLength: historyLength)) { entry in

@@ -37,7 +37,9 @@ struct DisplaySettingsControllerTests {
         first.controller.display.showsResetTimes = false
         first.controller.alerts.finishedSound = false
         first.controller.answersCodexPermissionsInTerminal = true
-        try await waitUntil { defaults.integer(forKey: "plugin.\(AgentsPlugin.manifest.id).historyLength") == 3 && defaults.object(forKey: "plugin.\(AgentsPlugin.manifest.id).finishedSound") as? Bool == false && defaults.bool(forKey: "plugin.\(AgentsPlugin.manifest.id).codexPermissionsInTerminal") }
+        let server = try #require(T3Server(line: "http://127.0.0.1:1/mcp node1 key"))
+        first.controller.connect(to: server)
+        try await waitUntil { defaults.integer(forKey: "plugin.\(AgentsPlugin.manifest.id).historyLength") == 3 && defaults.object(forKey: "plugin.\(AgentsPlugin.manifest.id).finishedSound") as? Bool == false && defaults.bool(forKey: "plugin.\(AgentsPlugin.manifest.id).codexPermissionsInTerminal") && defaults.object(forKey: "plugin.\(AgentsPlugin.manifest.id).t3Servers") != nil }
 
         let restored = try await makePlugin()
         #expect(restored.controller.display.historyLength == 3)
@@ -47,6 +49,7 @@ struct DisplaySettingsControllerTests {
         #expect(!restored.controller.alerts.finishedSound)
         #expect(restored.controller.alerts.attentionSound)
         #expect(restored.controller.answersCodexPermissionsInTerminal)
+        #expect(restored.controller.t3Connections.map(\.server) == [server])
     }
 
     @Test func aWindowMissingFromAReportCountsAsUnused() {

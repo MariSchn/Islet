@@ -26,6 +26,9 @@ final class AgentSessionStore {
         var pid: Int32?
         var isRemote: Bool
         var updatedAt: Date?
+        /// Sessions from a T3 Code server come back with their next turn.
+        var t3Server: String?
+        var t3Run: String?
     }
 
     private(set) var sessions: [AgentSession] = []
@@ -44,6 +47,8 @@ final class AgentSessionStore {
     private let finishedTasks: @Sendable (String, [BackgroundTask]) -> [String]
     @ObservationIgnored private var dismissed: [String: Dismissal] = [:]
     @ObservationIgnored private var hiddenSessions: [String: AgentSession] = [:]
+    /// The names of the machines on which T3 Code reports its sessions itself, by server. Hooks would report them a second time.
+    @ObservationIgnored private var t3Hosts: [String: [String]] = [:]
     @ObservationIgnored private var unreachableTask: Task<Void, Never>?
     @ObservationIgnored private var decisions: [UUID: CheckedContinuation<PermissionDecision?, Never>] = [:]
 
@@ -79,7 +84,7 @@ final class AgentSessionStore {
     }
 
     var workingSessions: [AgentSession] {
-        sessions.filter { ($0.state == .working && !$0.isUnreachable) || $0.state == .waiting }
+        sessions.filter { ($0.state == .working || $0.state == .waiting) && !$0.isUnreachable }
     }
 
     func handle(_ event: HookEvent) async -> HookReply {
@@ -95,7 +100,7 @@ final class AgentSessionStore {
 
     func apply(_ event: HookEvent) {
         let timestamp = now()
-        if event.kind == .other {
+        if event.kind == .other || isReportedByT3(host: event.host, terminal: event.terminal) {
             return
         }
         if event.kind == .sessionEnd {
@@ -214,9 +219,66 @@ final class AgentSessionStore {
         }
     }
 
+    /// Takes over the whole list of a T3 Code server.
+    func replaceT3Sessions(of server: String, on hosts: [String], with current: [AgentSession]) {
+        t3Hosts[server] = hosts
+        let ids = Set(current.map(\.id))
+        dismissed = dismissed.filter { $1.t3Server != server || ids.contains($0) }
+        for session in sessions where session.t3Server == server ? !ids.contains(session.id) : session.t3Server == nil && isReportedByT3(host: session.host, terminal: session.terminal) {
+            remove(session.id)
+        }
+        current.sorted { $0.turnStartedAt < $1.turnStartedAt }.forEach(updateT3Session)
+    }
+
+    func updateT3Session(_ session: AgentSession) {
+        if let dismissal = dismissed[session.id] {
+            guard session.t3Run != dismissal.t3Run else { return }
+            dismissed[session.id] = nil
+        }
+        let previous = sessions.first { $0.id == session.id }
+        guard previous != nil || belongsInList(session) else { return }
+        var session = session
+        session.isSeen = isScreenVisible || previous?.isSeen == true && previous?.t3Run == session.t3Run
+        // New sessions that are already over don't alert. They ended while Islet wasn't connected.
+        if session != previous { show(session, replacing: previous ?? (session.state.isFinished ? session : nil)) }
+    }
+
+    /// Whether Islet lists a session of a T3 Code server that hasn't been in its list.
+    private func belongsInList(_ session: AgentSession) -> Bool {
+        switch session.state {
+        case .working, .waiting, .needsAttention: true
+        case .done, .failed: session.updatedAt > now().addingTimeInterval(-Self.remoteExpiry)
+        case .starting, .interrupted: false
+        }
+    }
+
+    func removeT3Session(_ id: String) {
+        dismissed[id] = nil
+        remove(id)
+    }
+
+    func removeT3Sessions(of server: String) {
+        t3Hosts[server] = nil
+        dismissed = dismissed.filter { $1.t3Server != server }
+        sessions.filter { $0.t3Server == server }.forEach { remove($0.id) }
+    }
+
+    func markT3SessionsUnreachable(of server: String) {
+        t3Hosts[server] = nil
+        for index in sessions.indices where sessions[index].t3Server == server && !sessions[index].state.isFinished && !sessions[index].isUnreachable {
+            sessions[index].isUnreachable = true
+            sessions[index].updatedAt = now()
+        }
+    }
+
+    private func isReportedByT3(host: String?, terminal: TerminalApp?) -> Bool {
+        guard let host, terminal?.isT3Code == true else { return false }
+        return t3Hosts.values.joined().contains { $0.caseInsensitiveCompare(host) == .orderedSame }
+    }
+
     func dismiss(_ id: String) {
         guard let session = sessions.first(where: { $0.id == id }) else { return }
-        dismissed[id] = Dismissal(pid: session.pid, isRemote: session.isRemote, updatedAt: now())
+        dismissed[id] = Dismissal(pid: session.pid, isRemote: session.isRemote, updatedAt: now(), t3Server: session.t3Server, t3Run: session.t3Run)
         remove(id)
     }
 
@@ -334,12 +396,18 @@ final class AgentSessionStore {
             return isRunning(pid)
         }
         func isAlive(_ session: AgentSession) -> Bool {
+            if session.t3Server != nil, !session.state.isFinished { return true }
             guard session.updatedAt > (session.isRemote ? cutoff : bootTime) else { return false }
             return isAlive(pid: session.pid, isRemote: session.isRemote)
         }
         func revived(_ session: AgentSession) -> AgentSession {
             var session = session
-            if session.state == .working, !TranscriptReader.isTurnRunning(in: session) { session.suspendUnfinishedTurn() }
+            if session.t3Server != nil, !session.state.isFinished {
+                session.isUnreachable = true
+                session.updatedAt = now()
+            } else if session.state == .working, !TranscriptReader.isTurnRunning(in: session) {
+                session.suspendUnfinishedTurn()
+            }
             return session
         }
         sessions = snapshot.sessions.filter(isAlive).map(revived)
@@ -367,10 +435,13 @@ final class AgentSessionStore {
             return isRunning(pid)
         }
         dismissed = dismissed.filter { _, dismissal in
+            if dismissal.t3Server != nil { return true }
             guard !dismissal.isRemote, let pid = dismissal.pid else { return (dismissal.updatedAt ?? .distantPast) > cutoff }
             return isRunning(pid)
         }
         let exited = sessions.filter { session in
+            // T3 Code tells when these end.
+            if session.t3Server != nil, !session.isUnreachable, belongsInList(session) { return false }
             if session.isRemote { return session.updatedAt <= (session.state.requiresAttention ? attentionCutoff : cutoff) }
             guard let pid = session.pid else { return false }
             return !isRunning(pid) || (session.updatedAt <= cutoff && pid == t3CodePID(for: session))
@@ -425,9 +496,9 @@ final class AgentSessionStore {
         for session in sessions {
             switch session.state {
             case .needsAttention, .failed: counts.attention += 1
-            case .working where !session.isUnreachable, .waiting: counts.working += 1
+            case .working where !session.isUnreachable, .waiting where !session.isUnreachable: counts.working += 1
             case .done where keepingFinishedSessions || !session.isSeen: counts.finished += 1
-            case .starting, .working, .done, .interrupted: counts.idle += 1
+            case .starting, .working, .waiting, .done, .interrupted: counts.idle += 1
             }
         }
         return PillStatus.Ring(segments: [
@@ -449,7 +520,7 @@ final class AgentSessionStore {
     }
 
     private var reachabilityCandidates: [AgentSession] {
-        sessions.filter { $0.isRemote && $0.state == .working && !$0.isUnreachable }
+        sessions.filter { $0.isRemote && $0.t3Server == nil && $0.state == .working && !$0.isUnreachable }
     }
 
     private func scheduleUnreachableCheck() {
@@ -465,7 +536,8 @@ final class AgentSessionStore {
 
     func markUnreachableSessions() {
         let cutoff = now().addingTimeInterval(-Self.unreachableTimeout)
-        for index in sessions.indices where sessions[index].isRemote && sessions[index].state == .working && !sessions[index].isUnreachable && sessions[index].updatedAt <= cutoff {
+        let unreachable = Set(reachabilityCandidates.filter { $0.updatedAt <= cutoff }.map(\.id))
+        for index in sessions.indices where unreachable.contains(sessions[index].id) {
             sessions[index].isUnreachable = true
         }
         scheduleUnreachableCheck()
