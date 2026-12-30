@@ -21,6 +21,7 @@ struct LiveSystemReaderTests {
         #expect((visible.disk?.total ?? 0) > 0)
         #expect(visible.processes?.contains { $0.pid == getpid() } == true)
         #expect(reader.processName(of: getpid())?.isEmpty == false)
+        #expect(reader.processPath(of: getpid()) == Bundle.main.executableURL?.resolvingSymlinksInPath().path)
         #expect(reader.timebase.denom > 0)
     }
 

@@ -48,10 +48,10 @@ struct SystemMonitorTests {
         let points = Sparkline.Series(history, tint: .blue) { $0.networkIn }.points
         #expect(points.map(\.age) == [1, 0.75, 0.5, 0.25, 0])
 
-        var expected = Path()
-        expected.addLines([CGPoint(x: 0, y: 0), CGPoint(x: 25, y: 10)])
-        expected.addLines([CGPoint(x: 75, y: 20), CGPoint(x: 100, y: 0)])
-        #expect(Sparkline.path(for: points, maximum: 10, in: CGSize(width: 100, height: 20)) == expected)
+        #expect(Sparkline.lines(for: points, maximum: 10, in: CGSize(width: 100, height: 20)) == [
+            [CGPoint(x: 0, y: 0), CGPoint(x: 25, y: 10)],
+            [CGPoint(x: 75, y: 20), CGPoint(x: 100, y: 0)],
+        ])
     }
 
     private static func sample(cpuPercent: Double, networkIn: Double? = nil) -> SystemSample {

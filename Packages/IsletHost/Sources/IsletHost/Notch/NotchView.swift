@@ -264,14 +264,15 @@ extension PillStatus {
     }
 }
 
-private struct AnnouncementView: View {
+struct AnnouncementView: View {
     let announcement: PillAnnouncement
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: NotchGeometry.announcementSpacing) {
             if let symbol = announcement.systemImage {
                 Image(systemName: symbol)
                     .foregroundStyle(tint)
+                    .frame(width: NotchGeometry.announcementIconWidth)
             }
             Text(announcement.text)
                 .foregroundStyle(.white)

@@ -33,6 +33,10 @@ final class FakeSystemReader: SystemReading {
     func processName(of pid: pid_t) -> String? {
         names[pid]
     }
+
+    func processPath(of pid: pid_t) -> String? {
+        names[pid].map { "/usr/bin/\($0)" }
+    }
 }
 
 extension SystemCounters {

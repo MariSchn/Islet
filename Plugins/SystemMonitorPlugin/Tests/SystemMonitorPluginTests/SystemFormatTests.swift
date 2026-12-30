@@ -18,9 +18,9 @@ struct SystemFormatTests {
         #expect(SystemFormat.bytes(-1) == "0 KB")
     }
 
-    @Test func memoryShowsUsedOfTotal() {
-        #expect(SystemFormat.memory(used: UInt64(9.1 * SystemFormat.gigabyte), total: 16 << 30, locale: english) == "9.1 of 16 GB")
-        #expect(SystemFormat.memory(used: 0, total: 8 << 30, locale: english) == "0.0 of 8 GB")
+    @Test func memoryUsesBinaryGigabytes() {
+        #expect(SystemFormat.gigabytes(UInt64(9.1 * SystemFormat.gigabyte), fractionLength: 1, locale: english) == "9.1")
+        #expect(SystemFormat.gigabytes(16 << 30, fractionLength: 0, locale: english) == "16")
     }
 
     @Test func percentRounds() {
@@ -29,10 +29,10 @@ struct SystemFormatTests {
     }
 
     @Test func batteryDescribesChargingAndTimeRemaining() {
-        #expect(SystemFormat.battery(BatteryState(percent: 82, isCharging: true, isPluggedIn: true), locale: english) == "82% · Charging")
-        #expect(SystemFormat.battery(BatteryState(percent: 100, isCharging: false, isPluggedIn: true), locale: english) == "100% · Plugged in")
-        #expect(SystemFormat.battery(BatteryState(percent: 40, isCharging: false, isPluggedIn: false, minutesRemaining: 192), locale: english) == "40% · 3 hr, 12 min left")
-        #expect(SystemFormat.battery(BatteryState(percent: 40, isCharging: false, isPluggedIn: false), locale: english) == "40%")
+        #expect(SystemFormat.batteryStatus(BatteryState(percent: 82, isCharging: true, isPluggedIn: true), locale: english) == "Charging")
+        #expect(SystemFormat.batteryStatus(BatteryState(percent: 100, isCharging: false, isPluggedIn: true), locale: english) == "Plugged in")
+        #expect(SystemFormat.batteryStatus(BatteryState(percent: 40, isCharging: false, isPluggedIn: false, minutesRemaining: 192), locale: english) == "3h 12m left")
+        #expect(SystemFormat.batteryStatus(BatteryState(percent: 40, isCharging: false, isPluggedIn: false), locale: english) == nil)
     }
 
     @Test func pressureLabelOnlyWhenNotNormal() {

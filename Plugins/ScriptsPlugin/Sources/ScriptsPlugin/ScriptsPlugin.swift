@@ -7,16 +7,17 @@ public final class ScriptsPlugin: IsletPlugin {
 
     static let width: CGFloat = 420
     static let contentPadding: CGFloat = 12
-    static let rowHeight: CGFloat = 36
-    static let maxVisibleRows = 5
-    static let emptyHeight: CGFloat = 80
+    static let rowHeight: CGFloat = 50
+    /// The half row shows that the list goes on.
+    static let maxVisibleRows: CGFloat = 5.5
+    static let emptyHeight: CGFloat = 92
     private static let tokenKey = "token"
 
     let controller: ScriptsController
 
     public static func contentSize(activityCount: Int) -> CGSize {
-        let rows = min(activityCount, maxVisibleRows)
-        return CGSize(width: width, height: rows == 0 ? emptyHeight : 2 * contentPadding + CGFloat(rows) * rowHeight)
+        let rows = min(CGFloat(activityCount), maxVisibleRows)
+        return CGSize(width: width, height: rows == 0 ? emptyHeight : 2 * contentPadding + rows * rowHeight)
     }
 
     public init(context: PluginContext) {

@@ -55,6 +55,11 @@ enum TimerFormat {
         format(max(Int(seconds.rounded(.down)), 0))
     }
 
+    /// What `elapsed` leaves out, such as ".07".
+    static func hundredths(_ seconds: TimeInterval) -> String {
+        String(format: ".%02d", Int(max(seconds, 0) * 100) % 100)
+    }
+
     private static func format(_ total: Int) -> String {
         let secondsPart = String(format: "%02d", total % 60)
         if total >= 3600 {

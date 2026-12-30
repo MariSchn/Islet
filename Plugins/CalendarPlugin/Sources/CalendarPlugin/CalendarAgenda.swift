@@ -20,16 +20,16 @@ struct CalendarAgenda: Equatable {
         var id: Day { day }
     }
 
-    static let empty = CalendarAgenda(sections: [], moreCount: 0)
+    static let empty = CalendarAgenda(highlight: nil, sections: [], moreCount: 0)
 
+    /// The event that runs now or starts next today.
+    var highlight: CalendarEvent?
+    /// The other events.
     var sections: [Section]
     var moreCount: Int
 
-    var rowCount: Int {
-        sections.map(\.events.count).reduce(0, +)
-    }
-
-    init(sections: [Section], moreCount: Int) {
+    init(highlight: CalendarEvent?, sections: [Section], moreCount: Int) {
+        self.highlight = highlight
         self.sections = sections
         self.moreCount = moreCount
     }
@@ -47,10 +47,20 @@ struct CalendarAgenda: Equatable {
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 return lhs.title < rhs.title
             }
-        let visible = sorted.prefix(max(limit, 0))
+        // An event over several days would hide what comes next.
+        let candidates = sorted.filter { !$0.isAllDay && $0.end.timeIntervalSince($0.start) < 24 * 3600 }
+        let running = candidates.filter { $0.isInProgress(at: now) }.min { $0.end < $1.end }
+        highlight = running ?? candidates.first { $0.start < startOfTomorrow }
+        let others = sorted.filter { [highlight] in $0.id != highlight?.id }
+        let visible = others.prefix(highlight == nil ? limit : limit - 1)
         let today = visible.filter { $0.start < startOfTomorrow }
         let tomorrow = visible.filter { $0.start >= startOfTomorrow }
         sections = [Section(day: .today, events: today), Section(day: .tomorrow, events: tomorrow)].filter { !$0.events.isEmpty }
-        moreCount = sorted.count - visible.count
+        moreCount = others.count - visible.count
+    }
+
+    /// The events below the highlighted one are obviously today's.
+    func showsHeader(of section: Section) -> Bool {
+        section.day == .tomorrow || highlight == nil
     }
 }

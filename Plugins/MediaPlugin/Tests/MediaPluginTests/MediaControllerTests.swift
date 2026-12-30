@@ -144,6 +144,7 @@ struct MediaControllerTests {
         await waitUntil { controller.artwork != nil }
 
         #expect(controller.artwork?.width == Artwork.thumbnailSide)
+        #expect(controller.glow != nil)
         #expect(controller.pillStatus?.artwork != nil)
         let tint = try? #require(controller.pillStatus?.tint)
         #expect((tint?.red ?? 0) > (tint?.green ?? 0))
@@ -254,6 +255,7 @@ struct MediaControllerTests {
         await controller.refresh()
 
         #expect(controller.artwork == nil)
+        #expect(controller.glow == nil)
         #expect(controller.tint == nil)
         #expect(controller.pillStatus?.artwork == nil)
     }
@@ -1049,22 +1051,32 @@ struct ArtworkTests {
     }
 
     @Test func wideCoverIsCroppedToItsCenterInsteadOfStretched() throws {
-        let stripes: [NSColor] = [.green, .red, .blue]
-        let image = NSImage(size: NSSize(width: 30, height: 10), flipped: false) { rect in
-            for (index, color) in stripes.enumerated() {
-                color.setFill()
-                NSRect(x: CGFloat(index) * rect.width / 3, y: 0, width: rect.width / 3, height: rect.height).fill()
-            }
-            return true
-        }
-        let data = try #require(image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) })
-        let artwork = try #require(Artwork(data: data))
+        let artwork = try #require(Artwork(data: striped([.green, .red, .blue], width: 30, height: 10)))
         let side = Artwork.thumbnailSide
         for x in [side / 4, side * 3 / 4] {
             let sampled = pixelColor(of: artwork.image, x: x, y: side / 2)
             let color = try #require(sampled)
             #expect(color.red > 200 && color.green < 60 && color.blue < 60, "x \(x): \(color)")
         }
+    }
+
+    @Test func theGlowBlendsTheColorsOfTheCover() throws {
+        let glow = try #require(Artwork(data: striped([.red, .blue], width: 20, height: 20))).glow
+        let left = try #require(pixelColor(of: glow, x: 0, y: glow.height / 2))
+        let middle = try #require(pixelColor(of: glow, x: glow.width / 2, y: glow.height / 2))
+        #expect(left.red > 200 && left.blue < 60, "\(left)")
+        #expect(middle.red > 60 && middle.blue > 60, "\(middle)")
+    }
+
+    private func striped(_ colors: [NSColor], width: CGFloat, height: CGFloat) throws -> Data {
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+            for (index, color) in colors.enumerated() {
+                color.setFill()
+                NSRect(x: CGFloat(index) * rect.width / CGFloat(colors.count), y: 0, width: rect.width / CGFloat(colors.count), height: rect.height).fill()
+            }
+            return true
+        }
+        return try #require(image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) })
     }
 
     private func pixelColor(of image: CGImage, x: Int, y: Int) -> (red: UInt8, green: UInt8, blue: UInt8)? {

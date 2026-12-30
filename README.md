@@ -80,19 +80,19 @@ Every **Claude Code**, **Codex**, **Antigravity** and **Pi** session, live:
 
 ### Media
 
-<img src="docs/assets/media.png" alt="The Media screen: album artwork, track title and artist, shuffle, previous, pause, next and repeat buttons and a timeline">
+<img src="docs/assets/media.png" alt="The Media screen: album artwork that glows onto the notch, track title and artist, shuffle, previous, pause, next and repeat buttons, a timeline, and buttons for the output device, the volume and playlists">
 
-Controls **Spotify** and **Apple Music**, with volume, output devices and Apple Music playlists. The controls take their tint from the artwork.
+Controls **Spotify** and **Apple Music**, with volume, output devices and Apple Music playlists. The player takes its colors from the artwork.
 
 ### Shelf
 
-<img src="docs/assets/shelf.png" alt="The Shelf screen with a PDF, a Keynote file, an image, a folder and a zip archive">
+<img src="docs/assets/shelf.png" alt="The Shelf screen with a PDF, a Keynote file, a selected image, a folder and a zip archive, and AirDrop next to them">
 
-Drop files, text, links or images on the notch to park them, then drag them into any app, preview them with Quick Look or share them.
+Drop files, text, links or images on the notch to park them, then drag them into any app, preview them with Quick Look or share them. Drop something on AirDrop to send it to a device nearby.
 
 ### Calendar
 
-<img src="docs/assets/calendar.png" alt="The Calendar screen: today's and tomorrow's events, with a Join button on the meeting in progress">
+<img src="docs/assets/calendar.png" alt="The Calendar screen: the meeting in progress with a ring that counts down and a Join button, and the other events of today and tomorrow">
 
 Today's and tomorrow's events, a **Join** button for Zoom, Meet, Teams and Webex, and a countdown to the next one in the collapsed notch.
 
@@ -118,11 +118,11 @@ CPU, memory, network, disk and battery with your busiest processes. The collapse
 
 <img src="docs/assets/downloads.png" alt="The Downloads screen: a download in progress and three recent downloads">
 
-Progress of downloads in your Downloads folder, and the most recent files ready to drag into any app.
+Progress and time left of what is arriving in your Downloads folder, and the most recent files ready to open or drag into any app.
 
 ### Scripts
 
-<img src="docs/assets/scripts.png" alt="The Scripts screen: a build and an export with progress bars, and a running backup">
+<img src="docs/assets/scripts.png" alt="The Scripts screen: a build and an export with their progress and the time left, and a running backup">
 
 Put your own scripts in the notch with the `islet` command-line tool or a local HTTP API:
 

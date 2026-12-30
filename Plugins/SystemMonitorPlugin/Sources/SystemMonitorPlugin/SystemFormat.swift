@@ -19,25 +19,18 @@ enum SystemFormat {
         return formatter.string(fromByteCount: max(count, 0))
     }
 
-    static func memory(used: UInt64, total: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
-        let usedText = (Double(used) / gigabyte).formatted(.number.precision(.fractionLength(1)).locale(locale))
-        let totalText = (Double(total) / gigabyte).formatted(.number.precision(.fractionLength(0)).locale(locale))
-        return "\(usedText) of \(totalText) GB"
+    static func gigabytes(_ count: UInt64, fractionLength: Int, locale: Locale = .autoupdatingCurrent) -> String {
+        (Double(count) / gigabyte).formatted(.number.precision(.fractionLength(fractionLength)).locale(locale))
     }
 
-    static func timeRemaining(minutes: Int, locale: Locale = .autoupdatingCurrent) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated).locale(locale)) + " left"
-    }
-
-    static func battery(_ battery: BatteryState, locale: Locale = .autoupdatingCurrent) -> String {
-        let status: String? = if battery.isCharging {
+    static func batteryStatus(_ battery: BatteryState, locale: Locale = .autoupdatingCurrent) -> String? {
+        if battery.isCharging {
             "Charging"
         } else if battery.isPluggedIn {
             "Plugged in"
         } else {
-            battery.minutesRemaining.map { timeRemaining(minutes: $0, locale: locale) }
+            battery.minutesRemaining.map { Duration.seconds($0 * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(locale)) + " left" }
         }
-        return ["\(battery.percent)%", status].compactMap(\.self).joined(separator: " · ")
     }
 
     static func pressure(_ pressure: MemoryPressure) -> String? {

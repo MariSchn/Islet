@@ -7,22 +7,22 @@ import Testing
 @MainActor
 struct GitHubPluginSizingTests {
     @Test func messagesUseAFixedHeight() {
-        let message = CGSize(width: 480, height: 2 * 12 + 96)
+        let message = CGSize(width: 480, height: 2 * 12 + 84)
         #expect(GitHubPlugin.contentSize(for: nil) == message)
         #expect(GitHubPlugin.contentSize(for: snapshot(mine: 0, review: 0)) == message)
     }
 
     @Test func listsGrowWithRowsAndSections() {
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 1, review: 0)) == CGSize(width: 480, height: 2 * 12 + 18 + 40))
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 0, review: 2)) == CGSize(width: 480, height: 2 * 12 + 18 + 2 * 40))
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 2, review: 1)) == CGSize(width: 480, height: 2 * 12 + 2 * 18 + 8 + 3 * 40))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 1, review: 0)) == CGSize(width: 480, height: 2 * 12 + 24 + 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 0, review: 2)) == CGSize(width: 480, height: 2 * 12 + 24 + 2 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 2, review: 1)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 3 * 50))
     }
 
-    @Test func showsAtMostSixRows() {
-        let six = GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 3))
-        #expect(six == CGSize(width: 480, height: 2 * 12 + 2 * 18 + 8 + 6 * 40))
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 20)) == six)
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 0)) == CGSize(width: 480, height: 2 * 12 + 18 + 6 * 40))
+    @Test func aLongListEndsInTheMiddleOfARow() {
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 3)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 6 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 20)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 6.5 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 3)) == CGSize(width: 480, height: 2 * 12 + 24 + 6.5 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 0)) == CGSize(width: 480, height: 2 * 12 + 24 + 6.5 * 50))
     }
 
     @Test func theScreenFillsTheSize() async {

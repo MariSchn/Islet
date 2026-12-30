@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import IsletCore
-import IsletHost
+@testable import IsletHost
 import IsletTestSupport
 
 @MainActor
@@ -24,6 +24,15 @@ struct NotchViewTests {
 
         #expect(!window.isKeyWindow)
         #expect(view.acceptsFirstMouse(for: click))
+    }
+
+    @Test(arguments: ["exclamationmark.circle.fill", "arrow.triangle.pull", "gauge.with.dots.needle.67percent", nil])
+    func anAnnouncementFitsIntoItsShape(symbol: String?) {
+        let geometry = NotchGeometry.placeholder
+        let announcement = PillAnnouncement(text: "Flaky retry test · Wants to run the retry test", systemImage: symbol)
+        let width = geometry.announcementShapeSize(for: announcement, pill: nil).width
+        #expect(width > geometry.notchSize.width)
+        #expect(NSHostingView(rootView: AnnouncementView(announcement: announcement).fixedSize()).fittingSize.width <= width)
     }
 
     @Test func aClickOnAnAnnouncementOpensTheNotch() async throws {

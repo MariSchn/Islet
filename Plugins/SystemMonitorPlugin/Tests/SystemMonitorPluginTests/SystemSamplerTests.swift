@@ -84,7 +84,7 @@ struct SystemSamplerTests {
         #expect(second.cpuPercent == 50)
         #expect(second.networkIn == 4_000)
         #expect(second.networkOut == 1_000)
-        #expect(second.topProcesses == [ProcessUsage(pid: 7, name: "yes", cpuPercent: 50)])
+        #expect(second.topProcesses == [ProcessUsage(pid: 7, name: "yes", path: "/usr/bin/yes", cpuPercent: 50)])
 
         let hidden = await sampler.sample(from: .fake(uptime: 6_000_000_000, ticks: busy))
         #expect(hidden.networkIn == nil)

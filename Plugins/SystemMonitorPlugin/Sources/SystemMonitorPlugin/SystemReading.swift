@@ -46,4 +46,5 @@ protocol SystemReading: Sendable {
     var timebase: MachTimebase { get }
     func readCounters(includingDetails: Bool) -> SystemCounters
     func processName(of pid: pid_t) -> String?
+    func processPath(of pid: pid_t) -> String?
 }

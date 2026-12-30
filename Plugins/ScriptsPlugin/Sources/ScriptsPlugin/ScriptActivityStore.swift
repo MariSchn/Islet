@@ -4,13 +4,44 @@ import Observation
 import SwiftUI
 
 struct ScriptActivity: Identifiable, Equatable {
+    struct Report: Equatable {
+        var progress: Double
+        var date: Date
+    }
+
     var id: String
     var text: String
     var symbol: String
     var progress: Double?
     var priority: PillStatus.Priority
+    var startedAt: Date
+    /// The first and the latest progress since `startedAt`.
+    var firstReport: Report?
+    var latestReport: Report?
     var updatedAt: Date
     var expiresAt: Date
+
+    /// When the script is done if it goes on at the same pace.
+    private var expectedEnd: Date? {
+        guard progress != nil, let firstReport, let latestReport, latestReport.progress > firstReport.progress, latestReport.progress < 1 else { return nil }
+        let secondsPerProgress = latestReport.date.timeIntervalSince(firstReport.date) / (latestReport.progress - firstReport.progress)
+        return latestReport.date + secondsPerProgress * (1 - latestReport.progress)
+    }
+
+    func timeLeft(at now: Date) -> String? {
+        guard let expectedEnd, expectedEnd > now else { return nil }
+        let seconds = expectedEnd.timeIntervalSince(now)
+        guard seconds >= 60 else { return "less than 1m left" }
+        return "~\(Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))) left"
+    }
+
+    /// When it started or, if it should be done by now, when it was last updated.
+    func age(at now: Date) -> String {
+        let isOverdue = expectedEnd.map { $0 <= now } ?? false
+        let (event, date) = isOverdue ? ("Updated", updatedAt) : ("Started", startedAt)
+        guard now.timeIntervalSince(date) >= 60 else { return "\(event) just now" }
+        return "\(event) \(Date.AnchoredRelativeFormatStyle(anchor: date, presentation: .numeric, unitsStyle: .narrow).format(now))"
+    }
 }
 
 @MainActor
@@ -38,8 +69,16 @@ final class ScriptActivityStore {
 
     func upsert(_ request: ScriptActivityRequest) {
         let date = now()
-        let activity = ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl))
+        let report = request.progress.map { ScriptActivity.Report(progress: $0, date: date) }
+        var activity = ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, startedAt: date, firstReport: report, latestReport: report, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl))
         if let index = activities.firstIndex(where: { $0.id == request.id }) {
+            let previous = activities[index]
+            // Progress that goes back belongs to a new run.
+            if request.progress ?? 1 >= previous.latestReport?.progress ?? 0 {
+                activity.startedAt = previous.startedAt
+                activity.firstReport = previous.firstReport ?? report
+                activity.latestReport = report ?? previous.latestReport
+            }
             activities[index] = activity
         } else {
             activities.append(activity)

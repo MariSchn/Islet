@@ -5,37 +5,28 @@ import SwiftUI
 @MainActor
 public final class TimerPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.timer", displayName: "Timer", systemImage: "timer", summary: "Countdown timers, Pomodoro sessions and a stopwatch.", tint: .orange)
-    static let contentWidth: CGFloat = 380
+    static let contentWidth: CGFloat = 400
     static let contentPadding: CGFloat = 12
-    static let sectionSpacing: CGFloat = 10
-    static let pickerHeight: CGFloat = 24
-    static let timeHeight: CGFloat = 48
-    static let pomodoroInfoHeight: CGFloat = 26
-    static let pomodoroDotSize: CGFloat = 6
-    static let primaryButtonSize: CGFloat = 52
-    static let secondaryButtonSize: CGFloat = 36
-    static let newTimerHeight: CGFloat = 32
-    static let timerRowHeight: CGFloat = 34
-    static let timerRowSpacing: CGFloat = 4
+    static let sectionSpacing: CGFloat = 12
+    static let pickerHeight: CGFloat = 28
+    static let dialSize: CGFloat = 128
+    static let dialLineWidth: CGFloat = 7
+    static let dialButtonSize: CGFloat = 42
+    static let newTimerHeight: CGFloat = 44
+    static let timerRowHeight: CGFloat = 54
     static let maxVisibleTimerRows = 4
     static let presetMinutes = [1, 5, 10, 25]
 
     static func contentSize(mode: TimerMode, timerCount: Int) -> CGSize {
-        let body: CGFloat
-        switch mode {
-        case .timers:
-            body = newTimerHeight + (timerCount > 0 ? sectionSpacing + timerListHeight(timerCount: timerCount) : 0)
-        case .pomodoro:
-            body = timeHeight + pomodoroInfoHeight + primaryButtonSize + 2 * sectionSpacing
-        case .stopwatch:
-            body = timeHeight + primaryButtonSize + sectionSpacing
+        let body = switch mode {
+        case .timers: newTimerHeight + (timerCount > 0 ? sectionSpacing + timerListHeight(timerCount: timerCount) : 0)
+        case .pomodoro, .stopwatch: dialSize
         }
         return CGSize(width: contentWidth, height: 2 * contentPadding + pickerHeight + sectionSpacing + body)
     }
 
     static func timerListHeight(timerCount: Int) -> CGFloat {
-        let rows = min(max(timerCount, 0), maxVisibleTimerRows)
-        return CGFloat(rows) * timerRowHeight + CGFloat(max(rows - 1, 0)) * timerRowSpacing
+        CGFloat(min(max(timerCount, 0), maxVisibleTimerRows)) * timerRowHeight
     }
 
     static let pomodoroMinuteKeys: [(key: String, value: WritableKeyPath<PomodoroSettings, Int>, range: ClosedRange<Int>)] = [

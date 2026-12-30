@@ -13,6 +13,7 @@ final class MediaController {
     private(set) var nowPlaying: NowPlaying?
     private(set) var nowPlayingDate: Date?
     private(set) var artwork: CGImage?
+    private(set) var glow: CGImage?
     private(set) var tint: Color.Resolved?
     private(set) var isSourceRunning = false
     private(set) var errorMessage: String?
@@ -344,6 +345,7 @@ final class MediaController {
         artworkTask?.cancel()
         guard let url else {
             artwork = nil
+            glow = nil
             tint = nil
             return
         }
@@ -367,6 +369,7 @@ final class MediaController {
             let artwork = await Task.detached { [loaded] in loaded.flatMap(Artwork.init(data:)) }.value
             guard let self, !Task.isCancelled, artworkURL == url else { return }
             self.artwork = artwork?.image
+            glow = artwork?.glow
             tint = artwork?.tint
             // Lets the next poll try again.
             if isOffline { artworkURL = nil }

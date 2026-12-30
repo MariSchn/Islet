@@ -49,6 +49,12 @@ final class LiveSystemReader: SystemReading {
         return Self.string(from: buffer)
     }
 
+    func processPath(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return Self.string(from: buffer)
+    }
+
     private func cpuTicks() -> [CPUTicks] {
         var cores: natural_t = 0
         var info: processor_info_array_t?

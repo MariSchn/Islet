@@ -82,7 +82,7 @@ struct CalendarControllerTests {
         #expect(controller.events.map(\.identifier) == ["call"])
         let call = try #require(controller.events.first)
         #expect(call.isInProgress(at: Self.date(3, 22, 30)))
-        #expect(call.timeLabel(at: Self.date(3, 22, 30)) == "now · 30m left")
+        #expect(call.countdownText(at: Self.date(3, 22, 30)) == "30m left")
     }
 
     @Test func groupsIntoTodayAndTomorrowAcrossMidnight() {
@@ -96,8 +96,9 @@ struct CalendarControllerTests {
         let controller = Self.makeController(source)
         controller.reload()
         let agenda = controller.agenda
+        #expect(agenda.highlight?.identifier == "call")
         #expect(agenda.sections.map(\.day) == [.today, .tomorrow])
-        #expect(agenda.sections[0].events.map(\.identifier) == ["call", "late"])
+        #expect(agenda.sections[0].events.map(\.identifier) == ["late"])
         #expect(agenda.sections[1].events.map(\.identifier) == ["midnight", "breakfast"])
         #expect(agenda.moreCount == 0)
     }
@@ -108,12 +109,12 @@ struct CalendarControllerTests {
         ])
         let controller = Self.makeController(source)
         controller.reload()
+        #expect(controller.agenda.highlight == nil)
         #expect(controller.agenda.sections.map(\.day) == [.tomorrow])
 
         source.eventList = []
         controller.reload()
-        #expect(controller.agenda.sections.isEmpty)
-        #expect(controller.agenda.rowCount == 0)
+        #expect(controller.agenda == .empty)
     }
 
     @Test func limitsRowsAndCountsTheRest() {
@@ -123,10 +124,33 @@ struct CalendarControllerTests {
         let controller = Self.makeController(source)
         controller.reload()
         let agenda = controller.agenda
-        #expect(agenda.rowCount == CalendarPlugin.maxVisibleRows)
-        #expect(agenda.sections[0].events.count == 4)
+        #expect(agenda.highlight?.identifier == "today0")
+        #expect(agenda.sections[0].events.map(\.identifier) == ["today1", "today2", "today3"])
         #expect(agenda.sections[1].events.map(\.identifier) == ["tomorrow0", "tomorrow1"])
         #expect(agenda.moreCount == 3)
+    }
+
+    @Test func highlightsWhatRunsNowOrStartsNextToday() {
+        let source = StubCalendarSource(calendars: [Self.work], events: [
+            Self.event("holiday", from: Self.date(4, 0), to: Self.date(5, 0), allDay: true),
+            Self.event("offsite", from: Self.date(3, 9), to: Self.date(5, 17)),
+            Self.event("conference", from: Self.date(4, 9), to: Self.date(4, 17)),
+            Self.event("talk", from: Self.date(4, 11), to: Self.date(4, 12)),
+            Self.event("dinner", from: Self.date(4, 19), to: Self.date(4, 21)),
+            Self.event("breakfast", from: Self.date(5, 8), to: Self.date(5, 9)),
+        ])
+        func agenda(at now: Date) -> CalendarAgenda {
+            let controller = Self.makeController(source, now: now, includesAllDay: true)
+            controller.reload()
+            return controller.agenda
+        }
+        func highlight(at now: Date) -> String? { agenda(at: now).highlight?.identifier }
+        #expect(highlight(at: Self.date(4, 8)) == "conference")
+        #expect(highlight(at: Self.date(4, 11, 30)) == "talk")
+        #expect(highlight(at: Self.date(4, 12)) == "conference")
+        #expect(highlight(at: Self.date(4, 18)) == "dinner")
+        #expect(highlight(at: Self.date(4, 21)) == nil)
+        #expect(agenda(at: Self.date(4, 21)).sections.first?.events.map(\.identifier) == ["holiday", "offsite"])
     }
 
     @Test func showsNothingWithoutAccessAndNeverRequestsItOnStart() async throws {
@@ -189,7 +213,7 @@ struct CalendarControllerTests {
         let entry = try await registry.register(manifest: CalendarPlugin.manifest) { CalendarPlugin(context: $0, source: source) }
         let plugin = try #require(entry.plugin as? CalendarPlugin)
         #expect(entry.state.isActive)
-        try await waitUntil { entry.context.contentSize == CalendarPlugin.contentSize(sectionCount: 0, rowCount: 0, hasMoreLine: false) }
+        try await waitUntil { entry.context.contentSize == CalendarPlugin.contentSize(for: .empty) }
         #expect(defaults.object(forKey: "plugin.islet.calendar.calendars") == nil)
         #expect(defaults.object(forKey: "plugin.islet.calendar.includesAllDay") == nil)
 
