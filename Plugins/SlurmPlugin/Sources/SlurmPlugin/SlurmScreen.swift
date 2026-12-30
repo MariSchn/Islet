@@ -31,8 +31,7 @@ struct SlurmScreen: View {
                             VStack(spacing: 0) {
                                 ClusterHeader(cluster: cluster, showsLastUpdate: controller.showsLastUpdate)
                                 JobList(cluster: cluster, proxy: proxy)
-                                    .background(.white.opacity(0.06))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .card()
                             }
                         }
                     }
@@ -166,7 +165,7 @@ private struct JobList: View {
                     }
                     .id(cluster.host)
                     .overlay(alignment: .top) {
-                        if !current.isEmpty { Separator() }
+                        if !current.isEmpty { CardDivider() }
                     }
                     if cluster.showsEarlier {
                         list(earlier, startsCard: false)
@@ -203,19 +202,11 @@ private struct JobList: View {
             }
             .overlay(alignment: .top) {
                 if !startsCard || row.id != rows.first?.id {
-                    Separator()
+                    CardDivider()
                         .padding(.leading, row.isNew ? 0 : RowMetrics.textInset)
                 }
             }
         }
-    }
-}
-
-private struct Separator: View {
-    var body: some View {
-        Rectangle()
-            .fill(.white.opacity(0.07))
-            .frame(height: 0.5)
     }
 }
 

@@ -238,6 +238,20 @@ public struct ProgressRing<Content: View>: View {
 
 `PillRingView` is the ring of the collapsed pill, so that a screen can show the same one. `ProgressRing` fills up clockwise from 0 to 1 around a symbol or other content. Both take the size of their frame.
 
+## Cards
+
+```swift
+extension View {
+    public func card() -> some View
+}
+
+public struct CardDivider: View {
+    public init()
+}
+```
+
+`card()` puts a tile or a group of rows on the rounded grey background that the built-in screens use, and clips it to its corners. `CardDivider` is the hairline between two rows of a card. Give it a leading padding so that it starts at the text.
+
 ## SettingLabel
 
 ```swift
