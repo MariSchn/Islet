@@ -86,9 +86,9 @@ Controls **Spotify** and **Apple Music**, with volume, output devices and Apple 
 
 ### Shelf
 
-<img src="docs/assets/shelf.png" alt="The Shelf screen with a PDF, a Keynote file, an image, a folder and a zip archive">
+<img src="docs/assets/shelf.png" alt="The Shelf screen with a PDF, a Keynote file, a selected image, a folder and a zip archive, and AirDrop next to them">
 
-Drop files, text, links or images on the notch to park them, then drag them into any app, preview them with Quick Look or share them.
+Drop files, text, links or images on the notch to park them, then drag them into any app, preview them with Quick Look or share them. Drop something on AirDrop to send it to a device nearby.
 
 ### Calendar
 

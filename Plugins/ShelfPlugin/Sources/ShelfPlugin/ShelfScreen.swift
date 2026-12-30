@@ -1,25 +1,66 @@
 import AppKit
+import IsletCore
 import QuickLook
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ShelfScreen: View {
     let store: ShelfStore
+    var sendByAirDrop: @MainActor ([URL]) -> Void = AirDrop.send
     @State private var isTargeted = false
     @State private var selection = ShelfSelection()
     @State private var quickLookURL: URL?
     @State private var quickLookItems: [URL] = []
     @FocusState private var isFocused: Bool
+    @Environment(\.notchAnimation) private var animation
 
     var body: some View {
+        HStack(spacing: ShelfPlugin.cardSpacing) {
+            shelf
+            if store.showsAirDrop {
+                AirDropCard(selection: selectedItems.map(\.url), send: sendByAirDrop)
+                    .frame(width: ShelfPlugin.airDropWidth)
+            }
+        }
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.space) {
+            let items = selectedItems
+            guard !items.isEmpty else { return .ignored }
+            showQuickLook(items)
+            return .handled
+        }
+        .onAppear { store.refreshReachability() }
+        .onChange(of: store.items.map { $0.id }) { _, order in
+            let present = Set(order)
+            var removed = Array(selection.ids.subtracting(present))
+            if let anchor = selection.anchor, !present.contains(anchor) {
+                removed.append(anchor)
+            }
+            selection.remove(removed)
+            let urls = Set(store.items.map(\.url))
+            quickLookItems.removeAll { !urls.contains($0) }
+            if let quickLookURL, !urls.contains(quickLookURL) {
+                self.quickLookURL = quickLookItems.first
+            }
+        }
+        .quickLookPreview($quickLookURL, in: quickLookItems)
+    }
+
+    private var shelf: some View {
         ZStack {
             if store.items.isEmpty {
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     Image(systemName: "tray.and.arrow.down")
-                        .font(.system(size: 26))
-                    Text("Drop files here")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 4)
+                    Text("Drop something here")
+                        .font(.system(size: 13, weight: .medium))
+                    Text("Files, links, images or text")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
             } else {
                 GeometryReader { geometry in
                     ScrollView(.horizontal) {
@@ -51,37 +92,19 @@ struct ShelfScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.space) {
-            let items = selectedItems
-            guard !items.isEmpty else { return .ignored }
-            showQuickLook(items)
-            return .handled
-        }
-        .onAppear { store.refreshReachability() }
-        .onChange(of: store.items.map { $0.id }) { _, order in
-            let present = Set(order)
-            var removed = Array(selection.ids.subtracting(present))
-            if let anchor = selection.anchor, !present.contains(anchor) {
-                removed.append(anchor)
-            }
-            selection.remove(removed)
-            let urls = Set(store.items.map(\.url))
-            quickLookItems.removeAll { !urls.contains($0) }
-            if let quickLookURL, !urls.contains(quickLookURL) {
-                self.quickLookURL = quickLookItems.first
+        .background(.white.opacity(isTargeted ? 0.1 : 0))
+        .card()
+        .overlay {
+            if store.items.isEmpty || isTargeted {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.white.opacity(isTargeted ? 0.6 : 0.15), style: StrokeStyle(lineWidth: 1.5, dash: isTargeted ? [] : [6]))
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6]))
-                .foregroundStyle(isTargeted ? .white : .white.opacity(0.15))
-        )
+        .animation(.snappy(duration: 0.2), value: isTargeted)
+        .animation(animation, value: store.items.map(\.id))
         .onDrop(of: ShelfPlugin.acceptedTypes, isTargeted: $isTargeted) { providers in
             Task { @MainActor in
-                await handleDrop(providers)
+                await addToShelf(providers)
             }
             return true
         }
@@ -91,7 +114,6 @@ struct ShelfScreen: View {
             }
             .disabled(store.items.isEmpty)
         }
-        .quickLookPreview($quickLookURL, in: quickLookItems)
     }
 
     private var selectedItems: [ShelfItem] {
@@ -141,57 +163,69 @@ struct ShelfScreen: View {
         }
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) async {
-        var fileURLs: [URL] = []
-        for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                if let url = await loadURL(from: provider) {
-                    fileURLs.append(url)
+    private func addToShelf(_ providers: [NSItemProvider]) async {
+        var files: [URL] = []
+        for item in await DroppedItem.load(from: providers) {
+            switch item {
+            case .file(let url): files.append(url)
+            case .link(let url): store.addLink(url)
+            case .image(let data, let fileExtension): store.addImage(data: data, fileExtension: fileExtension)
+            case .text(let text): store.addText(text)
+            }
+        }
+        await store.add(files)
+    }
+}
+
+/// Sends what is dropped on it, or the selected items on a click.
+private struct AirDropCard: View {
+    let selection: [URL]
+    let send: @MainActor ([URL]) -> Void
+    @State private var isTargeted = false
+
+    var body: some View {
+        Button {
+            guard !selection.isEmpty else { return }
+            send(selection)
+        } label: {
+            VStack(spacing: 6) {
+                if let icon = AirDrop.icon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(width: 44, height: 44)
+                        .scaleEffect(isTargeted ? 1.12 : 1)
                 }
-            } else if let image = await loadImage(from: provider) {
-                store.addImage(data: image.data, fileExtension: image.fileExtension)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-                      let url = await loadURL(from: provider),
-                      let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                store.addLink(url)
-            } else if provider.canLoadObject(ofClass: String.self), let text = await loadText(from: provider) {
-                store.addText(text)
+                VStack(spacing: 1) {
+                    Text("AirDrop")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(caption)
+                        .font(.system(size: 10))
+                        .foregroundStyle(selection.isEmpty && !isTargeted ? .secondary : .primary)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.blue.opacity(isTargeted ? 0.35 : 0))
+            .card()
         }
-        await store.add(fileURLs)
-    }
-
-    private func loadURL(from provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                continuation.resume(returning: url)
+        .buttonStyle(.plain)
+        .animation(.snappy(duration: 0.2), value: isTargeted)
+        .onDrop(of: [.fileURL, .url, .image], isTargeted: $isTargeted) { providers in
+            Task { @MainActor in
+                let items = await DroppedItem.load(from: providers).compactMap { try? $0.sendableURL() }
+                send(items)
             }
-        }
-    }
-
-    private func loadText(from provider: NSItemProvider) async -> String? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadObject(ofClass: String.self) { text, _ in
-                continuation.resume(returning: text)
-            }
+            return true
         }
     }
 
-    private func loadImage(from provider: NSItemProvider) async -> (data: Data, fileExtension: String)? {
-        guard let identifier = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }),
-              let type = UTType(identifier)
-        else { return nil }
-        let data: Data? = await withCheckedContinuation { continuation in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in
-                continuation.resume(returning: data)
-            }
+    private var caption: String {
+        if isTargeted || selection.isEmpty {
+            "Drop to send"
+        } else if selection.count == 1 {
+            "Send 1 item"
+        } else {
+            "Send \(selection.count) items"
         }
-        guard let data else { return nil }
-        if let fileExtension = type.preferredFilenameExtension, [UTType.png, .jpeg, .gif, .heic, .webP].contains(type) {
-            return (data, fileExtension)
-        }
-        let png = await Task.detached { NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) }.value
-        return png.map { ($0, "png") }
     }
 }
 
@@ -206,47 +240,35 @@ private struct ShelfItemView: View {
     let onShowInFinder: ([ShelfItem]) -> Void
     let onRemoveTargets: ([ShelfItem]) -> Void
     @State private var isHovering = false
-    @State private var icon: NSImage?
 
     var body: some View {
-        VStack(spacing: 4) {
-            Group {
-                if let icon {
-                    Image(nsImage: icon).resizable()
-                } else {
-                    Color.clear
+        VStack(spacing: 3) {
+            FileThumbnail(url: item.url, size: 52)
+                .padding(4)
+                .background(.white.opacity(isSelected ? 0.18 : isHovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if isHovering {
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white, .black.opacity(0.6))
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: 5, y: -3)
+                        .accessibilityLabel("Remove from Shelf")
+                    }
                 }
-            }
-            .frame(width: 44, height: 44)
-            .task(id: item.url) {
-                let url = item.url
-                icon = await Task.detached { NSWorkspace.shared.icon(forFile: url.path) }.value
-            }
             Text(item.label)
-                .font(.caption)
+                .font(.system(size: 10.5))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .frame(width: ShelfPlugin.itemWidth - 2 * ShelfPlugin.itemPadding)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
-        .padding(ShelfPlugin.itemPadding)
         .frame(width: ShelfPlugin.itemWidth, height: ShelfPlugin.itemHeight, alignment: .top)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(isSelected ? .white.opacity(0.2) : .white.opacity(isHovering ? 0.12 : 0))
-        )
+        .contentShape(Rectangle())
         .opacity(item.isReachable ? 1 : 0.4)
-        .overlay(alignment: .topTrailing) {
-            if isHovering {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white, .black.opacity(0.6))
-                }
-                .buttonStyle(.plain)
-                .offset(x: 4, y: -4)
-                .accessibilityLabel("Remove from Shelf")
-            }
-        }
         .onHover { isHovering = $0 }
         .onTapGesture { onSelect() }
         .onDrag {

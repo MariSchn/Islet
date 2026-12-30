@@ -46,7 +46,7 @@ struct ShelfPillTests {
         let files = try harness.writeFiles(count: 2)
         await harness.plugin.store.add(files)
         let deadline = ContinuousClock.now + .seconds(2)
-        while harness.entry.context.contentSize != ShelfPlugin.contentSize(forItemCount: 2) {
+        while harness.entry.context.contentSize != ShelfPlugin.contentSize(forItemCount: 2, showsAirDrop: true) {
             try #require(ContinuousClock.now < deadline)
             await Task.yield()
         }

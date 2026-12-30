@@ -59,7 +59,7 @@ The plugin passes it to `context.derive(\.contentSize)`, so it is recomputed whe
 
 The other built-in plugins follow the same pattern:
 
-- `ShelfPlugin.contentSize(forItemCount:)` keeps a fixed height and grows the width with the number of files, between a minimum and a maximum after which the list scrolls. The plugin derives it from `store.items.count`.
+- `ShelfPlugin.contentSize(forItemCount:showsAirDrop:)` keeps a fixed height and grows the width with the number of files, between a minimum and a maximum after which the list scrolls. The plugin derives it from `store.items.count` and the setting for the AirDrop card.
 - `MediaPlugin` keeps a fixed size while playing, so pausing or changing tracks doesn't move the notch, and grows the height by one row per playlist while the playlist browser is open.
 
 Use `@Environment(\.notchAnimation)` for animations inside your screen that go with a size change (see [API reference](api-reference.md#environment-notchanimation)).
