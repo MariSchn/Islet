@@ -312,7 +312,7 @@ private struct JobRowView: View {
 
     private func summary(_ description: JobDescription) -> some View {
         HStack(spacing: RowMetrics.spacing) {
-            StateRing(row: row)
+            StateRing(row: row, date: .now)
                 .frame(width: RowMetrics.iconSize, height: RowMetrics.iconSize)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -377,12 +377,13 @@ private struct JobDetails: View {
 /// How far a running job is, or a symbol for what it waits for or how it ended.
 private struct StateRing: View {
     let row: JobRow
+    let date: Date
 
     var body: some View {
         Group {
             switch row.job.state {
             case .running:
-                ProgressRing(progress: row.job.progress(at: .now) ?? 0, tint: row.tint) {
+                ProgressRing(progress: row.job.progress(at: date) ?? 0, tint: row.tint) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(row.tint)
