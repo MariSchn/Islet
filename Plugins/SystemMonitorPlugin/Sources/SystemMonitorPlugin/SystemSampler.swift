@@ -52,7 +52,7 @@ actor SystemSampler {
                 let elapsed = Self.elapsed(from: previous.at, to: now)
                 if elapsed >= Self.minimumInterval {
                     let usage = Self.topProcesses(from: previous.times, to: processes, nanoseconds: elapsed, timebase: reader.timebase, limit: Self.topProcessCount)
-                    lastTopProcesses = usage.map { ProcessUsage(pid: $0.pid, name: reader.processName(of: $0.pid) ?? "\($0.pid)", cpuPercent: $0.percent) }
+                    lastTopProcesses = usage.map { ProcessUsage(pid: $0.pid, name: reader.processName(of: $0.pid) ?? "\($0.pid)", path: reader.processPath(of: $0.pid), cpuPercent: $0.percent) }
                     previousProcesses = (now, Self.times(of: processes))
                 }
             } else {

@@ -30,6 +30,8 @@ struct DiskSpace: Sendable, Equatable {
 struct ProcessUsage: Sendable, Equatable, Identifiable {
     var pid: pid_t
     var name: String
+    /// The path of the executable.
+    var path: String?
     var cpuPercent: Double
 
     var id: pid_t { pid }

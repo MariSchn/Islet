@@ -4,22 +4,25 @@ import SwiftUI
 @MainActor
 public final class SystemMonitorPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.system", displayName: "System", systemImage: "gauge.with.dots.needle.67percent", summary: "CPU, memory, network, disk and battery at a glance.", tint: .green)
-    static let contentWidth: CGFloat = 420
+    static let contentWidth: CGFloat = 440
     static let contentPadding: CGFloat = 12
-    static let rowHeight: CGFloat = 28
-    static let processHeaderHeight: CGFloat = 20
+    static let spacing: CGFloat = 8
+    static let tileHeight: CGFloat = 86
+    static let processHeaderHeight: CGFloat = 26
+    static let processRowHeight: CGFloat = 26
+    static let processesHeight = processHeaderHeight + CGFloat(SystemSampler.topProcessCount) * processRowHeight + 5
     static let emptyContentHeight: CGFloat = 80
 
     static func contentSize(for rows: [SystemRow]) -> CGSize {
         guard !rows.isEmpty else { return CGSize(width: contentWidth, height: emptyContentHeight) }
-        return CGSize(width: contentWidth, height: 2 * contentPadding + rows.map(height(of:)).reduce(0, +))
+        let heights = tiles(for: rows).map { _ in tileHeight } + (rows.contains(.processes) ? [processesHeight] : [])
+        return CGSize(width: contentWidth, height: 2 * contentPadding + heights.reduce(0, +) + CGFloat(heights.count - 1) * spacing)
     }
 
-    static func height(of row: SystemRow) -> CGFloat {
-        switch row {
-        case .processes: processHeaderHeight + CGFloat(SystemSampler.topProcessCount) * rowHeight
-        default: rowHeight
-        }
+    /// Two tiles per line. Disk and battery share one.
+    static func tiles(for rows: [SystemRow]) -> [[[SystemRow]]] {
+        let tiles = [[.cpu], [.memory], [.network], [.disk, .battery]].map { $0.filter(rows.contains) }.filter { !$0.isEmpty }
+        return stride(from: 0, to: tiles.count, by: 2).map { Array(tiles[$0..<min($0 + 2, tiles.count)]) }
     }
 
     private static let alwaysShowsCPUKey = "alwaysShowCPU"
