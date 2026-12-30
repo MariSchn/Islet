@@ -78,11 +78,10 @@ jobs:
 
       - name: Archive
         run: |
-          # Hardened runtime would refuse to load Sparkle: a self-signed certificate has no team ID.
           xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release \
             -derivedDataPath DerivedData -archivePath build/Islet.xcarchive archive \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" DEVELOPMENT_TEAM= \
-            ENABLE_HARDENED_RUNTIME=NO CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }} \
+            CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }} \
             SPARKLE_PUBLIC_KEY="$SPARKLE_PUBLIC_KEY"
           ditto build/Islet.xcarchive/Products/Applications/Islet.app build/export/Islet.app
           codesign --verify --deep --strict --verbose=2 build/export/Islet.app
