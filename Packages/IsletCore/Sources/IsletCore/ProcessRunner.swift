@@ -1,30 +1,44 @@
 import Foundation
 import Synchronization
 
-struct CommandResult: Sendable, Equatable {
-    var status: Int32
-    var output: Data
-    var errorOutput: Data
+public struct CommandResult: Sendable, Equatable {
+    public var status: Int32
+    public var output: Data
+    public var errorOutput: Data
+
+    public init(status: Int32, output: Data, errorOutput: Data) {
+        self.status = status
+        self.output = output
+        self.errorOutput = errorOutput
+    }
 }
 
-enum CommandError: Error {
+public enum CommandError: Error {
     case timedOut
 }
 
-protocol CommandRunning: Sendable {
+public protocol CommandRunning: Sendable {
     func run(_ executable: URL, arguments: [String], timeout: Duration) async throws -> CommandResult
 }
 
-struct ProcessRunner: CommandRunning {
-    static let killGracePeriod: Duration = .seconds(2)
-    static let outputGracePeriod: Duration = .seconds(1)
+/// Runs a command-line tool off the main actor, and stops it after the timeout or when the task is cancelled.
+public struct ProcessRunner: CommandRunning {
+    private static let killGracePeriod: Duration = .seconds(2)
+    private static let outputGracePeriod: Duration = .seconds(1)
 
-    func run(_ executable: URL, arguments: [String], timeout: Duration) async throws -> CommandResult {
+    private let environment: [String: String]
+
+    /// The tool gets the variables in addition to Islet's own.
+    public init(environment: [String: String] = [:]) {
+        self.environment = environment
+    }
+
+    public func run(_ executable: URL, arguments: [String], timeout: Duration) async throws -> CommandResult {
         try Task.checkCancellation()
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(["GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"]) { _, new in new }
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
         let outputPipe = Pipe()
         let errorPipe = Pipe()
         process.standardInput = FileHandle.nullDevice

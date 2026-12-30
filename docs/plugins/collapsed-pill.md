@@ -49,7 +49,7 @@ let ring = PillStatus.Ring(segments: [
 context.pillStatus = PillStatus(text: "3 jobs running", systemImage: "gearshape.2", priority: .info, ring: ring)
 ```
 
-Each segment's arc is proportional to its `value`. Segments with a value of 0 are skipped, and a ring without positive values is drawn as a faint empty circle. Colors are `Color.Resolved` so that `PillStatus` stays `Sendable`.
+Each segment's arc is proportional to its `value`, and a very small segment still shows as a dot. Segments with a value of 0 are skipped, and a ring without positive values is drawn as a faint empty circle. Colors are `Color.Resolved` so that `PillStatus` stays `Sendable`.
 
 ## Priorities
 

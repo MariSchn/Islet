@@ -1,6 +1,5 @@
 import Foundation
 import IsletCore
-import Network
 import Observation
 import os
 
@@ -14,19 +13,6 @@ enum GitHubPhase: Equatable {
     var snapshot: GitHubSnapshot? {
         if case .loaded(let snapshot) = self { return snapshot }
         return nil
-    }
-}
-
-typealias NetworkUpdates = @Sendable () -> AsyncStream<Bool>
-
-enum NetworkStatus {
-    static func updates() -> AsyncStream<Bool> {
-        AsyncStream { continuation in
-            let monitor = NWPathMonitor()
-            monitor.pathUpdateHandler = { continuation.yield($0.status == .satisfied) }
-            continuation.onTermination = { _ in monitor.cancel() }
-            monitor.start(queue: DispatchQueue(label: "islet.github.network"))
-        }
     }
 }
 

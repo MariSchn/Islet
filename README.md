@@ -23,7 +23,7 @@ Islet turns the notch into a home for small, glanceable tools: your coding agent
 ## Why Islet?
 
 - **Answer your coding agents from the notch.** Allow a command, answer a question or jump to the right terminal tab without leaving what you're doing.
-- **Useful out of the box.** Nine built-in plugins, from music controls to a file shelf, calendar, timers and system stats.
+- **Useful out of the box.** Ten built-in plugins, from music controls to a file shelf, calendar, timers and system stats.
 - **Everything is a plugin.** The built-in screens use the same public API as yours, and Islet handles the notch shape, hover, animations, displays and settings.
 - **Private by design.** No account, no analytics. Your data stays on your Mac.
 
@@ -44,6 +44,7 @@ Some plugins need a one-time setup:
 | Media, Calendar, Downloads | Allow access when macOS asks. |
 | GitHub | Install the [GitHub CLI](https://cli.github.com) with `brew install gh` and run `gh auth login`. |
 | Scripts | Install the `islet` command under **Settings › Scripts**. |
+| Slurm | Turn it on under **Settings › Plugins** and choose your clusters under **Settings › Slurm**. Logging in with `ssh` has to work without a password prompt. |
 
 ### Build from source
 
@@ -64,7 +65,7 @@ To update, quit Islet, run `git pull` and the last three commands again.
 
 ## Built-in plugins
 
-They are ordinary plugins on the same API as yours. Turn off the ones you don't need under **Settings › Plugins**, and drag them into your favourite order.
+They are ordinary plugins on the same API as yours. Turn off the ones you don't need under **Settings › Plugins**, and drag them into your favourite order. Slurm is off until you turn it on.
 
 ### Agents
 
@@ -133,6 +134,12 @@ islet announce "Deploy finished" --symbol checkmark
 
 If Islet isn't running, `islet` only prints a message, so your scripts go on without it.
 
+### Slurm
+
+<img src="docs/assets/slurm.png" alt="The Slurm screen: a job that ran out of memory, a running job opened to show when it started and has to end, a job array with running and queued tasks, and a line with earlier results">
+
+Your queued and running jobs on one or more **Slurm** clusters with the time they have left or still wait, and an announcement when a job starts, finishes or fails. Results stay on top until you have looked at them and leave the list a day later. Islet asks the clusters over your own `ssh`, as often as you choose.
+
 <br>
 
 ## The notch
@@ -198,7 +205,7 @@ To start one, run the `/new-plugin` skill in Claude Code or follow the [getting 
 
 ## Privacy
 
-Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests, and the Agents plugin asks Claude Code and Codex for your usage limits if you show them.
+Islet has no account and collects no analytics. It connects to the internet only to load Spotify artwork; the GitHub plugin asks the GitHub CLI for your pull requests, the Slurm plugin asks your clusters for your jobs over SSH once you add some, and the Agents plugin asks Claude Code and Codex for your usage limits if you show them.
 
 To follow your agents, Islet adds a small script to `~/.claude`, `~/.codex`, `~/.gemini` or `~/.pi` that forwards session events to Islet on your Mac (`127.0.0.1`). The optional status line connection wraps your Claude Code status line command and keeps showing your own status line. Both are removed again with **Disconnect**. See [SECURITY.md](SECURITY.md) for details.
 
@@ -220,7 +227,7 @@ flowchart LR
     subgraph plugins["Plugins"]
         direction TB
         yours["<b>Your plugin</b>"]
-        builtin["Agents · Media · Shelf<br/>Calendar · GitHub · Timer<br/>System · Downloads · Scripts"]
+        builtin["Agents · Media · Shelf<br/>Calendar · GitHub · Timer<br/>System · Downloads · Scripts<br/>Slurm"]
     end
     core["<b>IsletCore</b><br/>plugin API · registry<br/>pill · settings store"]
     host["<b>IsletHost</b><br/>notch windows · animations<br/>settings · displays"]

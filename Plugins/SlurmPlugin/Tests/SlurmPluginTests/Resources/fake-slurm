@@ -1,0 +1,107 @@
+#!/bin/sh
+# Pretends to be a Slurm cluster with simulated jobs, so that trying something doesn't need real ones.
+# Copy it as `squeue`, `sacct` and `date` to a folder that comes first in PATH, and describe the jobs in a file `jobs` there:
+#
+#   id|submitted|started|seconds|limit|result|nodes|partition|reason|name
+#
+# `submitted` and `started` are in seconds since 1970. A job without `started` stays queued, or is cancelled after `seconds`.
+# Tasks of a job array have an ID such as 42_1, and `squeue` lists the partition `hidden` only with `-a`. A file `now` with a
+# time stops the clock, and `squeue.error` or `sacct.error` with a message makes that command fail.
+folder=$(dirname "$0")
+tool=$(basename "$0")
+now=$(cat "$folder/now" 2>/dev/null || /bin/date +%s)
+if [ "$tool" = date ]; then
+  echo "$now"
+  exit
+fi
+if [ -f "$folder/$tool.error" ]; then
+  cat "$folder/$tool.error" >&2
+  exit 1
+fi
+options=
+while [ $# -gt 0 ]; do
+  options="$options $1"
+  case "$1" in
+    -o) format=$2; shift ;;
+    -S) since=${2#now-}; since=${since%seconds}; shift ;;
+    -t) options="$options $2"; shift ;;
+    -u) shift ;;
+  esac
+  shift
+done
+awk -F '|' -v tool="$tool" -v now="$now" -v format="$format" -v since="$since" -v options="$options " -v time_format="$SLURM_TIME_FORMAT" '
+function has(option) {
+  return index(options, " " option " ") > 0
+}
+function time(seconds) {
+  if (seconds == "") return tool == "sacct" ? "Unknown" : "N/A"
+  return time_format == "%s" ? seconds : "Tomorr 00:45"
+}
+function duration(seconds,    clock) {
+  clock = sprintf("%02d:%02d", seconds / 60 % 60, seconds % 60)
+  if (seconds >= 3600) clock = sprintf(seconds < 86400 ? "%d:%s" : "%02d:%s", seconds / 3600 % 24, clock)
+  return (seconds < 86400 ? "" : int(seconds / 86400) "-") clock
+}
+function show(id,    line, i, count, names) {
+  if (tool == "sacct") {
+    count = split(format, names, ",")
+    for (i = 1; i <= count; i++) line = line (i > 1 ? "|" : "") value[names[i]]
+  } else {
+    for (i = 1; i <= length(format); i++) {
+      if (substr(format, i, 1) == "%") line = line value[substr(format, ++i, 1)]
+      else line = line substr(format, i, 1)
+    }
+  }
+  sub("<id>", id, line)
+  return line
+}
+function close_range(array) {
+  ranges[array] = ranges[array] (ranges[array] == "" ? "" : ",") first[array] (first[array] == last[array] ? "" : "-" last[array])
+}
+/^#/ || NF < 10 || now < $2 { next }
+{
+  ended = $3 == "" ? ($6 == "CANCELLED" ? $2 + $4 : "") : $3 + $4
+  state = ended != "" && now >= ended ? $6 : $3 != "" && now >= $3 ? "RUNNING" : "PENDING"
+  if (state == $6 && tool == "squeue" && (!has("-t all") || now >= ended + 300)) next
+  if (state == $6 && tool == "sacct" && ended < now - since) next
+  if (tool == "squeue" && $8 == "hidden" && !has("-a")) next
+  if (state == $6 && tool == "sacct" && state == "CANCELLED") state = "CANCELLED by 1000"
+  end = state == "PENDING" || state == "RUNNING" ? (tool == "sacct" || $3 == "" ? "" : $3 + $5) : ended
+  start = $3
+  if (state == "PENDING" && tool == "sacct") start = ""
+  if (state == "CANCELLED" && start == "") start = ended
+  name = $10
+  for (i = 11; i <= NF; i++) name = name "|" $i
+  value["i"] = value["JobID"] = "<id>"
+  value["T"] = value["State"] = state
+  value["V"] = value["Submit"] = time($2)
+  value["l"] = duration($5)
+  value["S"] = value["Start"] = time(start)
+  value["e"] = value["End"] = time(end)
+  value["D"] = value["NNodes"] = $7
+  value["P"] = value["Partition"] = $8
+  value["r"] = state == "PENDING" ? $9 : "None"
+  value["j"] = value["JobName"] = name
+  if (tool == "sacct" && !has("-X")) print show($1 ".batch")
+  if (tool == "squeue" && !has("-u")) print show("9" $1)
+  if (state != "PENDING" || split($1, parts, "_") < 2) {
+    print show($1)
+    next
+  }
+  array = parts[1]
+  task = parts[2] + 0
+  if (array in last && task == last[array] + 1) {
+    last[array] = task
+    next
+  }
+  if (array in last) close_range(array)
+  else queued[array] = show(array "_[<tasks>]")
+  first[array] = last[array] = task
+}
+END {
+  for (array in queued) {
+    close_range(array)
+    sub("<tasks>", ranges[array], queued[array])
+    print queued[array]
+  }
+}' "$folder/jobs"
