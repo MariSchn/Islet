@@ -120,11 +120,7 @@ final class ShelfStore {
 
     @discardableResult
     func addLink(_ url: URL) -> ShelfItem? {
-        guard let data = try? PropertyListSerialization.data(
-            fromPropertyList: ["URL": url.absoluteString],
-            format: .xml,
-            options: 0
-        ) else { return nil }
+        guard let data = try? url.weblocData() else { return nil }
         return addOwned(
             data: data,
             fileName: ShelfItemNaming.linkFileName(for: url),

@@ -102,12 +102,7 @@ struct ShelfScreen: View {
         }
         .animation(.snappy(duration: 0.2), value: isTargeted)
         .animation(animation, value: store.items.map(\.id))
-        .onDrop(of: ShelfPlugin.acceptedTypes, isTargeted: $isTargeted) { providers in
-            Task { @MainActor in
-                await addToShelf(providers)
-            }
-            return true
-        }
+        .onDrop(of: ShelfPlugin.acceptedTypes, delegate: ItemDrop(isTargeted: $isTargeted, receive: addToShelf))
         .contextMenu {
             Menu("Clear Shelf") {
                 Button("Remove All \(store.items.count) Items", role: .destructive) { store.removeAll() }
@@ -163,9 +158,9 @@ struct ShelfScreen: View {
         }
     }
 
-    private func addToShelf(_ providers: [NSItemProvider]) async {
+    private func addToShelf(_ items: [DroppedItem]) async {
         var files: [URL] = []
-        for item in await DroppedItem.load(from: providers) {
+        for item in items {
             switch item {
             case .file(let url): files.append(url)
             case .link(let url): store.addLink(url)
@@ -209,13 +204,9 @@ private struct AirDropCard: View {
         }
         .buttonStyle(.plain)
         .animation(.snappy(duration: 0.2), value: isTargeted)
-        .onDrop(of: [.fileURL, .url, .image], isTargeted: $isTargeted) { providers in
-            Task { @MainActor in
-                let items = await DroppedItem.load(from: providers).compactMap { try? $0.sendableURL() }
-                send(items)
-            }
-            return true
-        }
+        .onDrop(of: [.fileURL, .url, .image], delegate: ItemDrop(isTargeted: $isTargeted) { items in
+            send(items.compactMap { try? $0.sendableURL() })
+        })
     }
 
     private var caption: String {

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// What a drag brings to the shelf or to AirDrop.
@@ -8,41 +9,63 @@ enum DroppedItem: Equatable, Sendable {
     case image(Data, fileExtension: String)
     case text(String)
 
+    /// The types to ask for, best first. Asked for all of them at once, SwiftUI takes a file or link for an image or text because of its name. A browser also offers the image behind an address as TIFF.
+    static let types: [UTType] = [.fileURL, .image, .tiff, .url, .plainText]
+
+    /// Takes a list of providers for each of the types. An item that isn't of a type has an empty provider in its list.
     @MainActor
-    static func load(from providers: [NSItemProvider]) async -> [DroppedItem] {
+    static func load(from providers: [[NSItemProvider]]) async -> [DroppedItem] {
         var items: [DroppedItem] = []
-        for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                if let url = await loadURL(from: provider) {
-                    items.append(.file(url))
+        for index in 0..<(providers.map(\.count).max() ?? 0) {
+            for list in providers where index < list.count {
+                if let item = await load(from: list[index]) {
+                    items.append(item)
+                    break
                 }
-            } else if let image = await loadImage(from: provider) {
-                items.append(image)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-                      let url = await loadURL(from: provider),
-                      let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                items.append(.link(url))
-            } else if provider.canLoadObject(ofClass: String.self), let text = await loadText(from: provider) {
-                items.append(.text(text))
             }
         }
         return items
     }
 
-    /// AirDrop sends an image as a file and doesn't take text.
-    func sendableURL() throws -> URL? {
+    @MainActor
+    private static func load(from provider: NSItemProvider) async -> DroppedItem? {
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            return await loadURL(from: provider).map(DroppedItem.file)
+        } else if let image = await loadImage(from: provider) {
+            return image
+        } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+                  let url = await loadURL(from: provider),
+                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            return .link(url)
+        } else if provider.canLoadObject(ofClass: String.self) {
+            return await loadText(from: provider).map(DroppedItem.text)
+        }
+        return nil
+    }
+
+    /// AirDrop sends images and links as files and doesn't take text. A file in a temporary place is copied, because it may be gone before a device is picked.
+    func sendableURL(temporaryDirectory: URL = .temporaryDirectory) throws -> URL? {
+        let folder = temporaryDirectory.appending(path: UUID().uuidString)
         switch self {
-        case .file(let url), .link(let url):
-            return url
-        case .image(let data, let fileExtension):
-            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        case .file(let url):
+            guard ShelfFileLocation.isTemporary(url, homeDirectory: .homeDirectory, temporaryDirectory: temporaryDirectory) else { return url }
+            let copy = folder.appending(path: url.lastPathComponent)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appending(path: ShelfItemNaming.imageFileName(date: .now, fileExtension: fileExtension))
-            try data.write(to: file)
-            return file
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        case .link(let url):
+            return try Self.save(url.weblocData(), to: folder.appending(path: ShelfItemNaming.linkFileName(for: url)))
+        case .image(let data, let fileExtension):
+            return try Self.save(data, to: folder.appending(path: ShelfItemNaming.imageFileName(date: .now, fileExtension: fileExtension)))
         case .text:
             return nil
         }
+    }
+
+    private static func save(_ data: Data, to file: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file)
+        return file
     }
 
     @MainActor
@@ -79,5 +102,34 @@ enum DroppedItem: Equatable, Sendable {
         }
         let png = await Task.detached { NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) }.value
         return png.map { .image($0, fileExtension: "png") }
+    }
+}
+
+struct ItemDrop: DropDelegate {
+    @Binding var isTargeted: Bool
+    let receive: @MainActor ([DroppedItem]) async -> Void
+
+    func dropEntered(info: DropInfo) {
+        isTargeted = true
+    }
+
+    func dropExited(info: DropInfo) {
+        isTargeted = false
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted = false
+        let providers = DroppedItem.types.map { info.itemProviders(for: [$0]) }
+        Task { @MainActor in
+            await receive(DroppedItem.load(from: providers))
+        }
+        return true
+    }
+}
+
+extension URL {
+    /// The contents of a file that opens this link.
+    func weblocData() throws -> Data {
+        try PropertyListSerialization.data(fromPropertyList: ["URL": absoluteString], format: .xml, options: 0)
     }
 }
