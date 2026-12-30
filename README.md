@@ -80,9 +80,9 @@ Every **Claude Code**, **Codex**, **Antigravity** and **Pi** session, live:
 
 ### Media
 
-<img src="docs/assets/media.png" alt="The Media screen: album artwork, track title and artist, shuffle, previous, pause, next and repeat buttons and a timeline">
+<img src="docs/assets/media.png" alt="The Media screen: album artwork that glows onto the notch, track title and artist, shuffle, previous, pause, next and repeat buttons, a timeline, and buttons for the output device, the volume and playlists">
 
-Controls **Spotify** and **Apple Music**, with volume, output devices and Apple Music playlists. The controls take their tint from the artwork.
+Controls **Spotify** and **Apple Music**, with volume, output devices and Apple Music playlists. The player takes its colors from the artwork.
 
 ### Shelf
 

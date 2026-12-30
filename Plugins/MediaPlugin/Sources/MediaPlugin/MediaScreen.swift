@@ -1,3 +1,5 @@
+import AppKit
+import IsletCore
 import SwiftUI
 
 struct MediaScreen: View {
@@ -6,8 +8,14 @@ struct MediaScreen: View {
 
     var body: some View {
         VStack(spacing: MediaPlugin.browserSpacing) {
-            content
-                .frame(height: MediaPlugin.nowPlayingHeight)
+            Group {
+                if let nowPlaying = controller.nowPlaying {
+                    NowPlayingView(nowPlaying: nowPlaying, controller: controller, outputs: outputs)
+                } else {
+                    NothingPlayingView(controller: controller)
+                }
+            }
+            .frame(height: MediaPlugin.nowPlayingHeight)
             if controller.isBrowsingPlaylists {
                 PlaylistBrowser(controller: controller)
                     .frame(height: MediaPlugin.browserHeight(playlistCount: controller.playlists.count), alignment: .top)
@@ -15,65 +23,80 @@ struct MediaScreen: View {
             }
         }
     }
+}
 
-    @ViewBuilder private var content: some View {
-        if let nowPlaying = controller.nowPlaying {
-            NowPlayingView(nowPlaying: nowPlaying, controller: controller, outputs: outputs)
-        } else {
-            VStack(spacing: 10) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.secondary)
-                if controller.sources.isEmpty {
-                    Text("No supported player installed")
-                        .foregroundStyle(.secondary)
-                } else if !controller.isSourceRunning {
-                    UnavailablePlayers(controller: controller)
-                } else {
-                    if let error = controller.errorMessage {
-                        Text(error)
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    } else {
-                        Text("Nothing playing")
-                            .foregroundStyle(.secondary)
-                    }
-                    if controller.capabilities.canBrowsePlaylists, !controller.isBrowsingPlaylists {
-                        Button("Browse Playlists") { Task { await controller.showPlaylists() } }
-                            .buttonStyle(.bordered)
+private struct NothingPlayingView: View {
+    let controller: MediaController
+
+    var body: some View {
+        if let source = controller.source {
+            if !controller.isSourceRunning {
+                HStack(spacing: 8) {
+                    ForEach(controller.sources, id: \.bundleIdentifier) { source in
+                        Button { controller.launch(source) } label: {
+                            PlayerTile(source: source, title: source.displayName, detail: "Open")
+                        }
                     }
                 }
+                .buttonStyle(TileButtonStyle())
+            } else if let error = controller.errorMessage {
+                PlayerTile(source: source, title: "Can't control \(source.displayName)", detail: error, detailColor: .orange)
+                    .card()
+            } else if controller.capabilities.canBrowsePlaylists {
+                Button { Task { await controller.togglePlaylists() } } label: {
+                    PlayerTile(source: source, title: "Nothing playing", detail: controller.isBrowsingPlaylists ? "Hide playlists" : "Browse playlists")
+                }
+                .buttonStyle(TileButtonStyle())
+            } else {
+                Button { controller.launch(source) } label: {
+                    PlayerTile(source: source, title: "Nothing playing", detail: "Open \(source.displayName)")
+                }
+                .buttonStyle(TileButtonStyle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            PlayerTile(source: nil, title: "No player installed", detail: "Islet controls Spotify and Apple Music")
+                .card()
         }
     }
 }
 
-private struct UnavailablePlayers: View {
-    let controller: MediaController
+private struct PlayerTile: View {
+    let source: (any MediaSource)?
+    let title: String
+    let detail: String
+    var detailColor = Color.secondary
 
     var body: some View {
-        if controller.sources.count == 1, let source = controller.source {
-            VStack(spacing: 10) {
-                Text("\(source.displayName) is not running")
-                    .foregroundStyle(.secondary)
-                Button("Open \(source.displayName)") { controller.launch(source) }
-                    .buttonStyle(.bordered)
+        VStack(spacing: 6) {
+            if let source, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.bundleIdentifier) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                    .resizable()
+                    .frame(width: 52, height: 52)
             }
-        } else {
-            VStack(spacing: 10) {
-                Text("No player is running")
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    ForEach(Array(controller.sources.enumerated()), id: \.offset) { _, source in
-                        Button("Open \(source.displayName)") { controller.launch(source) }
-                            .buttonStyle(.bordered)
-                    }
-                }
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(detailColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
         }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct TileButtonStyle: ButtonStyle {
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.white.opacity(configuration.isPressed ? 0.08 : isHovering ? 0.04 : 0))
+            .card()
+            .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
     }
 }
 
@@ -92,63 +115,33 @@ private struct NowPlayingView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            HStack(spacing: 12) {
-                ArtworkView(image: controller.artwork)
-                    .frame(width: proxy.size.height, height: proxy.size.height)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(nowPlaying.title)
-                                .font(.system(size: 15, weight: .semibold))
-                                .lineLimit(1)
-                            Text(nowPlaying.artist)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        if capabilities.canFavorite {
-                            ToggleButton(systemImage: nowPlaying.isFavorite ? "heart.fill" : "heart", isOn: nowPlaying.isFavorite, tint: tint, help: "Favorite") {
-                                await controller.toggleFavorite()
-                            }
-                        }
-                        if !outputs.devices.isEmpty {
-                            OutputMenu(outputs: outputs)
-                        }
-                        if capabilities.canSetVolume {
-                            ToggleButton(systemImage: "speaker.wave.2.fill", isOn: showsVolume, tint: tint, help: "Volume") {
-                                showsVolume.toggle()
-                            }
-                        }
-                        if capabilities.canBrowsePlaylists {
-                            ToggleButton(systemImage: "music.note.list", isOn: controller.isBrowsingPlaylists, tint: tint, help: "Playlists") {
-                                await controller.togglePlaylists()
-                            }
-                        }
+        HStack(spacing: 14) {
+            ArtworkView(image: controller.artwork)
+                .frame(width: MediaPlugin.nowPlayingHeight, height: MediaPlugin.nowPlayingHeight)
+                .scaleEffect(nowPlaying.isPlaying ? 1 : 0.92)
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(nowPlaying.title)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(nowPlaying.artist)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 4)
-                    HStack(spacing: 0) {
-                        if capabilities.canShuffle {
-                            ToggleButton(systemImage: "shuffle", isOn: nowPlaying.isShuffling, tint: tint, help: "Shuffle") {
-                                await controller.toggleShuffle()
-                            }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if capabilities.canFavorite {
+                        ToggleButton(systemImage: nowPlaying.isFavorite ? "heart.fill" : "heart", isOn: nowPlaying.isFavorite, tint: tint, help: "Favorite") {
+                            await controller.toggleFavorite()
                         }
-                        Spacer(minLength: 0)
-                        HStack(spacing: 24) {
-                            TransportButton(systemImage: "backward.fill", size: 17, label: "Previous track") { await controller.previousTrack() }
-                            TransportButton(systemImage: nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 24, label: nowPlaying.isPlaying ? "Pause" : "Play") { await controller.playPause() }
-                            TransportButton(systemImage: "forward.fill", size: 17, label: "Next track") { await controller.nextTrack() }
-                        }
-                        Spacer(minLength: 0)
-                        if capabilities.canRepeat {
-                            ToggleButton(systemImage: nowPlaying.repeatMode == .one ? "repeat.1" : "repeat", isOn: nowPlaying.repeatMode != .off, tint: tint, help: "Repeat") {
-                                await controller.cycleRepeatMode()
-                            }
-                        }
+                        .padding(.top, -3)
+                        .padding(.trailing, -6)
                     }
-                    .frame(maxWidth: .infinity)
-                    Spacer(minLength: 4)
+                }
+                Spacer(minLength: 0)
+                transport
+                Spacer(minLength: 0)
+                ZStack(alignment: .bottom) {
                     if showsVolume, capabilities.canSetVolume {
                         VolumeSlider(volume: nowPlaying.volume, tint: tint) { volume in
                             await controller.setVolume(volume)
@@ -158,9 +151,64 @@ private struct NowPlayingView: View {
                             await controller.seek(to: position)
                         }
                     }
+                    extras
                 }
             }
         }
+        .background {
+            if let glow = controller.glow {
+                Image(decorative: glow, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .mask { EllipticalGradient(colors: [.black, .clear], center: UnitPoint(x: 0.4, y: 0.5)) }
+                    .opacity(nowPlaying.isPlaying ? 0.6 : 0.25)
+                    .padding(-MediaPlugin.contentPadding)
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: nowPlaying.isPlaying)
+    }
+
+    private var transport: some View {
+        HStack(spacing: 0) {
+            if capabilities.canShuffle {
+                ToggleButton(systemImage: "shuffle", isOn: nowPlaying.isShuffling, tint: tint, help: "Shuffle") {
+                    await controller.toggleShuffle()
+                }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 14) {
+                TransportButton(systemImage: "backward.fill", size: 16, label: "Previous track") { await controller.previousTrack() }
+                TransportButton(systemImage: nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 22, label: nowPlaying.isPlaying ? "Pause" : "Play") { await controller.playPause() }
+                TransportButton(systemImage: "forward.fill", size: 16, label: "Next track") { await controller.nextTrack() }
+            }
+            Spacer(minLength: 0)
+            if capabilities.canRepeat {
+                ToggleButton(systemImage: nowPlaying.repeatMode == .one ? "repeat.1" : "repeat", isOn: nowPlaying.repeatMode != .off, tint: tint, help: "Repeat") {
+                    await controller.cycleRepeatMode()
+                }
+            }
+        }
+        .padding(.horizontal, -6)
+    }
+
+    /// Sits between the two times.
+    private var extras: some View {
+        HStack(spacing: 6) {
+            if !outputs.devices.isEmpty {
+                OutputMenu(outputs: outputs)
+            }
+            if capabilities.canSetVolume {
+                ToggleButton(systemImage: "speaker.wave.2.fill", isOn: showsVolume, tint: tint, help: "Volume") {
+                    showsVolume.toggle()
+                }
+            }
+            if capabilities.canBrowsePlaylists {
+                ToggleButton(systemImage: "music.note.list", isOn: controller.isBrowsingPlaylists, tint: tint, help: "Playlists") {
+                    await controller.togglePlaylists()
+                }
+            }
+        }
+        .frame(height: MediaPlugin.labelHeight)
     }
 }
 
@@ -181,14 +229,12 @@ private struct OutputMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "hifispeaker.2.fill")
+            Image(systemName: "hifispeaker.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.45))
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(RoundHighlightStyle(size: 28))
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Output Device")
@@ -231,7 +277,7 @@ private struct Timeline: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.25, paused: !nowPlaying.isPlaying)) { context in
             let played = self.fraction(at: context.date)
-            VStack(spacing: 4) {
+            VStack(spacing: 0) {
                 GeometryReader { proxy in
                     let width = proxy.size.width
                     let knobX = width * played
@@ -289,6 +335,7 @@ private struct Timeline: View {
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .frame(height: MediaPlugin.labelHeight)
             }
             .animation(.easeOut(duration: 0.15), value: isActive)
         }
@@ -323,7 +370,7 @@ private struct VolumeSlider: View {
     private var displayed: Double { dragged ?? Double(volume) }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "speaker.fill")
                 GeometryReader { proxy in
@@ -369,13 +416,11 @@ private struct VolumeSlider: View {
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
-            HStack {
-                Text("\(Int(displayed.rounded()))")
-                Spacer()
-                Text("100")
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            Text("\(Int(displayed.rounded()))%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: MediaPlugin.labelHeight)
         }
     }
 
@@ -396,6 +441,19 @@ private struct VolumeSlider: View {
     }
 }
 
+private struct RoundHighlightStyle: ButtonStyle {
+    let size: CGFloat
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(width: size, height: size)
+            .background(.white.opacity(configuration.isPressed ? 0.2 : isHovering ? 0.1 : 0), in: Circle())
+            .contentShape(Circle())
+            .onHover { isHovering = $0 }
+    }
+}
+
 private struct TransportButton: View {
     let systemImage: String
     let size: CGFloat
@@ -408,10 +466,9 @@ private struct TransportButton: View {
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: size, weight: .semibold))
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
+                .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RoundHighlightStyle(size: size * 2))
         .accessibilityLabel(label)
     }
 }
@@ -430,10 +487,8 @@ private struct ToggleButton: View {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isOn ? tint : .white.opacity(0.45))
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RoundHighlightStyle(size: 28))
         .help(help)
         .accessibilityLabel(help)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -448,12 +503,9 @@ struct PlaylistBrowser: View {
             HStack {
                 if let error = controller.playlistError, !controller.playlists.isEmpty {
                     Text(error)
-                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.orange)
-                        .lineLimit(1)
                 } else {
                     Text("Playlists")
-                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -461,44 +513,50 @@ struct PlaylistBrowser: View {
                     controller.hidePlaylists()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.secondary)
-                        .frame(width: MediaPlugin.browserHeaderHeight, height: MediaPlugin.browserHeaderHeight)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RoundHighlightStyle(size: 18))
                 .accessibilityLabel("Close Playlists")
             }
-            .frame(height: MediaPlugin.browserHeaderHeight)
-            if controller.isLoadingPlaylists {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: MediaPlugin.playlistRowHeight)
-            } else if controller.playlists.isEmpty, let error = controller.playlistError {
-                message(error, color: .orange)
-            } else if controller.playlists.isEmpty {
-                message("No playlists", color: .secondary)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(controller.playlists) { playlist in
-                            PlaylistRow(playlist: playlist) { await controller.play(playlist) }
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
-            }
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+            .padding(.leading, 4)
+            .frame(height: MediaPlugin.browserHeaderHeight, alignment: .top)
+            list
+                .card()
         }
     }
 
-    private func message(_ text: String, color: some ShapeStyle) -> some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: MediaPlugin.playlistRowHeight)
+    @ViewBuilder private var list: some View {
+        if controller.isLoadingPlaylists {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .frame(height: MediaPlugin.playlistRowHeight)
+        } else if controller.playlists.isEmpty {
+            Text(controller.playlistError ?? "No playlists")
+                .font(.system(size: 11))
+                .foregroundStyle(controller.playlistError == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: MediaPlugin.playlistRowHeight)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(controller.playlists) { playlist in
+                        PlaylistRow(playlist: playlist) { await controller.play(playlist) }
+                            .overlay(alignment: .bottom) {
+                                if playlist.id != controller.playlists.last?.id {
+                                    CardDivider().padding(.leading, 12)
+                                }
+                            }
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+        }
     }
 }
 
@@ -512,10 +570,6 @@ private struct PlaylistRow: View {
             Task { await action() }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
                 Text(playlist.name)
                     .font(.system(size: 13))
                     .lineLimit(1)
@@ -525,9 +579,9 @@ private struct PlaylistRow: View {
                     .foregroundStyle(.secondary)
                     .opacity(isHovering ? 1 : 0)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
             .frame(height: MediaPlugin.playlistRowHeight)
-            .background(.white.opacity(isHovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(.white.opacity(isHovering ? 0.04 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

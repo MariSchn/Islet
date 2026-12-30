@@ -8,9 +8,10 @@ public final class MediaPlugin: IsletPlugin {
     static let contentWidth: CGFloat = 420
     static let contentPadding: CGFloat = 12
     static let nowPlayingHeight: CGFloat = 136
+    static let labelHeight: CGFloat = 20
     static let browserSpacing: CGFloat = 10
-    static let browserHeaderHeight: CGFloat = 20
-    static let playlistRowHeight: CGFloat = 28
+    static let browserHeaderHeight: CGFloat = 22
+    static let playlistRowHeight: CGFloat = 30
     static let maxVisiblePlaylistRows = 5
 
     static func contentSize(isBrowsing: Bool, playlistCount: Int) -> CGSize {

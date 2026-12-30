@@ -1,17 +1,22 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 struct Artwork: Sendable {
     static let thumbnailSide = 320
 
     let image: CGImage
+    /// Small and blurred, to be stretched behind the player.
+    let glow: CGImage
     let tint: Color.Resolved
 
     init?(data: Data) {
         guard let source = NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let image = Self.render(source, side: Self.thumbnailSide),
+              let glow = Self.glow(of: source),
               let dominant = Self.dominantColor(of: source) else { return nil }
         self.image = image
+        self.glow = glow
         tint = Self.legible(dominant)
     }
 
@@ -32,6 +37,13 @@ struct Artwork: Sendable {
         let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
         context.draw(image, in: CGRect(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2, width: size.width, height: size.height))
         return context.makeImage()
+    }
+
+    private static func glow(of image: CGImage) -> CGImage? {
+        guard let small = render(image, side: 32) else { return nil }
+        let blurred = CIImage(cgImage: small).clampedToExtent().applyingGaussianBlur(sigma: 5)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.6])
+        return CIContext().createCGImage(blurred, from: CGRect(x: 0, y: 0, width: small.width, height: small.height))
     }
 
     private static func dominantColor(of image: CGImage) -> NSColor? {
