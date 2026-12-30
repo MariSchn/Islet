@@ -86,7 +86,8 @@ struct CalendarPillTests {
         clock.now = Self.date(10, 4, 59)
         controller.reload()
         #expect(controller.pillStatus?.text == "Standup now")
-        #expect(controller.agenda.sections.first?.events.map(\.title) == ["Review"])
+        #expect(controller.agenda.highlight?.title == "Review")
+        #expect(controller.agenda.sections.isEmpty)
 
         clock.now = Self.date(10, 5)
         #expect(controller.pillStatus == nil)

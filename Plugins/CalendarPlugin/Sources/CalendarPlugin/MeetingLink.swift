@@ -11,6 +11,12 @@ private let meetingLinkExpression = try! NSRegularExpression(
     options: .caseInsensitive
 )
 
+func meetingService(_ link: URL) -> String? {
+    let host = link.host()?.lowercased() ?? ""
+    let services = ["zoom.us": "Zoom", "meet.google.com": "Google Meet", "teams.microsoft.com": "Microsoft Teams", "teams.live.com": "Microsoft Teams", "webex.com": "Webex"]
+    return services.first { host.hasSuffix($0.key) }?.value
+}
+
 private let trailingMeetingLinkCharacters: Set<Character> = [".", ",", ")", ">"]
 
 func meetingLink(url: URL?, location: String?, notes: String?) -> URL? {

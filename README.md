@@ -92,7 +92,7 @@ Drop files, text, links or images on the notch to park them, then drag them into
 
 ### Calendar
 
-<img src="docs/assets/calendar.png" alt="The Calendar screen: today's and tomorrow's events, with a Join button on the meeting in progress">
+<img src="docs/assets/calendar.png" alt="The Calendar screen: the meeting in progress with a ring that counts down and a Join button, and the other events of today and tomorrow">
 
 Today's and tomorrow's events, a **Join** button for Zoom, Meet, Teams and Webex, and a countdown to the next one in the collapsed notch.
 

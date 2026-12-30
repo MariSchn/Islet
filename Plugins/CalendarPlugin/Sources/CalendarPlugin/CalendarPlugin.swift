@@ -6,22 +6,24 @@ public final class CalendarPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.calendar", displayName: "Calendar", systemImage: "calendar", summary: "Today's and tomorrow's events, with a Join button for video calls.", tint: .red)
     static let contentWidth: CGFloat = 420
     static let contentPadding: CGFloat = 12
-    static let headerHeight: CGFloat = 18
-    static let rowHeight: CGFloat = 34
-    static let sectionSpacing: CGFloat = 6
-    static let moreLineHeight: CGFloat = 18
-    static let emptyContentHeight: CGFloat = 120
+    static let highlightHeight: CGFloat = 68
+    static let headerHeight: CGFloat = 24
+    static let rowHeight: CGFloat = 46
+    static let sectionSpacing: CGFloat = 8
+    static let moreLineHeight: CGFloat = 28
+    static let emptyContentHeight: CGFloat = 108
     static let maxVisibleRows = 6
 
-    static func contentSize(sectionCount: Int, rowCount: Int, hasMoreLine: Bool) -> CGSize {
-        guard rowCount > 0 else { return CGSize(width: contentWidth, height: emptyContentHeight) }
-        let sections = CGFloat(sectionCount) * headerHeight + CGFloat(max(sectionCount - 1, 0)) * sectionSpacing
-        let height = 2 * contentPadding + sections + CGFloat(rowCount) * rowHeight + (hasMoreLine ? moreLineHeight : 0)
-        return CGSize(width: contentWidth, height: height)
-    }
-
     static func contentSize(for agenda: CalendarAgenda) -> CGSize {
-        contentSize(sectionCount: agenda.sections.count, rowCount: agenda.rowCount, hasMoreLine: agenda.moreCount > 0)
+        guard agenda != .empty else { return CGSize(width: contentWidth, height: emptyContentHeight) }
+        var blocks = agenda.sections.map { section in
+            (agenda.showsHeader(of: section) ? headerHeight : 0) + CGFloat(section.events.count) * rowHeight
+        }
+        if agenda.highlight != nil {
+            blocks.append(highlightHeight)
+        }
+        let height = 2 * contentPadding + blocks.reduce(0, +) + CGFloat(blocks.count - 1) * sectionSpacing + (agenda.moreCount > 0 ? moreLineHeight : 0)
+        return CGSize(width: contentWidth, height: height)
     }
 
     static let calendarsKey = "calendars"
