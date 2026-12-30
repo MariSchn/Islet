@@ -802,17 +802,18 @@ struct AgentSessionStoreTests {
         func apply(_ kind: HookEvent.Kind, _ id: String, terminal: String = "com.t3tools.t3code") {
             store.apply(HookEvent(kind: kind, sessionID: id, prompt: "go", agent: .codex, host: "server", terminal: TerminalApp(identifier: terminal), pid: 10))
         }
-        for id in ["ended", "stopped"] { apply(.userPromptSubmit, id) }
+        for id in ["ended", "failed", "stopped"] { apply(.userPromptSubmit, id) }
         apply(.userPromptSubmit, "terminal", terminal: "ghostty")
         apply(.stop, "ended")
+        apply(.stopFailure, "failed")
         apply(.stop, "terminal", terminal: "ghostty")
-        for id in ["ended", "stopped", "terminal"] { store.apply(HookEvent(kind: .sessionEnd, sessionID: id)) }
-        #expect(store.sessions.map(\.id) == ["ended"])
-        #expect(store.sessions.first?.state == .done)
-        #expect(store.sessions.first?.pid == nil)
+        for id in ["ended", "failed", "stopped", "terminal"] { store.apply(HookEvent(kind: .sessionEnd, sessionID: id)) }
+        #expect(store.sessions.map(\.id) == ["failed", "ended"])
+        #expect(store.sessions.last?.state == .done)
+        #expect(store.sessions.allSatisfy { $0.pid == nil })
 
         store.removeExitedSessions { _ in false }
-        #expect(store.sessions.map(\.id) == ["ended"])
+        #expect(store.sessions.map(\.id) == ["failed", "ended"])
         time += AgentSessionStore.remoteExpiry
         store.removeExitedSessions { _ in false }
         #expect(store.sessions.isEmpty)

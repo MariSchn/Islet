@@ -371,7 +371,11 @@ final class AgentSessionStore {
             return isRunning(pid)
         }
         let exited = sessions.filter { session in
-            if session.isRemote { return session.updatedAt <= (session.state.requiresAttention ? attentionCutoff : cutoff) }
+            if session.isRemote {
+                // After a failed turn, T3 Code ends the agent, so nothing waits for the user.
+                let isWaiting = session.state.requiresAttention && !(session.state.isFinished && session.terminal?.isT3Code == true)
+                return session.updatedAt <= (isWaiting ? attentionCutoff : cutoff)
+            }
             guard let pid = session.pid else { return false }
             return !isRunning(pid) || (session.updatedAt <= cutoff && pid == t3CodePID(for: session))
         }
