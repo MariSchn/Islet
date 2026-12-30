@@ -132,8 +132,34 @@ struct ScriptActivityStoreTests {
         #expect(timeLeft() == "less than 1m left")
         clock.advance(60)
         #expect(timeLeft() == nil)
+        #expect(store.activities.first?.age(at: clock.now) == "Updated 14m ago")
         store.upsert(request("a", progress: 1))
         #expect(timeLeft() == nil)
+        #expect(store.activities.first?.age(at: clock.now) == "Started 18m ago")
+    }
+
+    @Test func thePaceStartsWithTheFirstProgress() {
+        let clock = Clock()
+        let store = ScriptActivityStore(now: { clock.now })
+        func timeLeft() -> String? { store.activities.first?.timeLeft(at: clock.now) }
+        store.upsert(request("a", text: "Preparing"))
+        clock.advance(600)
+        store.upsert(request("a", text: "Compiling", progress: 0))
+        clock.advance(60)
+        store.upsert(request("a", text: "Compiling", progress: 0.1))
+        #expect(timeLeft() == "~9m left")
+        #expect(store.activities.first?.age(at: clock.now) == "Started 11m ago")
+
+        // The next phase starts again after an update without progress.
+        clock.advance(540)
+        store.upsert(request("a", text: "Compiling", progress: 1))
+        store.upsert(request("a", text: "Linking"))
+        clock.advance(60)
+        store.upsert(request("a", text: "Linking", progress: 0.1))
+        #expect(timeLeft() == nil)
+        clock.advance(60)
+        store.upsert(request("a", text: "Linking", progress: 0.2))
+        #expect(timeLeft() == "~8m left")
     }
 
     @Test func keepsTheStartUntilTheProgressGoesBack() {
@@ -145,10 +171,10 @@ struct ScriptActivityStoreTests {
         store.upsert(request("a", progress: 0.5))
         store.upsert(request("a", text: "Uploading"))
         #expect(store.activities.first?.startedAt == start)
-        #expect(store.activities.first?.age(at: clock.now) == "5m ago")
+        #expect(store.activities.first?.age(at: clock.now) == "Started 5m ago")
         store.upsert(request("a", progress: 0.5))
         store.upsert(request("a", progress: 0))
         #expect(store.activities.first?.startedAt == clock.now)
-        #expect(store.activities.first?.age(at: clock.now) == "just now")
+        #expect(store.activities.first?.age(at: clock.now) == "Started just now")
     }
 }

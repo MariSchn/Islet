@@ -16,10 +16,10 @@ struct ScriptsSizingTests {
         #expect(ScriptsPlugin.contentSize(activityCount: 3).height == 174)
     }
 
-    @Test func heightStopsGrowingAfterFiveRows() {
+    @Test func aLongListEndsInTheMiddleOfARow() {
         #expect(ScriptsPlugin.contentSize(activityCount: 5).height == 274)
-        #expect(ScriptsPlugin.contentSize(activityCount: 6) == ScriptsPlugin.contentSize(activityCount: 5))
-        #expect(ScriptsPlugin.contentSize(activityCount: 50) == ScriptsPlugin.contentSize(activityCount: 5))
+        #expect(ScriptsPlugin.contentSize(activityCount: 6).height == 299)
+        #expect(ScriptsPlugin.contentSize(activityCount: 50).height == 299)
     }
 
     @Test func theScreenFillsTheSize() {

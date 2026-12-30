@@ -92,7 +92,7 @@ private struct ScriptActivityRow: View {
                         if let timeLeft = activity.timeLeft(at: timeline.date) {
                             Text(timeLeft)
                         } else {
-                            Text("Started \(activity.age(at: timeline.date))")
+                            Text(activity.age(at: timeline.date))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -120,6 +120,9 @@ private struct ScriptActivityRow: View {
             }
         }
         .onHover { isHovering = $0 }
+        .contextMenu {
+            Button("Remove", action: remove)
+        }
     }
 
     @ViewBuilder private var icon: some View {
