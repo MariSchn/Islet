@@ -27,7 +27,10 @@ struct CalendarEventTests {
         ("Bahnhofstrasse 1\n8001 Zürich", nil, "Bahnhofstrasse 1"),
         ("", "https://us02web.zoom.us/j/1", "Zoom"),
         ("https://meet.google.com/abc-defg-hij", "https://meet.google.com/abc-defg-hij", "Google Meet"),
-        ("https://example.com/map", nil, nil),
+        ("https://zoom.us/j/1; Room 4.2", "https://zoom.us/j/1", "Room 4.2"),
+        ("https://zoom.us/j/1\nRoom 4.2", "https://zoom.us/j/1", "Room 4.2"),
+        ("Microsoft Teams Meeting; Room 4.2", nil, "Microsoft Teams Meeting; Room 4.2"),
+        ("https://video.example.com/room", nil, "video.example.com"),
         (nil, nil, nil),
     ] as [(String?, String?, String?)])
     func namesThePlaceOrTheVideoService(location: String?, link: String?, place: String?) {

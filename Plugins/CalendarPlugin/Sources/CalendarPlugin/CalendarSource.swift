@@ -43,11 +43,16 @@ struct CalendarEvent: Sendable, Equatable, Identifiable {
 
     var displayTitle: String { title.isEmpty ? "Untitled" : title }
 
-    /// The room or address, or the name of the video service.
+    /// The room or address, or else the video service or website of the link.
     var place: String? {
-        let line = location?.split(whereSeparator: \.isNewline).first.map(String.init)
-        guard let line, !line.lowercased().hasPrefix("https://") else { return meetingURL.flatMap(meetingService) }
-        return line
+        let location = (location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = location.split(whereSeparator: \.isNewline).map { line in
+            line.split(separator: ";")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.lowercased().hasPrefix("https://") }
+                .joined(separator: "; ")
+        }
+        return lines.first { !$0.isEmpty } ?? meetingURL.flatMap(meetingService) ?? URL(string: location)?.host()
     }
 
     /// The time until it ends, or until it starts.

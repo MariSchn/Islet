@@ -133,21 +133,24 @@ struct CalendarControllerTests {
     @Test func highlightsWhatRunsNowOrStartsNextToday() {
         let source = StubCalendarSource(calendars: [Self.work], events: [
             Self.event("holiday", from: Self.date(4, 0), to: Self.date(5, 0), allDay: true),
+            Self.event("offsite", from: Self.date(3, 9), to: Self.date(5, 17)),
             Self.event("conference", from: Self.date(4, 9), to: Self.date(4, 17)),
             Self.event("talk", from: Self.date(4, 11), to: Self.date(4, 12)),
             Self.event("dinner", from: Self.date(4, 19), to: Self.date(4, 21)),
             Self.event("breakfast", from: Self.date(5, 8), to: Self.date(5, 9)),
         ])
-        func highlight(at now: Date) -> String? {
+        func agenda(at now: Date) -> CalendarAgenda {
             let controller = Self.makeController(source, now: now, includesAllDay: true)
             controller.reload()
-            return controller.agenda.highlight?.identifier
+            return controller.agenda
         }
+        func highlight(at now: Date) -> String? { agenda(at: now).highlight?.identifier }
         #expect(highlight(at: Self.date(4, 8)) == "conference")
         #expect(highlight(at: Self.date(4, 11, 30)) == "talk")
         #expect(highlight(at: Self.date(4, 12)) == "conference")
         #expect(highlight(at: Self.date(4, 18)) == "dinner")
         #expect(highlight(at: Self.date(4, 21)) == nil)
+        #expect(agenda(at: Self.date(4, 21)).sections.first?.events.map(\.identifier) == ["holiday", "offsite"])
     }
 
     @Test func showsNothingWithoutAccessAndNeverRequestsItOnStart() async throws {

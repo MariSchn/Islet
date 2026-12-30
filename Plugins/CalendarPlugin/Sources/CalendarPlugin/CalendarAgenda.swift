@@ -47,8 +47,10 @@ struct CalendarAgenda: Equatable {
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 return lhs.title < rhs.title
             }
-        let running = sorted.filter { $0.isInProgress(at: now) }.min { $0.end < $1.end }
-        highlight = running ?? sorted.first { !$0.isAllDay && $0.start < startOfTomorrow }
+        // An event over several days would hide what comes next.
+        let candidates = sorted.filter { !$0.isAllDay && $0.end.timeIntervalSince($0.start) < 24 * 3600 }
+        let running = candidates.filter { $0.isInProgress(at: now) }.min { $0.end < $1.end }
+        highlight = running ?? candidates.first { $0.start < startOfTomorrow }
         let others = sorted.filter { [highlight] in $0.id != highlight?.id }
         let visible = others.prefix(highlight == nil ? limit : limit - 1)
         let today = visible.filter { $0.start < startOfTomorrow }

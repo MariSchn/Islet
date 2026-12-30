@@ -30,25 +30,28 @@ private struct AgendaView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            VStack(spacing: CalendarPlugin.sectionSpacing) {
-                if let event = agenda.highlight {
-                    HighlightView(event: event, now: now)
-                }
-                ForEach(agenda.sections) { section in
-                    VStack(alignment: .leading, spacing: 0) {
-                        if agenda.showsHeader(of: section) {
-                            Text(section.day.title)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 12)
-                                .frame(height: CalendarPlugin.headerHeight)
+            ScrollView {
+                VStack(spacing: CalendarPlugin.sectionSpacing) {
+                    if let event = agenda.highlight {
+                        HighlightView(event: event, now: now)
+                    }
+                    ForEach(agenda.sections) { section in
+                        VStack(alignment: .leading, spacing: 0) {
+                            if agenda.showsHeader(of: section) {
+                                Text(section.day.title)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.leading, 12)
+                                    .frame(height: CalendarPlugin.headerHeight)
+                            }
+                            EventList(section: section, moreCount: section.id == agenda.sections.last?.id ? agenda.moreCount : 0, now: now)
                         }
-                        EventList(section: section, moreCount: section.id == agenda.sections.last?.id ? agenda.moreCount : 0, now: now)
                     }
                 }
+                .animation(animation, value: agenda)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(animation, value: agenda)
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
