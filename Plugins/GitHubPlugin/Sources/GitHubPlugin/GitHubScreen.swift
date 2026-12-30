@@ -1,142 +1,213 @@
+import IsletCore
 import SwiftUI
 
 struct GitHubScreen: View {
     let controller: GitHubController
 
     var body: some View {
-        switch controller.phase {
-        case .loading:
-            MessageView(systemImage: nil, text: controller.isOnline ? "Loading pull requests…" : "Waiting for a network connection…", isError: false)
-        case .ghMissing, .notLoggedIn:
-            MessageView(systemImage: "terminal", text: GitHubError(controller.phase)?.localizedDescription ?? "", isError: false)
-        case .failed(let message):
-            MessageView(systemImage: "exclamationmark.triangle", text: message, isError: true)
-        case .loaded(let snapshot) where snapshot.isEmpty:
-            MessageView(systemImage: "checkmark.circle", text: "No open pull requests", isError: false)
-        case .loaded(let snapshot):
-            PullRequestList(snapshot: snapshot, updateError: controller.updateError)
-        }
-    }
-}
-
-private extension GitHubError {
-    init?(_ phase: GitHubPhase) {
-        switch phase {
-        case .ghMissing: self = .ghMissing
-        case .notLoggedIn: self = .notLoggedIn
-        default: return nil
-        }
-    }
-}
-
-private struct MessageView: View {
-    let systemImage: String?
-    let text: String
-    let isError: Bool
-
-    var body: some View {
-        VStack(spacing: 10) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 24))
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
+        Group {
+            switch controller.phase {
+            case .loading:
+                VStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(controller.isOnline ? "Loading pull requests…" : "Waiting for a network connection…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            case .ghMissing:
+                CommandHint(title: "Install the GitHub CLI", command: "brew install gh")
+            case .notLoggedIn:
+                CommandHint(title: "Log in to GitHub", command: "gh auth login")
+            case .failed(let message):
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+            case .loaded(let snapshot) where snapshot.isEmpty:
+                VStack(spacing: 4) {
+                    Text("No open pull requests")
+                        .font(.system(size: 13, weight: .medium))
+                    Text("Nobody is waiting for your review.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            case .loaded(let snapshot):
+                PullRequestList(snapshot: snapshot, updateError: controller.updateError)
             }
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(isError ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct CommandHint: View {
+    let title: String
+    let command: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+            Text(command)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.white.opacity(0.06), in: Capsule())
+        }
     }
 }
 
 private struct PullRequestList: View {
     let snapshot: GitHubSnapshot
     let updateError: String?
+    @Environment(\.notchAnimation) private var animation
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: GitHubPlugin.sectionSpacing) {
                 if !snapshot.mine.isEmpty {
-                    PullRequestSection(title: "My pull requests", pullRequests: snapshot.mine, showsReview: true)
+                    PullRequestSection(title: "My pull requests", pullRequests: snapshot.mine) { MyPullRequest(pullRequest: $0) }
                 }
                 if !snapshot.reviewRequested.isEmpty {
-                    PullRequestSection(title: "Review requested", pullRequests: snapshot.reviewRequested, showsReview: false)
+                    PullRequestSection(title: "Review requested", pullRequests: snapshot.reviewRequested) { RequestedReview(pullRequest: $0) }
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if let updateError {
-                    Label("Not up to date", systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
-                        .frame(height: GitHubPlugin.sectionHeaderHeight)
-                        .help(updateError)
+                    HStack(spacing: 3) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9))
+                        Text("Not up to date")
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .padding(.trailing, 12)
+                    .frame(height: GitHubPlugin.sectionHeaderHeight)
+                    .help(updateError)
                 }
             }
+            .animation(animation, value: snapshot)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
 
-private struct PullRequestSection: View {
+private struct PullRequestSection<Row: View>: View {
     let title: String
     let pullRequests: [PullRequest]
-    let showsReview: Bool
+    @ViewBuilder let row: (PullRequest) -> Row
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(height: GitHubPlugin.sectionHeaderHeight, alignment: .leading)
-            ForEach(pullRequests) { pullRequest in
-                PullRequestRow(pullRequest: pullRequest, showsReview: showsReview)
+                .padding(.leading, 12)
+                .frame(height: GitHubPlugin.sectionHeaderHeight)
+            VStack(spacing: 0) {
+                ForEach(pullRequests) { pullRequest in
+                    row(pullRequest)
+                        .overlay(alignment: .top) {
+                            if pullRequest.id != pullRequests.first?.id {
+                                CardDivider()
+                                    .padding(.leading, 52)
+                            }
+                        }
+                }
             }
+            .card()
         }
     }
 }
 
-private struct PullRequestRow: View {
+private struct MyPullRequest: View {
     let pullRequest: PullRequest
-    let showsReview: Bool
+
+    var body: some View {
+        PullRequestRow(pullRequest: pullRequest, status: pullRequest.status, tint: tint) {
+            CheckStatusIcon(status: pullRequest.checks, progress: pullRequest.checkProgress)
+        }
+    }
+
+    private var tint: Color {
+        switch pullRequest.reviewChip {
+        case .approved: Color(GitHubPill.passingTint)
+        case .changesRequested: .orange
+        case .reviewRequired, .draft: .primary
+        case nil: pullRequest.checks?.tint ?? .primary
+        }
+    }
+}
+
+private struct RequestedReview: View {
+    let pullRequest: PullRequest
+
+    var body: some View {
+        PullRequestRow(pullRequest: pullRequest, status: pullRequest.author ?? "Unknown", tint: .primary) {
+            Text(pullRequest.author?.first?.uppercased() ?? "?")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(.orange)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.orange.opacity(0.18), in: Circle())
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct PullRequestRow<Icon: View>: View {
+    let pullRequest: PullRequest
+    let status: String
+    let tint: Color
+    @ViewBuilder let icon: Icon
     @Environment(\.openURL) private var openURL
     @State private var isHovered = false
-
-    private var subtitle: String {
-        guard !showsReview, let author = pullRequest.author else { return pullRequest.reference }
-        return "\(pullRequest.reference) · \(author)"
-    }
 
     var body: some View {
         Button {
             openURL(pullRequest.url)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                icon
+                    .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text(pullRequest.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(pullRequest.title)
+                            .font(.system(size: 13, weight: .semibold))
+                        Spacer(minLength: 0)
+                        if isHovered {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(status)
+                            .foregroundStyle(tint)
+                            .fixedSize()
+                        Text(pullRequest.reference)
+                            .foregroundStyle(.secondary)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        TimelineView(.everyMinute) { timeline in
+                            Text(pullRequest.age(at: timeline.date))
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .monospacedDigit()
                 }
-                Spacer(minLength: 0)
-                if showsReview, let chip = pullRequest.reviewChip {
-                    ReviewChipView(chip: chip)
-                }
-                if showsReview, let checks = pullRequest.checks {
-                    CheckStatusIcon(status: checks)
-                }
+                .lineLimit(1)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 12)
             .frame(height: GitHubPlugin.rowHeight)
-            .background(isHovered ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(.white.opacity(isHovered ? 0.04 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -146,58 +217,42 @@ private struct PullRequestRow: View {
 }
 
 private struct CheckStatusIcon: View {
-    let status: CheckStatus
+    let status: CheckStatus?
+    let progress: CheckProgress?
 
     var body: some View {
+        Group {
+            switch status {
+            case .passing: circle("checkmark", tint: Color(GitHubPill.passingTint))
+            case .failing: circle("xmark", tint: Color(GitHubPill.failingTint))
+            case .pending:
+                ProgressRing(progress: progress.map { Double($0.done) / Double(max($0.total, 1)) } ?? 0, tint: Color(GitHubPill.pendingTint)) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color(GitHubPill.pendingTint))
+                }
+            case nil: circle("arrow.triangle.pull", tint: .secondary)
+            }
+        }
+        .help(status?.title(progress) ?? "")
+        .accessibilityLabel(status?.title(progress) ?? "No checks")
+    }
+
+    private func circle(_ symbol: String, tint: Color) -> some View {
         Image(systemName: symbol)
-            .foregroundStyle(color)
-            .help(label)
-            .accessibilityLabel(label)
-    }
-
-    private var symbol: String {
-        switch status {
-        case .passing: "checkmark.circle.fill"
-        case .failing: "xmark.circle.fill"
-        case .pending: "circle.dotted"
-        }
-    }
-
-    private var color: Color {
-        switch status {
-        case .passing: .green
-        case .failing: .red
-        case .pending: .yellow
-        }
-    }
-
-    private var label: String {
-        switch status {
-        case .passing: "Checks passed"
-        case .failing: "Checks failed"
-        case .pending: "Checks running"
-        }
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(tint.opacity(0.18), in: Circle())
     }
 }
 
-private struct ReviewChipView: View {
-    let chip: ReviewChip
-
-    private var style: AnyShapeStyle {
-        switch chip {
-        case .approved: AnyShapeStyle(.green)
-        case .changesRequested: AnyShapeStyle(.orange)
-        case .reviewRequired: AnyShapeStyle(.secondary)
-        case .draft: AnyShapeStyle(.tertiary)
+private extension CheckStatus {
+    var tint: Color {
+        switch self {
+        case .passing: Color(GitHubPill.passingTint)
+        case .failing: Color(GitHubPill.failingTint)
+        case .pending: Color(GitHubPill.pendingTint)
         }
-    }
-
-    var body: some View {
-        Text(chip.title)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(style)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .overlay(Capsule().strokeBorder(style, lineWidth: 1))
     }
 }

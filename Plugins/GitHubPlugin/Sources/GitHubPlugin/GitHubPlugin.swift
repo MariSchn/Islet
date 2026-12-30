@@ -6,10 +6,10 @@ public final class GitHubPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.github", displayName: "GitHub", systemImage: "arrow.triangle.pull", summary: "Your pull requests and review requests with their checks.", tint: Color(red: 0.25, green: 0.27, blue: 0.31))
     static let contentWidth: CGFloat = 480
     static let contentPadding: CGFloat = 12
-    static let messageHeight: CGFloat = 96
-    static let sectionHeaderHeight: CGFloat = 18
+    static let messageHeight: CGFloat = 84
+    static let sectionHeaderHeight: CGFloat = 24
     static let sectionSpacing: CGFloat = 8
-    static let rowHeight: CGFloat = 40
+    static let rowHeight: CGFloat = 50
     static let maxVisibleRows = 6
 
     static func contentSize(for snapshot: GitHubSnapshot?) -> CGSize {

@@ -27,7 +27,7 @@ struct GhClient: GitHubClient {
     static let query = """
         query {
           mine: search(query: "is:open is:pr author:@me archived:false", type: ISSUE, first: 20) {
-            nodes { ... on PullRequest { number title url isDraft reviewDecision updatedAt repository { nameWithOwner } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+            nodes { ... on PullRequest { number title url isDraft reviewDecision updatedAt repository { nameWithOwner } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts { totalCount checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } } } }
           }
           review: search(query: "is:open is:pr review-requested:@me archived:false", type: ISSUE, first: 20) {
             nodes { ... on PullRequest { number title url isDraft updatedAt author { login } repository { nameWithOwner } } }

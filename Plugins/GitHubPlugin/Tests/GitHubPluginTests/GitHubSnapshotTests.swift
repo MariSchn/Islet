@@ -91,6 +91,34 @@ struct GitHubSnapshotTests {
         #expect(approved.reviewChip == .approved)
     }
 
+    @Test func countsTheChecksThatAreDone() throws {
+        let running = Self.fixture.replacing(#"{ "state": "SUCCESS" }"#, with: """
+            { "state": "PENDING", "contexts": {
+              "totalCount": 9,
+              "checkRunCountsByState": [{ "state": "SUCCESS", "count": 4 }, { "state": "IN_PROGRESS", "count": 2 }, { "state": "QUEUED", "count": 1 }],
+              "statusContextCountsByState": [{ "state": "PENDING", "count": 1 }, { "state": "SUCCESS", "count": 1 }]
+            } }
+            """)
+        let snapshot = try GitHubSnapshot.decode(Data(running.utf8))
+        let pullRequest = try #require(snapshot.mine.first { $0.number == 12 })
+        #expect(pullRequest.checks == .pending)
+        #expect(pullRequest.checkProgress == CheckProgress(done: 5, total: 9))
+        #expect(snapshot.mine.first { $0.number == 15 }?.checkProgress == nil)
+    }
+
+    @Test func describesTheReviewOrElseTheChecks() {
+        #expect(pullRequest(1, reviewDecision: .reviewRequired, checks: .failing).status == "Waiting for review")
+        #expect(pullRequest(1, isDraft: true, checks: .passing).status == "Draft")
+        #expect(pullRequest(1, checks: .failing).status == "Checks failed")
+        #expect(pullRequest(1, checks: .pending).status == "Checks running")
+        #expect(pullRequest(1).status == "Open")
+        var running = pullRequest(1, checks: .pending)
+        running.checkProgress = CheckProgress(done: 2, total: 3)
+        #expect(running.status == "2 of 3 checks done")
+        #expect(running.age(at: running.updatedAt + 30) == "just now")
+        #expect(running.age(at: running.updatedAt + 7200) == "2h ago")
+    }
+
     @Test func mapsReviewDecisionsToChips() {
         func chip(_ decision: ReviewDecision?, draft: Bool = false) -> ReviewChip? {
             PullRequest(number: 1, title: "t", url: URL(string: "https://github.com/a/b/pull/1")!, repository: "a/b", isDraft: draft, reviewDecision: decision, updatedAt: .now).reviewChip

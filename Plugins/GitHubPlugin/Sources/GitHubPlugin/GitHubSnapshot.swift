@@ -57,6 +57,7 @@ struct GitHubSnapshot: Sendable, Equatable {
 
         var pullRequest: PullRequest? {
             guard let number, let title, let url, let updatedAt, let repository else { return nil }
+            let rollup = commits?.nodes.last??.commit.statusCheckRollup
             return PullRequest(
                 number: number,
                 title: title,
@@ -66,7 +67,8 @@ struct GitHubSnapshot: Sendable, Equatable {
                 reviewDecision: reviewDecision.flatMap(ReviewDecision.init(rawValue:)),
                 author: author?.login,
                 updatedAt: updatedAt,
-                checks: commits?.nodes.last??.commit.statusCheckRollup.flatMap { CheckStatus(rollupState: $0.state) }
+                checks: rollup.flatMap { CheckStatus(rollupState: $0.state) },
+                checkProgress: rollup?.contexts?.progress
             )
         }
     }
@@ -93,6 +95,24 @@ struct GitHubSnapshot: Sendable, Equatable {
 
     private struct Rollup: Decodable {
         var state: String
+        var contexts: Contexts?
+    }
+
+    private struct Contexts: Decodable {
+        var totalCount: Int
+        var checkRunCountsByState: [StateCount]
+        var statusContextCountsByState: [StateCount]
+
+        var progress: CheckProgress {
+            let unfinished: Set = ["EXPECTED", "IN_PROGRESS", "PENDING", "QUEUED", "WAITING"]
+            let counts = (checkRunCountsByState + statusContextCountsByState).filter { unfinished.contains($0.state) }
+            return CheckProgress(done: totalCount - counts.map(\.count).reduce(0, +), total: totalCount)
+        }
+    }
+
+    private struct StateCount: Decodable {
+        var state: String
+        var count: Int
     }
 }
 
@@ -106,11 +126,22 @@ struct PullRequest: Sendable, Equatable, Identifiable {
     var author: String?
     var updatedAt: Date
     var checks: CheckStatus?
+    var checkProgress: CheckProgress?
 
     var id: URL { url }
 
     var reference: String {
         "\(repository) #\(number)"
+    }
+
+    /// The state of the review, or of the checks if there is no review.
+    var status: String {
+        reviewChip?.title ?? checks?.title(checkProgress) ?? "Open"
+    }
+
+    func age(at now: Date) -> String {
+        guard now.timeIntervalSince(updatedAt) >= 60 else { return "just now" }
+        return Date.AnchoredRelativeFormatStyle(anchor: updatedAt, presentation: .numeric, unitsStyle: .narrow).format(now)
     }
 
     var reviewChip: ReviewChip? {
@@ -137,6 +168,20 @@ enum CheckStatus: Sendable {
         default: return nil
         }
     }
+
+    func title(_ progress: CheckProgress?) -> String {
+        switch self {
+        case .passing: "Checks passed"
+        case .failing: "Checks failed"
+        case .pending: progress.map { "\($0.done) of \($0.total) checks done" } ?? "Checks running"
+        }
+    }
+}
+
+/// How many checks of the last commit are done.
+struct CheckProgress: Sendable, Equatable {
+    var done: Int
+    var total: Int
 }
 
 enum ReviewDecision: String, Sendable {
@@ -155,7 +200,7 @@ enum ReviewChip: Sendable {
         switch self {
         case .approved: "Approved"
         case .changesRequested: "Changes requested"
-        case .reviewRequired: "Review required"
+        case .reviewRequired: "Waiting for review"
         case .draft: "Draft"
         }
     }
