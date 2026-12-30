@@ -118,7 +118,7 @@ CPU, memory, network, disk and battery with your busiest processes. The collapse
 
 <img src="docs/assets/downloads.png" alt="The Downloads screen: a download in progress and three recent downloads">
 
-Progress of downloads in your Downloads folder, and the most recent files ready to drag into any app.
+Progress and time left of what is arriving in your Downloads folder, and the most recent files ready to open or drag into any app.
 
 ### Scripts
 

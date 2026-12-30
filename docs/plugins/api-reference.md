@@ -252,6 +252,16 @@ public struct CardDivider: View {
 
 `card()` puts a tile or a group of rows on the rounded grey background that the built-in screens use, and clips it to its corners. `CardDivider` is the hairline between two rows of a card. Give it a leading padding so that it starts at the text.
 
+## FileThumbnail
+
+```swift
+public struct FileThumbnail: View {
+    public init(url: URL, size: CGFloat)
+}
+```
+
+The Quick Look thumbnail of a file with rounded corners as in the Finder, or its icon if it has no preview. It loads in the background and takes a square of `size` points from the start.
+
 ## SettingLabel
 
 ```swift

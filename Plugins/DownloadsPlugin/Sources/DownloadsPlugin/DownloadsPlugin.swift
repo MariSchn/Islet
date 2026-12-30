@@ -6,12 +6,11 @@ public final class DownloadsPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.downloads", displayName: "Downloads", systemImage: "arrow.down.circle", summary: "Progress of your downloads and the latest files, ready to drag anywhere.", tint: .cyan)
     static let contentWidth: CGFloat = 380
     static let contentPadding: CGFloat = 12
-    static let activeRowHeight: CGFloat = 40
-    static let recentRowHeight: CGFloat = 32
-    static let rowSpacing: CGFloat = 4
-    static let sectionSpacing: CGFloat = 12
-    static let maxListHeight: CGFloat = 320
-    static let emptyHeight: CGFloat = 72
+    static let activeRowHeight: CGFloat = 54
+    static let recentRowHeight: CGFloat = 46
+    static let sectionSpacing: CGFloat = 8
+    static let maxListHeight: CGFloat = 340
+    static let emptyHeight: CGFloat = 84
     static let deniedHeight: CGFloat = 96
     static let doneTint = Color.Resolved(red: 0.25, green: 0.55, blue: 1)
     static let remainingTint = Color.Resolved(red: 0.42, green: 0.42, blue: 0.45)
@@ -21,16 +20,12 @@ public final class DownloadsPlugin: IsletPlugin {
         if accessDenied {
             list = deniedHeight
         } else {
-            let rows = rowsHeight(activeCount, rowHeight: activeRowHeight)
-                + rowsHeight(recentCount, rowHeight: recentRowHeight)
+            let rows = CGFloat(activeCount) * activeRowHeight
+                + CGFloat(recentCount) * recentRowHeight
                 + (activeCount > 0 && recentCount > 0 ? sectionSpacing : 0)
             list = rows == 0 ? emptyHeight : min(rows, maxListHeight)
         }
         return CGSize(width: contentWidth, height: 2 * contentPadding + list)
-    }
-
-    private static func rowsHeight(_ count: Int, rowHeight: CGFloat) -> CGFloat {
-        CGFloat(count) * rowHeight + CGFloat(max(count - 1, 0)) * rowSpacing
     }
 
     static func pillStatus(for downloads: [ActiveDownload]) -> PillStatus? {
@@ -62,6 +57,23 @@ public final class DownloadsPlugin: IsletPlugin {
 
     static func formatted(bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .file))
+    }
+
+    static func size(of download: ActiveDownload) -> String {
+        guard let bytes = download.bytes else { return "Downloading" }
+        guard let totalBytes = download.totalBytes else { return formatted(bytes: bytes) }
+        return "\(formatted(bytes: bytes)) of \(formatted(bytes: totalBytes))"
+    }
+
+    static func timeLeft(of download: ActiveDownload) -> String? {
+        guard let seconds = download.secondsLeft else { return nil }
+        guard seconds >= 60 else { return "less than 1m left" }
+        return "~\(Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))) left"
+    }
+
+    static func details(of item: RecentDownload, now: Date) -> String {
+        let age = now.timeIntervalSince(item.finishedAt) < 60 ? "just now" : Date.AnchoredRelativeFormatStyle(anchor: item.finishedAt, presentation: .numeric, unitsStyle: .narrow).format(now)
+        return [item.bytes.map(formatted), age].compactMap(\.self).joined(separator: " · ")
     }
 
     let recent: RecentDownloads

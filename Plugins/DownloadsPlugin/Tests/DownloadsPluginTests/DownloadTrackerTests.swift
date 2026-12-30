@@ -125,12 +125,38 @@ struct DownloadTrackerTests {
         #expect(tracker.apply(listing(finals: ["old.zip": 1])) == ["old.zip"])
     }
 
+    @Test func measuresTheSpeedAndTheTimeLeft() throws {
+        var tracker = DownloadTracker()
+        let id = UUID()
+        func progress(_ bytes: Int64) -> PublishedProgress {
+            PublishedProgress(name: "movie.mp4", fraction: 0.1, bytes: bytes, totalBytes: 10_000, isComplete: false)
+        }
+
+        tracker.publish(id, progress(1_000))
+        #expect(tracker.downloads(now: now).first?.secondsLeft == nil)
+        tracker.update(id, progress(1_500))
+        #expect(tracker.downloads(now: now + 0.5).first?.bytesPerSecond == nil)
+        tracker.update(id, progress(3_000))
+        let download = try #require(tracker.downloads(now: now + 2).first)
+        #expect(download.bytesPerSecond == 1_000)
+        #expect(download.secondsLeft == 7)
+        #expect(tracker.downloads(now: now + 2 + DownloadPace.window).first?.bytesPerSecond == nil)
+    }
+
+    @Test func thePublishedSizeWinsOverTheFileOnDisk() {
+        var tracker = DownloadTracker()
+
+        _ = tracker.apply(listing(unfinished: ["movie.mp4": 10_000]))
+        tracker.publish(UUID(), PublishedProgress(name: "movie.mp4", fraction: 0.1, bytes: 1_000, totalBytes: 10_000, isComplete: false))
+        #expect(tracker.downloads(now: now) == [ActiveDownload(name: "movie.mp4", fraction: 0.1, bytes: 1_000, totalBytes: 10_000)])
+    }
+
     @Test func readsAPublishedProgressBeforeItsPropertiesAreSet() {
         let progress = Progress(parent: nil, userInfo: [.fileURLKey: URL(filePath: "/tmp/movie.mp4.crdownload")])
         progress.kind = .file
         progress.totalUnitCount = 10_000
         progress.completedUnitCount = 2_550
-        #expect(DownloadMonitor.snapshot(of: progress) == PublishedProgress(name: "movie.mp4", fraction: 0.25, bytes: 2_550, isComplete: false))
+        #expect(DownloadMonitor.snapshot(of: progress) == PublishedProgress(name: "movie.mp4", fraction: 0.25, bytes: 2_550, totalBytes: 10_000, isComplete: false))
         progress.fileOperationKind = .copying
         #expect(DownloadMonitor.snapshot(of: progress) == nil)
     }

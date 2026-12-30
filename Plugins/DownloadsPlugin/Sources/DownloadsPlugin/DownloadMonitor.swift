@@ -219,6 +219,7 @@ final class DownloadMonitor {
             name: DownloadName.finalName(forUnfinished: fileName) ?? fileName,
             fraction: progress.isIndeterminate ? nil : (min(max(progress.fractionCompleted, 0), 1) * 100).rounded(.down) / 100,
             bytes: progress.kind == .file && completed > 0 ? completed : nil,
+            totalBytes: progress.kind == .file && total > 0 ? total : nil,
             isComplete: progress.isFinished || (total > 0 && completed >= total)
         )
     }
