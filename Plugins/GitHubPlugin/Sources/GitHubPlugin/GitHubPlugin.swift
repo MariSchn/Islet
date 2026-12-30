@@ -10,18 +10,20 @@ public final class GitHubPlugin: IsletPlugin {
     static let sectionHeaderHeight: CGFloat = 24
     static let sectionSpacing: CGFloat = 8
     static let rowHeight: CGFloat = 50
-    static let maxVisibleRows = 6
+    /// The half row shows that the list goes on.
+    static let maxVisibleRows: CGFloat = 6.5
 
     static func contentSize(for snapshot: GitHubSnapshot?) -> CGSize {
         guard let snapshot, !snapshot.isEmpty else {
             return CGSize(width: contentWidth, height: 2 * contentPadding + messageHeight)
         }
-        let sections = [snapshot.mine.count, snapshot.reviewRequested.count].filter { $0 > 0 }
-        let rows = min(sections.reduce(0, +), maxVisibleRows)
-        let height = 2 * contentPadding
-            + CGFloat(sections.count) * sectionHeaderHeight
-            + CGFloat(sections.count - 1) * sectionSpacing
-            + CGFloat(rows) * rowHeight
+        var height = 2 * contentPadding - sectionSpacing
+        var rowsLeft = maxVisibleRows
+        for count in [snapshot.mine.count, snapshot.reviewRequested.count] where count > 0 && rowsLeft > 0 {
+            let rows = min(CGFloat(count), rowsLeft)
+            height += sectionSpacing + sectionHeaderHeight + rows * rowHeight
+            rowsLeft -= rows
+        }
         return CGSize(width: contentWidth, height: height)
     }
 

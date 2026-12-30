@@ -100,10 +100,11 @@ struct GitHubSnapshot: Sendable, Equatable {
 
     private struct Contexts: Decodable {
         var totalCount: Int
-        var checkRunCountsByState: [StateCount]
-        var statusContextCountsByState: [StateCount]
+        var checkRunCountsByState: [StateCount]?
+        var statusContextCountsByState: [StateCount]?
 
-        var progress: CheckProgress {
+        var progress: CheckProgress? {
+            guard let checkRunCountsByState, let statusContextCountsByState else { return nil }
             let unfinished: Set = ["EXPECTED", "IN_PROGRESS", "PENDING", "QUEUED", "WAITING"]
             let counts = (checkRunCountsByState + statusContextCountsByState).filter { unfinished.contains($0.state) }
             return CheckProgress(done: totalCount - counts.map(\.count).reduce(0, +), total: totalCount)

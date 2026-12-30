@@ -18,11 +18,11 @@ struct GitHubPluginSizingTests {
         #expect(GitHubPlugin.contentSize(for: snapshot(mine: 2, review: 1)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 3 * 50))
     }
 
-    @Test func showsAtMostSixRows() {
-        let six = GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 3))
-        #expect(six == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 6 * 50))
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 20)) == six)
-        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 0)) == CGSize(width: 480, height: 2 * 12 + 24 + 6 * 50))
+    @Test func aLongListEndsInTheMiddleOfARow() {
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 3)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 6 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 3, review: 20)) == CGSize(width: 480, height: 2 * 12 + 2 * 24 + 8 + 6.5 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 3)) == CGSize(width: 480, height: 2 * 12 + 24 + 6.5 * 50))
+        #expect(GitHubPlugin.contentSize(for: snapshot(mine: 20, review: 0)) == CGSize(width: 480, height: 2 * 12 + 24 + 6.5 * 50))
     }
 
     @Test func theScreenFillsTheSize() async {

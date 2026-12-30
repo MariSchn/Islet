@@ -94,16 +94,23 @@ struct GitHubSnapshotTests {
     @Test func countsTheChecksThatAreDone() throws {
         let running = Self.fixture.replacing(#"{ "state": "SUCCESS" }"#, with: """
             { "state": "PENDING", "contexts": {
-              "totalCount": 9,
-              "checkRunCountsByState": [{ "state": "SUCCESS", "count": 4 }, { "state": "IN_PROGRESS", "count": 2 }, { "state": "QUEUED", "count": 1 }],
-              "statusContextCountsByState": [{ "state": "PENDING", "count": 1 }, { "state": "SUCCESS", "count": 1 }]
+              "totalCount": 12,
+              "checkRunCountsByState": [{ "state": "SUCCESS", "count": 4 }, { "state": "IN_PROGRESS", "count": 2 }, { "state": "QUEUED", "count": 1 }, { "state": "WAITING", "count": 2 }],
+              "statusContextCountsByState": [{ "state": "PENDING", "count": 1 }, { "state": "EXPECTED", "count": 1 }, { "state": "SUCCESS", "count": 1 }]
             } }
             """)
         let snapshot = try GitHubSnapshot.decode(Data(running.utf8))
         let pullRequest = try #require(snapshot.mine.first { $0.number == 12 })
         #expect(pullRequest.checks == .pending)
-        #expect(pullRequest.checkProgress == CheckProgress(done: 5, total: 9))
+        #expect(pullRequest.checkProgress == CheckProgress(done: 5, total: 12))
         #expect(snapshot.mine.first { $0.number == 15 }?.checkProgress == nil)
+    }
+
+    @Test func missingCountsLeaveOutOnlyTheProgress() throws {
+        let running = Self.fixture.replacing(#"{ "state": "SUCCESS" }"#, with: #"{ "state": "PENDING", "contexts": { "totalCount": 9, "checkRunCountsByState": null, "statusContextCountsByState": [] } }"#)
+        let pullRequest = try #require(try GitHubSnapshot.decode(Data(running.utf8)).mine.first { $0.number == 12 })
+        #expect(pullRequest.checks == .pending)
+        #expect(pullRequest.checkProgress == nil)
     }
 
     @Test func describesTheReviewOrElseTheChecks() {
