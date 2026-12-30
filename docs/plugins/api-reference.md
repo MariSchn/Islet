@@ -224,6 +224,20 @@ private struct AnimatedList: View {
 }
 ```
 
+## Rings
+
+```swift
+public struct PillRingView: View {
+    public init(ring: PillStatus.Ring)
+}
+
+public struct ProgressRing<Content: View>: View {
+    public init(progress: Double, tint: Color, lineWidth: CGFloat = 2.5, @ViewBuilder content: () -> Content)
+}
+```
+
+`PillRingView` is the ring of the collapsed pill, so that a screen can show the same one. `ProgressRing` fills up clockwise from 0 to 1 around a symbol or other content. Both take the size of their frame.
+
 ## SettingLabel
 
 ```swift

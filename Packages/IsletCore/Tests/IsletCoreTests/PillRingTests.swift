@@ -1,7 +1,6 @@
-import IsletCore
 import SwiftUI
 import Testing
-@testable import IsletHost
+@testable import IsletCore
 
 @MainActor
 struct PillRingTests {
