@@ -122,7 +122,7 @@ Progress of downloads in your Downloads folder, and the most recent files ready 
 
 ### Scripts
 
-<img src="docs/assets/scripts.png" alt="The Scripts screen: a build and an export with progress bars, and a running backup">
+<img src="docs/assets/scripts.png" alt="The Scripts screen: a build and an export with their progress and the time left, and a running backup">
 
 Put your own scripts in the notch with the `islet` command-line tool or a local HTTP API:
 

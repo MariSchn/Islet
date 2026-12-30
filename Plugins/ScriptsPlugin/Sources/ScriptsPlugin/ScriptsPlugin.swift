@@ -7,9 +7,9 @@ public final class ScriptsPlugin: IsletPlugin {
 
     static let width: CGFloat = 420
     static let contentPadding: CGFloat = 12
-    static let rowHeight: CGFloat = 36
+    static let rowHeight: CGFloat = 50
     static let maxVisibleRows = 5
-    static let emptyHeight: CGFloat = 80
+    static let emptyHeight: CGFloat = 92
     private static let tokenKey = "token"
 
     let controller: ScriptsController

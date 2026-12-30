@@ -9,8 +9,29 @@ struct ScriptActivity: Identifiable, Equatable {
     var symbol: String
     var progress: Double?
     var priority: PillStatus.Priority
+    var startedAt: Date
+    /// The progress at `startedAt`.
+    var startProgress: Double
     var updatedAt: Date
     var expiresAt: Date
+
+    /// When the script is done if it goes on at the same pace.
+    private var expectedEnd: Date? {
+        guard let progress, progress > startProgress, progress < 1 else { return nil }
+        return updatedAt + updatedAt.timeIntervalSince(startedAt) * (1 - progress) / (progress - startProgress)
+    }
+
+    func timeLeft(at now: Date) -> String? {
+        guard let expectedEnd, expectedEnd > now else { return nil }
+        let seconds = expectedEnd.timeIntervalSince(now)
+        guard seconds >= 60 else { return "less than 1m left" }
+        return "~\(Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))) left"
+    }
+
+    func age(at now: Date) -> String {
+        guard now.timeIntervalSince(startedAt) >= 60 else { return "just now" }
+        return Date.AnchoredRelativeFormatStyle(anchor: startedAt, presentation: .numeric, unitsStyle: .narrow).format(now)
+    }
 }
 
 @MainActor
@@ -38,8 +59,14 @@ final class ScriptActivityStore {
 
     func upsert(_ request: ScriptActivityRequest) {
         let date = now()
-        let activity = ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl))
+        var activity = ScriptActivity(id: request.id, text: request.text, symbol: ScriptSymbol.resolved(request.symbol), progress: request.progress, priority: request.priority, startedAt: date, startProgress: request.progress ?? 0, updatedAt: date, expiresAt: date.addingTimeInterval(request.ttl))
         if let index = activities.firstIndex(where: { $0.id == request.id }) {
+            let previous = activities[index]
+            // Progress that goes back belongs to a new run.
+            if request.progress ?? 1 >= previous.progress ?? 0 {
+                activity.startedAt = previous.startedAt
+                activity.startProgress = previous.startProgress
+            }
             activities[index] = activity
         } else {
             activities.append(activity)
