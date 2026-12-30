@@ -213,14 +213,17 @@ final class DownloadMonitor {
         guard let fileURL = progress.userInfo[.fileURLKey] as? URL else { return nil }
         if let operation = progress.userInfo[.fileOperationKindKey] as? Progress.FileOperationKind, operation != .downloading { return nil }
         let fileName = fileURL.lastPathComponent
+        let name = DownloadName.finalName(forUnfinished: fileName) ?? fileName
         let total = progress.totalUnitCount
         let completed = progress.completedUnitCount
+        // Without a total, `isFinished` is true after the first bytes, and later ones aren't reported.
+        guard total > 0 else { return PublishedProgress(name: name, isComplete: false) }
         return PublishedProgress(
-            name: DownloadName.finalName(forUnfinished: fileName) ?? fileName,
-            fraction: progress.isIndeterminate ? nil : (min(max(progress.fractionCompleted, 0), 1) * 100).rounded(.down) / 100,
+            name: name,
+            fraction: (min(max(progress.fractionCompleted, 0), 1) * 100).rounded(.down) / 100,
             bytes: progress.kind == .file && completed > 0 ? completed : nil,
-            totalBytes: progress.kind == .file && total > 0 ? total : nil,
-            isComplete: progress.isFinished || (total > 0 && completed >= total)
+            totalBytes: progress.kind == .file ? total : nil,
+            isComplete: completed >= total
         )
     }
 }

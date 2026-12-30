@@ -152,12 +152,36 @@ struct DownloadTrackerTests {
     }
 
     @Test func readsAPublishedProgressBeforeItsPropertiesAreSet() {
-        let progress = Progress(parent: nil, userInfo: [.fileURLKey: URL(filePath: "/tmp/movie.mp4.crdownload")])
+        let progress = ArrivingProgress(parent: nil, userInfo: [.fileURLKey: URL(filePath: "/tmp/movie.mp4.crdownload")])
         progress.kind = .file
         progress.totalUnitCount = 10_000
         progress.completedUnitCount = 2_550
         #expect(DownloadMonitor.snapshot(of: progress) == PublishedProgress(name: "movie.mp4", fraction: 0.25, bytes: 2_550, totalBytes: 10_000, isComplete: false))
-        progress.fileOperationKind = .copying
+        progress.completedUnitCount = 10_000
+        #expect(DownloadMonitor.snapshot(of: progress)?.isComplete == true)
+        progress.setUserInfoObject(Progress.FileOperationKind.copying, forKey: .fileOperationKindKey)
         #expect(DownloadMonitor.snapshot(of: progress) == nil)
+    }
+
+    @Test(arguments: [0, -1])
+    func aProgressWithoutATotalOnlyHasAName(total: Int64) {
+        let progress = Progress(parent: nil, userInfo: [.fileURLKey: URL(filePath: "/tmp/movie.mp4.crdownload")])
+        progress.kind = .file
+        progress.totalUnitCount = total
+        progress.completedUnitCount = 2_550
+        #expect(DownloadMonitor.snapshot(of: progress) == PublishedProgress(name: "movie.mp4", isComplete: false))
+    }
+}
+
+/// The progress of another app has its user info before its properties.
+private final class ArrivingProgress: Progress, @unchecked Sendable {
+    override var fileURL: URL? {
+        get { nil }
+        set {}
+    }
+
+    override var fileOperationKind: FileOperationKind? {
+        get { nil }
+        set {}
     }
 }
