@@ -39,12 +39,14 @@ extension AgentSession {
     /// Returns `false` for events that say nothing about the session.
     mutating func advance(on event: HookEvent, at timestamp: Date, answersCodexPermissionsInTerminal: Bool) -> Bool {
         let earlierTasks = backgroundTasks
+        let isTurnOpen = turn == .working || !awaitedTasks.isEmpty
         BackgroundTask.update(&backgroundTasks, for: event, at: timestamp)
         endWork(ofAgents: Set(earlierTasks.map(\.id)).subtracting(backgroundTasks.map(\.id)))
 
         switch event.kind {
         case .sessionStart:
-            turn = .starting
+            // T3 Code starts the agent again before it brings the result of a task.
+            if t3Tasks.isEmpty { turn = .starting }
             activity = nil
             notice = nil
             closeRequests { _ in true }
@@ -59,8 +61,9 @@ extension AgentSession {
             activity = nil
             answer = nil
             notice = nil
+            t3Tasks = []
             // With the result of a task that it waits for, the turn goes on.
-            if !event.isTaskNotification || earlierTasks.allSatisfy(\.isFromEarlierTurn) { turnStartedAt = timestamp }
+            if !event.isTaskNotification || !isTurnOpen { turnStartedAt = timestamp }
         case .preToolUse:
             closeRequests(answeredBefore: event)
             continueTurn(on: event)
@@ -91,6 +94,7 @@ extension AgentSession {
             continueTurn(on: event)
         case .stop:
             endTurn(as: event.isInterruption ? .interrupted : .ended)
+            t3Tasks = event.t3Tasks
             let earlierAnswer = answer
             answer = event.isInterruption ? nil : event.lastAssistantMessage
             // A Stop hook of the user can make the agent go on without a prompt.
@@ -106,6 +110,15 @@ extension AgentSession {
     mutating func interrupt() {
         endTurn(as: .interrupted)
         closeRequests { _ in true }
+    }
+
+    mutating func updateT3Tasks(_ continuation: T3Database.Continuation) {
+        switch continuation {
+        case .waiting(let tasks): t3Tasks = tasks
+        case .running, .gone: break
+        case .stopped: interrupt()
+        case .nothing: t3Tasks = []
+        }
     }
 
     /// After a restart, only the next event tells whether the turn still runs, unless the transcript does.
@@ -167,6 +180,7 @@ extension AgentSession {
         turn = end
         activity = nil
         notice = nil
+        t3Tasks = []
         closeRequests { !isInBackground($0) && !$0.isAskedInPassing }
         completeActivities { !isInBackground($0) }
     }

@@ -115,6 +115,7 @@ final class AgentsController {
         self.token = token
         self.remoteToken = remoteToken
         let usage = self.usage
+        let t3Database = T3Database(home: home)
         server = HookServer(port: port, token: token, remoteToken: remoteToken, installScript: Self.remoteInstallScript(port: port, token: remoteToken)) { update in
             logger.debug("Status line update for \(update.sessionID, privacy: .public): 5h \(update.usage?.fiveHour.map { "\($0.utilization)%" } ?? "absent", privacy: .public), 7d \(update.usage?.sevenDay.map { "\($0.utilization)%" } ?? "absent", privacy: .public)")
             await store.applyStatusLine(update)
@@ -129,7 +130,7 @@ final class AgentsController {
             }
         } handler: { event in
             if event.kind == .stop || event.kind == .stopFailure { await usage.refresh(event.agent) }
-            return await store.handle(event)
+            return await store.handle(t3Database.completing(event))
         }
         let alerter = SessionAlerter(settings: alerts)
         self.alerter = alerter
@@ -140,7 +141,10 @@ final class AgentsController {
             store.apply(failure)
         } onAnswer: { store.closeRequests(answeredIn: $0, calls: $1) }
         questions = CursorQuestionMonitor(database: CursorQuestionMonitor.database(in: home)) { store.setAskingQuestion($0, $1) }
-        processes = ProcessMonitor { store.removeExitedSessions(isRunning: ProcessMonitor.isRunning) }
+        processes = ProcessMonitor {
+            store.removeExitedSessions(isRunning: ProcessMonitor.isRunning)
+            Task { await store.updateT3Tasks(from: t3Database) }
+        }
         alerter.onOpenSession = { [weak self] in self?.showTerminal(forSession: $0) }
         store.onAlert = { [weak self] alert in
             guard self?.shouldAlert(alert) ?? true else { return }

@@ -81,6 +81,7 @@ struct T3ThreadTests {
         #expect(try state(["taskId": "m", "kind": "monitor"]) == .done)
         #expect(try state(["taskId": "m", "kind": "monitor"], ["latestRunBackgroundWake": true]) == .waiting)
         #expect(try state(["taskId": "pull-request-watch:1", "kind": "monitor"], ["latestRunBackgroundWake": true]) == .done)
+        #expect(BackgroundTask(id: "pull-request-watch:1", kind: "monitor", description: "Watching pull request #1").label == "Watching pull request #1")
     }
 
     @Test func onlyThreadsForTheListBecomeRows() throws {
