@@ -371,7 +371,11 @@ final class AgentSessionStore {
             return isRunning(pid)
         }
         let exited = sessions.filter { session in
-            if session.isRemote { return session.updatedAt <= (session.state.requiresAttention ? attentionCutoff : cutoff) }
+            if session.isRemote {
+                // After a failed turn, T3 Code ends the agent, so nothing waits for the user.
+                let isWaiting = session.state.requiresAttention && !(session.state.isFinished && session.terminal?.isT3Code == true)
+                return session.updatedAt <= (isWaiting ? attentionCutoff : cutoff)
+            }
             guard let pid = session.pid else { return false }
             return !isRunning(pid) || (session.updatedAt <= cutoff && pid == t3CodePID(for: session))
         }
@@ -383,8 +387,11 @@ final class AgentSessionStore {
     /// T3 Code ends the agents of idle threads, so finished sessions there stay until the app quits or they expire.
     private func endSession(_ id: String) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
-        if sessions[index].state.isFinished, sessions[index].updatedAt > now().addingTimeInterval(-Self.remoteExpiry), let pid = t3CodePID(for: sessions[index]) {
-            sessions[index].pid = pid
+        let session = sessions[index]
+        let app = t3CodePID(for: session)
+        let isResumable = app != nil || (session.isRemote && session.terminal?.isT3Code == true)
+        if isResumable, session.state.isFinished, session.updatedAt > now().addingTimeInterval(-Self.remoteExpiry) {
+            sessions[index].pid = app
         } else {
             remove(id)
         }

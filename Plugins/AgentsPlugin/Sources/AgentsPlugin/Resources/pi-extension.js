@@ -5,7 +5,9 @@ import { request } from "node:http";
 import { hostname } from "node:os";
 
 const toolNames = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", grep: "Grep", find: "Glob" };
-const terminal = process.env.__CFBundleIdentifier ?? process.env.TERM_PROGRAM ?? "";
+// Outside of its Mac app, T3 Code has no bundle identifier. Agents that the user starts in its terminal aren't its own.
+const isStartedByT3Code = process.env.T3CODE_THREAD_ID && process.env.TERM_PROGRAM !== "t3code";
+const terminal = process.env.__CFBundleIdentifier ?? (isStartedByT3Code ? "com.t3tools.t3code" : process.env.TERM_PROGRAM ?? "");
 const headers = {
   "Authorization": "Bearer @TOKEN@",
   "Content-Type": "application/json",
