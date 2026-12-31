@@ -346,6 +346,20 @@ struct AgentSessionStoreTests {
         #expect(store.sessions.first { $0.id == "shown" }?.displayName == "renamed")
     }
 
+    @Test(arguments: [
+        ("/Users/me/projects/App", "App"),
+        ("/Users/me/.t3/worktrees/App/91c00bdc", "App"),
+        ("/home/me/.cursor/worktrees/App/fkx", "App"),
+        ("/Users/me/projects/App/.claude/worktrees/fix-login", "App"),
+        ("/Users/me/.codex/worktrees/3f2a/App", "App"),
+        ("/Users/me/.t3/worktrees/App/91c00bdc/Sources", "Sources"),
+        ("/worktrees", "worktrees"),
+    ])
+    func worktreesAreNamedAfterTheirRepository(folder: String, name: String) {
+        let session = AgentSession(id: "s", agent: .codex, cwd: folder, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+        #expect(session.projectName == name)
+    }
+
     @Test func statusLineDetailsKeepPreviousValuesWhenFieldsAreMissing() throws {
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .sessionStart, sessionID: "hidden", cwd: "/tmp/hidden"))
