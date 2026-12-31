@@ -120,7 +120,18 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
 
     var projectName: String {
         guard let cwd, !cwd.isEmpty else { return agent.displayName }
-        return (cwd as NSString).lastPathComponent
+        return Self.repository(ofWorktree: cwd) ?? (cwd as NSString).lastPathComponent
+    }
+
+    /// Worktrees that apps create for their agents have made-up names, but their paths name the repository.
+    private static func repository(ofWorktree path: String) -> String? {
+        let folders = Array(path.split(separator: "/").suffix(4))
+        guard folders.count == 4 else { return nil }
+        return switch (folders[0], folders[1], folders[2]) {
+        case (".t3", "worktrees", _), (".cursor", "worktrees", _): String(folders[2])
+        case (_, ".claude", "worktrees"): String(folders[0])
+        default: nil
+        }
     }
 }
 
