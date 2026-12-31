@@ -19,11 +19,6 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         case interrupted
         case failed(String)
 
-        var isFailed: Bool {
-            if case .failed = self { return true }
-            return false
-        }
-
         var requiresAttention: Bool {
             switch self {
             case .needsAttention, .failed: true
@@ -98,6 +93,11 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     }
 
     var hasNewResult: Bool { state == .done && !isRead }
+
+    /// The start of the answer.
+    var excerpt: String? {
+        answer.map(MarkdownText.excerpt(of:)).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     var awaitedTasks: [BackgroundTask] {
         backgroundTasks.filter { !$0.isFromEarlierTurn }

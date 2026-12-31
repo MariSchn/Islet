@@ -6,63 +6,120 @@ import Testing
 
 @MainActor
 struct AgentsPluginSizingTests {
-    @Test func contentGrowsWithSessionsUpToAScrollingMaximum() {
-        func sessions(_ count: Int) -> [AgentSession] {
-            (0..<count).map { AgentSession(id: "\($0)", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now) }
+    private let controller = AgentsController(token: "t", home: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), port: 0, alerts: .silent)
+
+    private var listHeight: CGFloat { AgentsPlugin.contentSize(for: controller).height - 2 * AgentsPlugin.contentPadding }
+
+    private func start(_ ids: String...) {
+        for id in ids {
+            controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: id, cwd: "/tmp/\(id)", prompt: "Refactor the parser"))
         }
-        #expect(AgentsPlugin.contentSize(for: [], expanded: [], showsError: false, historyLength: 8) == CGSize(width: 520, height: 130))
-        #expect(AgentsPlugin.contentSize(for: sessions(1), expanded: [], showsError: false, historyLength: 8) == CGSize(width: 520, height: 92))
-        #expect(AgentsPlugin.contentSize(for: sessions(2), expanded: [], showsError: false, historyLength: 8) == CGSize(width: 520, height: 166))
-        #expect(AgentsPlugin.contentSize(for: sessions(4), expanded: [], showsError: false, historyLength: 8) == AgentsPlugin.contentSize(for: sessions(9), expanded: [], showsError: false, historyLength: 8))
-        let error = AgentsPlugin.errorHeight + AgentsPlugin.rowSpacing
-        #expect(AgentsPlugin.contentSize(for: sessions(1), expanded: [], showsError: true, historyLength: 8).height == 92 + error)
-        #expect(AgentsPlugin.contentSize(for: sessions(9), expanded: [], showsError: true, historyLength: 8).height == AgentsPlugin.maxContentHeight + error)
     }
 
-    @Test func expandedRowsShowAtMostTheConfiguredNumberOfActions() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
-        session.activities = (0..<10).map { index in ActivityEntry(event: HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Grep", toolInput: .object(["pattern": .string("\(index)")])), at: .now, isComplete: true) }
-        let three = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsError: false, historyLength: 3).height
-        let five = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsError: false, historyLength: 5).height
-        #expect(five == three + 2 * AgentsPlugin.activityEntryHeight)
-        #expect(AgentsPlugin.visibleActivities(of: session, historyLength: 3).map(\.title) == ["Search 7", "Search 8", "Search 9"])
-        #expect(AgentsPlugin.visibleActivities(of: session, historyLength: 20).count == 10)
-        #expect(AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 3) == AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 5))
+    private func finish(_ id: String, answer: String? = nil) {
+        controller.store.apply(HookEvent(kind: .stop, sessionID: id, lastAssistantMessage: answer))
     }
 
-    @Test func theScreenFillsTheSize() {
-        let controller = AgentsController(token: "t", home: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), port: 0, alerts: .silent)
-        func unused() -> CGFloat {
-            let size = AgentsPlugin.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsError: controller.listError != nil, historyLength: 8)
-            return unusedHeight(of: size, showing: AgentsScreen(controller: controller))
-        }
-        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", cwd: "/tmp/a", prompt: "Refactor the parser"))
-        #expect(abs(unused()) <= 1)
-        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "b", cwd: "/tmp/b"))
-        controller.toggleExpanded("b")
-        #expect(abs(unused()) <= 1)
+    @Test func theListGrowsWithTheSessionsUntilItScrolls() {
+        #expect(AgentsPlugin.contentSize(for: controller) == CGSize(width: 520, height: 130))
+        start("a")
+        #expect(AgentsPlugin.contentSize(for: controller) == CGSize(width: 520, height: 74))
+        start("b")
+        #expect(listHeight == 100)
+        for index in 0..<10 { start("\(index)") }
+        #expect(listHeight == AgentsPlugin.maxListHeight)
     }
 
-    @Test func requestsAndDetailsFillTheirPartOfTheRow() {
-        let width = AgentsPlugin.contentWidth - 2 * AgentsPlugin.contentPadding - 2 * AgentsPlugin.rowPadding
-        func unused(_ request: PendingRequest) -> CGFloat {
-            unusedHeight(of: CGSize(width: width, height: AgentsPlugin.requestHeight(for: request)), showing: RequestView(request: request, begunAnswers: .constant(nil), showTerminal: {}) { _ in }, padding: 0)
-        }
-        #expect(abs(unused(PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("make build\nmake test\nmake install")])))!)) <= 1)
-        for options in 1...3 {
-            #expect(abs(unused(questionRequest(options: options))) <= 1)
-            #expect(abs(unused(questionRequest(options: options, multiSelect: true))) <= 1)
-        }
+    @Test func readResultsTakeLessRoomThanNewOnes() {
+        start("a", "b")
+        finish("a")
+        #expect(listHeight == 100)
+        finish("a", answer: "The parser is a third of its size now.")
+        let withAnswer = listHeight
+        #expect(withAnswer > 100)
+        controller.store.markRead("a")
+        #expect(listHeight == 88)
+    }
 
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
-        func unusedByDetails() -> CGFloat {
-            unusedHeight(of: CGSize(width: width, height: AgentsPlugin.detailHeight(for: session, historyLength: 8)), showing: ActivityView(session: session, historyLength: 8), padding: 0)
+    nonisolated private static let states: [[HookEvent]] = [
+        [HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read"), HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read")],
+        [HookEvent(kind: .stop, sessionID: "a")],
+        [HookEvent(kind: .stop, sessionID: "a", lastAssistantMessage: "# Done\n\nIt works.\n\n- One\n- Two")],
+        [HookEvent(kind: .notification, sessionID: "a", notificationType: "elicitation_dialog")],
+        ask("Bash", ["command": .string("make")]),
+        ask("Bash", ["command": .string("make build\nmake test\nmake install\nmake clean\nmake all\nmake dist")]),
+        ask("ExitPlanMode", ["plan": .string("# Plan\n\n1. Read it\n2. Rewrite it")]),
+        ask("AskUserQuestion", ["questions": .array([.object(["question": .string("Which one?"), "header": .string("Parser"), "options": .array([.object(["label": .string("A"), "description": .string("The old one")]), .object(["label": .string("B")])])])])]),
+        ask("AskUserQuestion", ["questions": .array([.object(["question": .string("Which ones?"), "multiSelect": .bool(true), "options": .array([.object(["label": .string("A")])])])])]),
+    ]
+
+    nonisolated private static func ask(_ tool: String, _ input: [String: JSONValue]) -> [HookEvent] {
+        [.preToolUse, .permissionRequest].map { HookEvent(kind: $0, sessionID: "a", toolName: tool, toolInput: .object(input)) }
+    }
+
+    @Test(arguments: states) func theScreenFillsTheSize(events: [HookEvent]) {
+        start("a", "b")
+        events.forEach { controller.store.apply($0) }
+        #expect(abs(unusedHeight(of: AgentsPlugin.contentSize(for: controller), showing: AgentsScreen(controller: controller))) <= 1)
+        let closed = listHeight
+        controller.toggleOpened("a")
+        #expect(listHeight > closed)
+        #expect(abs(unusedHeight(of: AgentsPlugin.contentSize(for: controller), showing: AgentsScreen(controller: controller))) <= 1)
+    }
+
+    /// Cards of their own have gaps around them, so the height depends on the order.
+    @Test func theSizeFitsTheOrderThatThePointerHolds() {
+        start("a", "b", "c")
+        controller.frozenOrder = controller.store.orderedSessions.map(\.id)
+        controller.store.apply(HookEvent(kind: .notification, sessionID: "b", notificationType: "elicitation_dialog"))
+        let frozen = listHeight
+        #expect(abs(unusedHeight(of: AgentsPlugin.contentSize(for: controller), showing: AgentsScreen(controller: controller))) <= 1)
+        controller.frozenOrder = nil
+        #expect(listHeight == frozen - SessionCard.Metrics.gap)
+    }
+
+    @Test func longAnswersScroll() {
+        func height(paragraphs: Int) -> CGFloat {
+            start("a")
+            finish("a", answer: Array(repeating: "Done.", count: paragraphs).joined(separator: "\n\n"))
+            return listHeight
         }
-        #expect(abs(unusedByDetails()) <= 1)
-        session.activities = (0..<3).map { _ in ActivityEntry(event: HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read"), at: .now, isComplete: true) }
-        session.plan = "# Plan"
-        session.details.costUSD = 1.23
-        #expect(abs(unusedByDetails()) <= 1)
+        controller.toggleOpened("a")
+        start("a")
+        controller.toggleOpened("a")
+        #expect(height(paragraphs: 2) > height(paragraphs: 1))
+        #expect(height(paragraphs: 15) == height(paragraphs: 200))
+    }
+
+    @Test func openedSessionsShowAtMostTheConfiguredNumberOfSteps() {
+        start("a")
+        for index in 0..<10 {
+            let input: JSONValue = .object(["pattern": .string("\(index)")])
+            controller.store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Grep", toolInput: input))
+        }
+        controller.display.historyLength = 3
+        let closed = listHeight
+        controller.toggleOpened("a")
+        let three = listHeight
+        controller.display.historyLength = 5
+        #expect(listHeight == three + 2 * 22)
+        controller.toggleOpened("a")
+        #expect(listHeight == closed)
+    }
+
+    /// A measured view doesn't pass on what it reads.
+    @Test func theSizeFollowsWhatTheCardsShow() async {
+        start("a")
+        for change in [{ $0.toggleOpened("a") }, { $0.display.historyLength = 3 }, { $0.begunAnswers = [UUID(): QuestionAnswers(questions: [])] }] as [(AgentsController) -> Void] {
+            await confirmation { changed in
+                withObservationTracking {
+                    _ = AgentsPlugin.contentSize(for: controller)
+                } onChange: {
+                    changed()
+                }
+                change(controller)
+            }
+        }
     }
 
     @Test func historyLengthStaysWithinItsRange() {
@@ -72,70 +129,5 @@ struct AgentsPluginSizingTests {
         #expect(display.historyLength == DisplaySettings.historyLengthRange.lowerBound)
         display.historyLength = 500
         #expect(display.historyLength == ActivityEntry.limit)
-    }
-
-    @Test func pendingRequestsMakeRowsTaller() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
-        let plain = AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 8).height
-        session.pendingRequests = [PendingRequest(ToolCall(name: "Bash", input: .object(["command": .string("ls")])))!]
-        let permission = AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 8).height
-        #expect(permission > plain)
-        session.pendingRequests = [PendingRequest(ToolCall(name: "AskUserQuestion", input: .object([
-            "questions": .array([
-                .object(["question": .string("Which?"), "options": .array([.object(["label": .string("A")]), .object(["label": .string("B")]), .object(["label": .string("C")])])]),
-                .object(["question": .string("Multi?"), "multiSelect": .bool(true), "options": .array([.object(["label": .string("X")])])]),
-            ]),
-        ])))!]
-        let question = AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 8).height
-        #expect(question > permission)
-        #expect(question <= AgentsPlugin.maxContentHeight)
-    }
-
-    @Test func expandedRowsGrowWithActivityAndPlan() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
-        let collapsed = AgentsPlugin.contentSize(for: [session], expanded: [], showsError: false, historyLength: 8).height
-        let empty = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsError: false, historyLength: 8).height
-        #expect(empty > collapsed)
-        session.activities = (0..<3).map { _ in ActivityEntry(event: HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read"), at: .now, isComplete: true) }
-        let withActivity = AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsError: false, historyLength: 8).height
-        #expect(withActivity == empty + 2 * AgentsPlugin.activityEntryHeight)
-        session.plan = "# Plan"
-        #expect(AgentsPlugin.contentSize(for: [session], expanded: ["a"], showsError: false, historyLength: 8).height > withActivity)
-    }
-
-    @Test func expandedRowsGrowWhenTheSessionHasACost() {
-        var session = AgentSession(id: "a", agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: .working, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
-        let without = AgentsPlugin.detailHeight(for: session, historyLength: 8)
-        session.details.costUSD = 1.23
-        session.details.linesAdded = 120
-        session.details.linesRemoved = 45
-        session.details.duration = .seconds(42 * 60)
-        let withCost = AgentsPlugin.detailHeight(for: session, historyLength: 8)
-        #expect(withCost == without + AgentsPlugin.activityHeaderHeight + AgentsPlugin.activityEntryHeight)
-        #expect(session.details.sessionSummary == "$1.23 · +120 −45 · 42 min")
-    }
-
-    private func questionRequest(options: Int, multiSelect: Bool = false) -> PendingRequest {
-        let labels = (0..<options).map { JSONValue.object(["label": .string("O\($0)")]) }
-        return PendingRequest(ToolCall(name: "AskUserQuestion", input: .object([
-            "questions": .array([.object(["question": .string("Q?"), "header": .string("H"), "multiSelect": .bool(multiSelect), "options": .array(labels)])]),
-        ])))!
-    }
-
-    @Test func questionsWithoutHeaderOnlyReserveTheLinesTheyNeed() {
-        let short = PendingRequest.Question(text: "Script language?", options: [])
-        let long = PendingRequest.Question(text: String(repeating: "Should the script return the indices or the values? ", count: 3), options: [])
-        let oneLine = AgentsPlugin.questionDetailHeight(for: [short])
-        #expect(oneLine < AgentsPlugin.questionDetailHeight)
-        #expect(AgentsPlugin.questionDetailHeight(for: [long]) == 2 * oneLine)
-        #expect(AgentsPlugin.questionDetailHeight(for: [PendingRequest.Question(text: "Q?", header: "H", options: [])]) == AgentsPlugin.questionDetailHeight)
-    }
-
-    @Test func questionHeightIncludesTheOtherRow() {
-        let fixed = 2 * AgentsPlugin.requestPadding + AgentsPlugin.questionDetailHeight + AgentsPlugin.requestSpacing
-        let row = AgentsPlugin.requestButtonHeight + AgentsPlugin.requestSpacing
-        #expect(AgentsPlugin.requestHeight(for: questionRequest(options: 1)) == fixed + 2 * row - AgentsPlugin.requestSpacing)
-        #expect(AgentsPlugin.requestHeight(for: questionRequest(options: 3)) == fixed + 4 * row - AgentsPlugin.requestSpacing)
-        #expect(AgentsPlugin.requestHeight(for: questionRequest(options: 3, multiSelect: true)) == fixed + 5 * row - AgentsPlugin.requestSpacing)
     }
 }

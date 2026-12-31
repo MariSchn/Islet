@@ -14,7 +14,7 @@ Islet turns the notch into a home for small, glanceable tools: your coding agent
 
 <br>
 
-<img src="docs/assets/islet-notch-demo.gif" width="880" alt="Islet in action: the collapsed notch announces that an agent needs you, expands on hover, the command is allowed from the notch, and the notch switches to the music player">
+<img src="docs/assets/islet-notch-demo.gif" width="880" alt="Islet in action: the collapsed notch announces that an agent needs you, expands on hover, the command is allowed from the notch, a second agent finishes and its answer is read there, and the notch switches to the music player">
 
 </div>
 
@@ -69,11 +69,12 @@ They are ordinary plugins on the same API as yours. Turn off the ones you don't 
 
 ### Agents
 
-<img src="docs/assets/agents.png" alt="The Agents screen: Claude usage limits and today's cost, a session asking to run a test command with Allow, Always allow and Deny buttons, a working session and a finished Codex session on a remote host">
+<img src="docs/assets/agents.png" alt="The Agents screen: the Claude and Codex usage limits next to the settings button, a session asking to run a test command with Allow, Always allow and Deny buttons, a finished Codex session with the beginning of its answer, a working session and an older one">
 
 Every **Claude Code**, **Codex**, **Antigravity** and **Pi** session, live:
 
 - Allow or deny permission requests and answer questions from the notch.
+- Read what an agent answered as soon as it's done. New results stay on top until you've opened them.
 - See each session's state, current tool call, model, context use, cost, branch and pull request.
 - Jump to the session's terminal tab, tmux pane or editor window in one click.
 - Follow sessions on remote machines over SSH or through T3 Code, and keep an eye on your Claude and Codex usage limits.

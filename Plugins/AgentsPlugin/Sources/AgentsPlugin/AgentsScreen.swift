@@ -1,13 +1,11 @@
 import SwiftUI
 
 struct AgentsScreen: View {
-    @Bindable var controller: AgentsController
-    @Environment(\.notchAnimation) private var animation
+    let controller: AgentsController
     @State private var installError: String?
-    @State private var frozenOrder: [String]?
 
     var body: some View {
-        VStack(spacing: AgentsPlugin.rowSpacing) {
+        VStack(spacing: AgentsPlugin.errorSpacing) {
             if let error = controller.listError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
@@ -67,32 +65,48 @@ struct AgentsScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear { controller.refreshInstallState() }
         } else {
-            ScrollView {
-                VStack(spacing: AgentsPlugin.rowSpacing) {
-                    ForEach(SessionOrder.applying(frozen: frozenOrder, to: controller.store.orderedSessions)) { session in
-                        SessionRow(
-                            session: session,
-                            terminal: controller.terminal(for: session),
-                            isExpanded: controller.expandedSessionIDs.contains(session.id),
-                            historyLength: controller.display.historyLength,
-                            begunAnswers: $controller.begunAnswers,
-                            showTerminal: { controller.showTerminal(for: session) },
-                            isMuted: controller.mutedSessionIDs.contains(session.id),
-                            toggleMute: { controller.toggleMute(session.id) },
-                            dismiss: { controller.store.dismiss(session.id) },
-                            toggleExpanded: { controller.toggleExpanded(session.id) },
-                            decide: { controller.decide($0, $1) }
-                        )
-                    }
+            ScrollViewReader { proxy in
+                FadingScrollView {
+                    SessionList(sessions: controller.listedSessions, controller: controller) { id in proxy.scrollTo(id) }
                 }
-                .animation(animation, value: controller.expandedSessionIDs)
-                .animation(animation, value: SessionOrder.applying(frozen: frozenOrder, to: controller.store.orderedSessions).map(\.id))
             }
             .onHover { isHovering in
-                frozenOrder = isHovering ? controller.store.orderedSessions.map(\.id) : nil
+                controller.frozenOrder = isHovering ? controller.store.orderedSessions.map(\.id) : nil
             }
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
+            .onDisappear { controller.frozenOrder = nil }
+        }
+    }
+}
+
+/// The sessions as cards, without the scrolling, so that the plugin can measure it.
+struct SessionList: View {
+    let sessions: [AgentSession]
+    let controller: AgentsController
+    var show: (AgentSession.ID) -> Void = { _ in }
+    @Environment(\.notchAnimation) private var animation
+    /// Passes over the others on the way to its new place.
+    @State private var movedSessionID: AgentSession.ID?
+
+    var body: some View {
+        let edges = SessionCard.edges(of: sessions, opened: controller.openedSessionID)
+        VStack(spacing: 0) {
+            ForEach(Array(zip(sessions, edges)), id: \.0.id) { session, edges in
+                SessionCard(session: session, controller: controller, edges: edges) {
+                    controller.toggleOpened(session.id)
+                    if controller.openedSessionID == session.id {
+                        withAnimation(animation) { show(session.id) }
+                    }
+                }
+                .zIndex(session.id == movedSessionID ? 1 : 0)
+            }
+        }
+        .animation(animation, value: sessions.map(\.id))
+        .animation(animation, value: controller.openedSessionID)
+        .animation(animation, value: sessions.map(\.status))
+        .onChange(of: sessions.map(\.id)) { old, new in
+            // The others only make room.
+            let distances = new.enumerated().map { index, id in abs(index - (old.firstIndex(of: id) ?? index)) }
+            movedSessionID = distances.max().flatMap(distances.firstIndex).map { new[$0] }
         }
     }
 }

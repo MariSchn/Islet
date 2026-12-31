@@ -13,10 +13,14 @@ final class AgentsController {
     private(set) var serverError: String?
     private(set) var remoteToken: String
     private(set) var t3Connections: [T3Connection]
-    private(set) var expandedSessionIDs: Set<String> = []
+    /// The one that shows its details.
+    private(set) var openedSessionID: String?
+    /// The order while the pointer is over the list, so that no row moves away from it.
+    var frozenOrder: [String]?
+    var listedSessions: [AgentSession] { SessionOrder.applying(frozen: frozenOrder, to: store.orderedSessions) }
     private(set) var mutedSessionIDs: Set<String> = []
     /// By request. The screen, and with it an answer that isn't sent yet, goes away when the notch closes.
-    @ObservationIgnored var begunAnswers: [UUID: QuestionAnswers] = [:]
+    var begunAnswers: [UUID: QuestionAnswers] = [:]
     let usage: UsageMonitor
     var showsUsage: Bool {
         get { usage.isEnabled }
@@ -67,8 +71,8 @@ final class AgentsController {
         if !mutedSessionIDs.isSubset(of: ids) {
             mutedSessionIDs.formIntersection(ids)
         }
-        if !expandedSessionIDs.isSubset(of: ids) {
-            expandedSessionIDs.formIntersection(ids)
+        if let openedSessionID, !ids.contains(openedSessionID) {
+            self.openedSessionID = nil
         }
         if !begunAnswers.isEmpty {
             let requestIDs = Set(store.sessions.flatMap(\.pendingRequests).map(\.id))
@@ -92,6 +96,7 @@ final class AgentsController {
     private let logger: Logger
     private let saveDelay: Duration
     private var saveTask: Task<Void, Never>?
+    private(set) var closeTask: Task<Void, Never>?
     private var hasRestored = false
     @ObservationIgnored private var announcer = StatusAnnouncer()
     @ObservationIgnored private var contextAlert = ContextAlert()
@@ -194,6 +199,7 @@ final class AgentsController {
 
     func showTerminal(for session: AgentSession) {
         store.markRead(session.id)
+        if openedSessionID == session.id { openedSessionID = nil }
         guard let tmux = session.tmux, !session.isRemote else {
             activateTerminal(for: session)
             return
@@ -346,11 +352,23 @@ final class AgentsController {
         store.decide(requestID, decision)
     }
 
-    func toggleExpanded(_ sessionID: String) {
-        if expandedSessionIDs.remove(sessionID) == nil {
-            expandedSessionIDs.insert(sessionID)
-        } else {
-            store.markRead(sessionID)
+    /// The user has read a result once they close it or open another session.
+    func toggleOpened(_ sessionID: String) {
+        let previous = openedSessionID
+        openedSessionID = previous == sessionID ? nil : sessionID
+        if let previous { store.markRead(previous) }
+    }
+
+    /// An opened session that is over also closes once the notch has been closed for a while. The pointer may have left it by accident.
+    func screenVisibilityChanged(to isVisible: Bool, closeDelay: Duration = .seconds(60)) {
+        store.isScreenVisible = isVisible
+        closeTask?.cancel()
+        guard !isVisible else { return refreshUsage() }
+        guard let seen = store.sessions.first(where: { $0.id == openedSessionID }), seen.state.isFinished else { return }
+        closeTask = Task { [weak self] in
+            try? await Task.sleep(for: closeDelay)
+            guard !Task.isCancelled, let self, openedSessionID == seen.id, store.sessions.contains(where: { $0.id == seen.id && $0.turnStartedAt == seen.turnStartedAt }) else { return }
+            toggleOpened(seen.id)
         }
     }
 }

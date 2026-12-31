@@ -19,6 +19,11 @@ struct MarkdownTextTests {
         #expect(blocks == expected)
     }
 
+    @Test func blankLinesEndATableAndSeparatorsAreLeftOut() {
+        let blocks = MarkdownText.parse("| A |\n|---|\n| 1 \\| 2 |\n\n| B |\n|---|\nText\n\n---\n* * *\n--")
+        #expect(blocks == [.table([["A"], ["1 | 2"]]), .table([["B"]]), .paragraph("Text"), .paragraph("--")])
+    }
+
     @Test func excerptsLeaveOutTheFormattingAndWhatNeedsIt() {
         #expect(MarkdownText.excerpt(of: "## Result\n\nAll **322** tests pass.\n\n```\nswift test\n```\n| a | b |\n|---|---|\n- Fixed `Store`\n2. Next") == "All 322 tests pass. \n• Fixed Store \n2. Next")
         #expect(MarkdownText.excerpt(of: "```\n42\n```").isEmpty)

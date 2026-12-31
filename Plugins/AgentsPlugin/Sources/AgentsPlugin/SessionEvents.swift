@@ -51,6 +51,7 @@ extension AgentSession {
             if !event.isTaskNotification {
                 let isInBackground = isInBackground
                 task = event.prompt.map(Self.summarize)
+                plan = nil
                 closeRequests { !isInBackground($0) }
             }
             turn = .working
@@ -264,6 +265,6 @@ extension AgentSession {
     static func summarize(_ prompt: String) -> String {
         let firstLine = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? prompt
         let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
-        return trimmed.count > 80 ? String(trimmed.prefix(79)) + "…" : trimmed
+        return trimmed.count > 120 ? String(trimmed.prefix(119)) + "…" : trimmed
     }
 }

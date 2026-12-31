@@ -1,5 +1,6 @@
 import Foundation
 import IsletCore
+import IsletTestSupport
 import Testing
 @testable import AgentsPlugin
 
@@ -90,6 +91,7 @@ struct ControllerLifecycleTests {
         #expect(controller.listError == nil)
         controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Build"))
         #expect(controller.listError == error)
+        #expect(abs(unusedHeight(of: AgentsPlugin.contentSize(for: controller), showing: AgentsScreen(controller: controller))) <= 1)
         await controller.stop()
         await other.stop()
     }

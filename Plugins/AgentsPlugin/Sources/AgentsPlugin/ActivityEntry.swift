@@ -32,20 +32,6 @@ struct ActivityEntry: Identifiable, Sendable, Equatable, Codable {
         call.input = nil
     }
 
-    var systemImage: String {
-        switch call.name {
-        case "Read": "doc.text"
-        case "Edit", "MultiEdit", "NotebookEdit": "pencil"
-        case "Write": "doc.badge.plus"
-        case "Bash": "terminal"
-        case "Grep", "Glob": "magnifyingglass"
-        case "WebFetch", "WebSearch": "globe"
-        case "Task", "Agent": "person.2"
-        case "ExitPlanMode": "list.bullet.clipboard"
-        default: "wrench"
-        }
-    }
-
     static func detail(for toolName: String, input: JSONValue?) -> String? {
         func lines(_ key: String, in value: JSONValue?) -> Int? {
             value?[key]?.stringValue.map(lineCount)
