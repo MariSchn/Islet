@@ -14,7 +14,11 @@ Islet turns the notch into a home for small, glanceable tools: your coding agent
 
 <br>
 
-<img src="docs/assets/islet-notch-demo.gif" width="880" alt="Islet in action: the collapsed notch announces that an agent needs you, expands on hover, the command is allowed from the notch, a second agent finishes and its answer is read there, and the notch switches to the music player">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/islet-notch-demo.webp">
+  <source type="image/avif" srcset="docs/assets/islet-notch-demo.avif">
+  <img src="docs/assets/islet-notch-demo.webp" width="880" alt="A day with Islet: in the morning, an agent asks to run a test and is allowed from the notch. A meeting is joined and a file dropped on the notch for later. In the afternoon, pull requests, timers, downloads, system stats and scripts pass by. At sunset, the answer of a finished agent is read in the notch, and music plays at night">
+</picture>
 
 </div>
 
