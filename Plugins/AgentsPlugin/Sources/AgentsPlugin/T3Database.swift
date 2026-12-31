@@ -62,10 +62,15 @@ struct T3Database: Sendable {
         where instr(json_extract(payload_json, '$.nativeThreadRef.nativeId'), ?1) > 0
         """
 
+    /// Codex gets the ID of a finished task or of another agent's message instead of the text.
     private static let message = """
         select json_extract(payload_json, '$.text') as message, json_extract(payload_json, '$.createdBy') = 'agent' and json_extract(payload_json, '$.creationSource') = 'server'
         from orchestration_v2_projection_messages
-        where thread_id in (\(thread)) and role = 'user' and message <> '' and instr(?2, message) > 0
+        where thread_id in (\(thread)) and role = 'user' and message <> '' and (
+            instr(?2, message) > 0
+            or exists (select 1 from json_each(payload_json, '$.delegatedCompletion.taskIds') where instr(?2, value) > 0)
+            or instr(?2, replace(replace(message_id, '%', '%25'), ':', '%3A')) > 0
+        )
         order by length(message) desc, created_at desc limit 1
         """
 

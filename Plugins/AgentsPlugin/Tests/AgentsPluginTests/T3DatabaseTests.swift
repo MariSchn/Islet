@@ -22,7 +22,7 @@ struct T3DatabaseTests {
                 create table orchestration_v2_projection_subagents (subagent_id, thread_id, origin, status, completion_delivery_state, payload_json);
                 create table orchestration_v2_projection_runs (run_id, thread_id, ordinal, status);
                 create table orchestration_v2_projection_turn_items (run_id, type);
-                create table orchestration_v2_projection_messages (thread_id, role, created_at, payload_json);
+                create table orchestration_v2_projection_messages (message_id, thread_id, role, created_at, payload_json);
                 insert into orchestration_v2_projection_provider_threads values ('new', '{"nativeThreadRef":null}'), ('other', '{"nativeThreadRef":{"nativeId":"s2"}}'), ('t', '{"nativeThreadRef":{"nativeId":"\(nativeID)"}}');
                 """)
         }
@@ -45,9 +45,11 @@ struct T3DatabaseTests {
             try run("insert into orchestration_v2_projection_turn_items values ('r\(ordinal)', '\(isStopped ? "run_interrupt_request" : "user_message")')")
         }
 
-        func addMessage(_ text: String, createdBy: String, source: String, at time: Int) throws {
-            let payload = String(decoding: try JSONEncoder().encode(["text": text, "createdBy": createdBy, "creationSource": source]), as: UTF8.self)
-            try run("insert into orchestration_v2_projection_messages values ('t', 'user', '\(time)', '\(payload.replacing("'", with: "''"))')")
+        func addMessage(_ text: String, createdBy: String, source: String, at time: Int, taskIDs: [String]? = nil) throws {
+            var message: [String: Any] = ["text": text, "createdBy": createdBy, "creationSource": source]
+            if let taskIDs { message["delegatedCompletion"] = ["taskIds": taskIDs] }
+            let payload = String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
+            try run("insert into orchestration_v2_projection_messages values ('message:a%3A\(time)', 't', 'user', '\(time)', '\(payload.replacing("'", with: "''"))')")
         }
     }
 
@@ -123,7 +125,7 @@ struct T3DatabaseTests {
 
     @Test func tellsT3CodesMessagesFromTheUsersOwn() throws {
         let fixture = try Fixture()
-        try fixture.addMessage("Delegated task \"Ship it\" [completed]: it's merged", createdBy: "agent", source: "server", at: 1)
+        try fixture.addMessage("Delegated task \"Ship it\" [completed]: it's merged", createdBy: "agent", source: "server", at: 1, taskIDs: ["node:6", "node:7"])
         try fixture.addMessage("Ship it", createdBy: "user", source: "web", at: 2)
         try fixture.addMessage("Summarize the README", createdBy: "agent", source: "mcp", at: 3)
         try fixture.addMessage("Continue", createdBy: "user", source: "web", at: 4)
@@ -133,6 +135,8 @@ struct T3DatabaseTests {
             ("Note: Stop on this thread also stopped these tasks.\n\nUser message:\nShip it", "Ship it", false),
             ("Delegated task \"Ship it\" [completed]: it's merged", "Delegated task \"Ship it\" [completed]: it's merged", true),
             ("[T3 Code: another agent sent this message, not the user.]\n\nSummarize the README", "Summarize the README", false),
+            (#"Delegated task finished. Read the result with task_status {"taskId":"node:7"}"#, "Delegated task \"Ship it\" [completed]: it's merged", true),
+            (#"Read the message with t3_thread_read {"threadId":"t","itemId":"turn-item:message:message%3Aa%253A3"}"#, "Summarize the README", false),
             ("Continue", "Continue", true),
             ("Something else", "Something else", false),
         ] {
