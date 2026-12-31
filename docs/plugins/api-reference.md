@@ -16,19 +16,22 @@ public protocol IsletPlugin: AnyObject {
 
     func makeScreen() -> AnyView
 
+    func makeNavigationAccessory() -> AnyView?
+
     var acceptedDropTypes: [UTType] { get }
 
     func makeSettingsView() -> AnyView?
 }
 ```
 
-`manifest`, `init(context:)` and `makeScreen()` are required. The defaults for the rest are: `activate()` and `deactivate()` do nothing, `acceptedDropTypes` is empty, and `makeSettingsView()` returns `nil`.
+`manifest`, `init(context:)` and `makeScreen()` are required. The defaults for the rest are: `activate()` and `deactivate()` do nothing, `acceptedDropTypes` is empty, and `makeNavigationAccessory()` and `makeSettingsView()` return `nil`.
 
 | Member | Called | Purpose |
 | --- | --- | --- |
 | `activate()` | When the plugin is registered while enabled, and each time the user enables it again. | Start work: load state, start timers, servers or observers, set `contentSize` and `pillStatus`. Throwing puts the plugin in the failed state (see [Lifecycle](#lifecycle)). |
 | `deactivate()` | When the user disables the plugin, and when the app quits. | Stop everything `activate()` started. On quit, all plugins are deactivated at the same time, and the host waits at most 2 seconds for them. |
 | `makeScreen()` | Once, the first time the host needs the screen. The result is cached for the lifetime of the app. | Return the expanded view. Because it is built only once, it has to observe your model rather than capture values. The view is only in the hierarchy while the notch is open on this plugin, so its `@State` starts anew each time. Keep what has to survive that, such as text that isn't sent yet, in your model. |
+| `makeNavigationAccessory()` | Once, the first time the notch opens on the plugin. Cached like the screen. | Return a small view that the notch shows next to the settings button while it is open on this plugin, or `nil` for none. See [Sizing](sizing.md#the-navigation-row) for the room it gets. |
 | `acceptedDropTypes` | Whenever the user drags content over the notch. | The types you accept make the notch react to matching drags and switch to this plugin during one (see [Drops](resources-and-concurrency.md#file-drops)). |
 | `makeSettingsView()` | Once, the first time the plugin's settings page is shown while it is enabled. Cached like the screen. | Return the `Section`s of the plugin's settings page, or `nil` if there is nothing to configure. |
 
@@ -317,7 +320,7 @@ Start it in `activate()` and stop it in `deactivate()`.
 Plugins don't need these at runtime, but they are public and useful in tests:
 
 - `PluginRegistry(storageRoot: URL, userDefaults: UserDefaults = .standard)` owns all plugins. `register(_:) async throws -> PluginEntry` (discardable result) registers a plugin type and activates it if it is on; `register(manifest:make:)` does the same with a factory closure. `setEnabled(_:for:) async`, `isEnabled(_:)`, `entry(for:)`, `entries` (registration order), `orderedEntries` (the user's order from Settings › Plugins, stored under `islet.pluginOrder`, then any remaining entries in registration order), `enabledEntries` (`orderedEntries` without disabled plugins) and `selectedID` expose the rest of its state. `move(_:by:)` moves an entry within `orderedEntries`, clamped to the ends, and `move(fromOffsets:toOffset:)` moves entries the way `onMove` reports them; both store the order. `deactivateAll()` deactivates every plugin, and `setNotchExpanded(_:by:)` is how the host reports an open notch.
-- `PluginEntry` exposes `manifest`, `context`, `plugin`, `state`, and the cached `screen` and `settingsView`.
+- `PluginEntry` exposes `manifest`, `context`, `plugin`, `state`, and the cached `screen`, `navigationAccessory` and `settingsView`.
 - `PluginState.isActive` is `true` only for `.active`.
 - `PillSelection` is the user's choice of how the collapsed pill is picked (see [Collapsed pill](collapsed-pill.md#which-plugins-pill-is-shown)).
 - `NotchGeometry`, in `IsletHost`, holds the sizing rules (see [Sizing](sizing.md)).

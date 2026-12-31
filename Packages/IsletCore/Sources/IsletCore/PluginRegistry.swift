@@ -36,6 +36,7 @@ public final class PluginEntry: @MainActor Identifiable {
 
     @ObservationIgnored var pendingTransition: Task<Void, Never>?
     @ObservationIgnored private var cachedScreen: AnyView?
+    @ObservationIgnored private var cachedNavigationAccessory: AnyView??
     @ObservationIgnored private var cachedSettingsView: AnyView??
 
     public var id: String { manifest.id }
@@ -45,6 +46,13 @@ public final class PluginEntry: @MainActor Identifiable {
         let screen = plugin.makeScreen()
         cachedScreen = screen
         return screen
+    }
+
+    public var navigationAccessory: AnyView? {
+        if let cachedNavigationAccessory { return cachedNavigationAccessory }
+        let view = plugin.makeNavigationAccessory()
+        cachedNavigationAccessory = .some(view)
+        return view
     }
 
     public var settingsView: AnyView? {

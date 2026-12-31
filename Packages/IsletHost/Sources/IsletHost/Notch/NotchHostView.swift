@@ -16,7 +16,7 @@ public struct NotchHostView: View {
         VStack(spacing: 0) {
             NotchNavigationBar(
                 registry: registry,
-                notchWidth: controller.geometry.notchSize.width,
+                geometry: controller.geometry,
                 sideWidth: controller.navigationSideWidth,
                 animation: switchAnimation,
                 openSettings: openSettings
@@ -109,26 +109,49 @@ private struct PluginScreen: View {
     }
 }
 
-private struct NotchNavigationBar: View {
+struct NotchNavigationBar: View {
     let registry: PluginRegistry
-    let notchWidth: CGFloat
+    let geometry: NotchGeometry
     let sideWidth: CGFloat
     let animation: Animation
     let openSettings: () -> Void
+
+    private static let trailingPadding: CGFloat = 8
 
     var body: some View {
         HStack(spacing: 0) {
             PluginTabCarousel(registry: registry, width: sideWidth, animation: animation)
                 .frame(width: sideWidth)
             Color.clear
-                .frame(width: notchWidth)
-            HStack(spacing: 4) {
+                .frame(width: geometry.notchSize.width)
+            HStack(spacing: 0) {
                 Spacer(minLength: 0)
+                accessory
+                    .frame(minWidth: 0, maxWidth: 0, maxHeight: .infinity, alignment: .trailing)
+                    // Lets it move along with the settings button although it only appears and disappears during the animation.
+                    .geometryGroup()
                 NotchBarButton(title: "Islet Settings", systemImage: "gearshape", isSelected: false, action: openSettings)
             }
-            .padding(.trailing, 8)
+            .padding(.trailing, Self.trailingPadding)
             .frame(width: sideWidth)
         }
+    }
+
+    private var accessory: some View {
+        ZStack {
+            if let entry = registry.selectedID.flatMap(registry.entry(for:)), entry.state.isActive, let accessory = entry.navigationAccessory {
+                accessory
+                    // The room at its own plugin's width, so that its layout stays while it fades out.
+                    .frame(width: Self.accessoryWidth(for: entry.context.contentSize, in: geometry), alignment: .trailing)
+                    .id(entry.id)
+                    .transition(.opacity)
+            }
+        }
+        .animation(animation, value: registry.selectedID)
+    }
+
+    static func accessoryWidth(for contentSize: CGSize?, in geometry: NotchGeometry) -> CGFloat {
+        geometry.navigationSideWidth(for: contentSize) - trailingPadding - NotchBarButton.width
     }
 }
 
@@ -172,6 +195,8 @@ private struct PluginTabCarousel: View {
 }
 
 private struct NotchBarButton: View {
+    static let width: CGFloat = 30
+
     let title: String
     let systemImage: String
     let isSelected: Bool
@@ -181,7 +206,7 @@ private struct NotchBarButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .medium))
-                .frame(width: 30, height: 24)
+                .frame(width: Self.width, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
                         .fill(isSelected ? .white.opacity(0.18) : .clear)

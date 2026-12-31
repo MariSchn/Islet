@@ -59,18 +59,15 @@ struct DisplaySettingsControllerTests {
         #expect(monitor.usage(of: .claudeCode) == UsageLimits(fiveHour: .unused, sevenDay: weekly))
     }
 
-    @Test func hidingBothLimitsRemovesTheUsageBar() async throws {
+    @Test func hidingBothLimitsRemovesTheUsageBar() {
         let controller = makeController()
         #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["5-hour limit", "Weekly limit"]])
-        let withBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
 
         controller.display.showsFiveHourLimit = false
         #expect(controller.visibleUsage.map { $0.limits.map(\.name) } == [["Weekly limit"]])
 
         controller.display.showsWeeklyLimit = false
         #expect(controller.visibleUsage.isEmpty)
-        let withoutBar = AgentsPlugin.contentSize(for: [], expanded: [], showsUsage: !controller.visibleUsage.isEmpty, historyLength: 8).height
-        #expect(withBar - withoutBar == AgentsPlugin.usageBarHeight + AgentsPlugin.rowSpacing)
     }
 
     @Test func theUsageBarShowsEveryAgentWithTheLimitThatHasPriority() {

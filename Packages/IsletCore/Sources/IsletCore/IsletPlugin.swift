@@ -12,6 +12,8 @@ public protocol IsletPlugin: AnyObject {
 
     func makeScreen() -> AnyView
 
+    func makeNavigationAccessory() -> AnyView?
+
     var acceptedDropTypes: [UTType] { get }
 
     func makeSettingsView() -> AnyView?
@@ -20,6 +22,7 @@ public protocol IsletPlugin: AnyObject {
 public extension IsletPlugin {
     func activate() async throws {}
     func deactivate() async {}
+    func makeNavigationAccessory() -> AnyView? { nil }
     var acceptedDropTypes: [UTType] { [] }
     func makeSettingsView() -> AnyView? { nil }
 }
