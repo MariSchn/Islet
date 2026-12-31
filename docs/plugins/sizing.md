@@ -47,12 +47,18 @@ When a size is clamped, your view gets the clamped area, so prefer flexible layo
 
 Settings › Notch › Size scales the whole notch: Small 0.85, Default 1, Large 1.2, Extra Large 1.4 (`NotchSize.scale`). The host lays out your screen at the size you requested and scales it with `scaleEffect`, so don't multiply by the scale yourself. Clamping is applied after scaling.
 
+## The navigation row
+
+A plugin can put a small view of its own next to the settings button with `makeNavigationAccessory()`, for numbers that belong to the whole plugin rather than to one of its rows. `AgentsPlugin` shows the usage limits there.
+
+The host proposes the free room between the notch and the settings button: `(expanded width − notch width) / 2 − 38` points, and the height of the navigation row. That is about 110 points at a width of 520 on a MacBook, but only about 70 at the Small notch size, because the row isn't scaled with the rest. The row is as high as the menu bar, which can be 24 points. A view that is wider than its room reaches under the notch, so offer narrower versions with `ViewThatFits`, and put `geometryGroup()` around animated parts: SwiftUI otherwise leaves them in the wrong place when they change in a version that isn't shown.
+
 ## Computing the size from state
 
 When the height depends on your content (rows, expanded sections), derive it from the same constants the views use and keep both in one place. `AgentsPlugin` does this with a static function:
 
 ```swift
-static func contentSize(for sessions: [AgentSession], expanded: Set<String>, showsUsage: Bool, historyLength: Int) -> CGSize
+static func contentSize(for sessions: [AgentSession], expanded: Set<String>, showsError: Bool, historyLength: Int) -> CGSize
 ```
 
 The plugin passes it to `context.derive(\.contentSize)`, so it is recomputed whenever the sessions, the expanded rows or the display settings change, and the views use the same `rowHeight`, `rowSpacing` and padding constants. A static function like this is easy to cover with unit tests (see [Testing](testing.md)).

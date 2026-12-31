@@ -46,7 +46,7 @@ final class AgentsController {
     var connectionError: String? {
         serverError ?? t3Connections.lazy.compactMap(\.status.refusal).first
     }
-    /// Shown above the sessions, in place of the usage.
+    /// Shown above the sessions.
     var listError: String? { store.sessions.isEmpty ? nil : connectionError }
 
     func shouldAnnounce(_ announcement: PillAnnouncement) -> Bool {

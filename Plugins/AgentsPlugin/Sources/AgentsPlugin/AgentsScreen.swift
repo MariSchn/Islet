@@ -8,15 +8,11 @@ struct AgentsScreen: View {
 
     var body: some View {
         VStack(spacing: AgentsPlugin.rowSpacing) {
-            let usage = controller.visibleUsage
             if let error = controller.listError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(.orange)
-                    .frame(height: AgentsPlugin.usageBarHeight)
-            } else if !usage.isEmpty {
-                UsageBar(usage: usage, showsResetTimes: controller.display.showsResetTimes, dailyCost: controller.dailyCost)
-                    .frame(height: AgentsPlugin.usageBarHeight)
+                    .frame(height: AgentsPlugin.errorHeight)
             }
             content
         }
