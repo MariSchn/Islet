@@ -17,13 +17,14 @@ struct T3DatabaseTests {
             try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
             try run("""
                 pragma journal_mode = wal;
-                create table orchestration_v2_projection_provider_threads (thread_id, payload_json);
-                create table orchestration_v2_projection_threads (thread_id, payload_json);
+                create table orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, payload_json);
+                create table orchestration_v2_projection_threads (thread_id, active_provider_thread_id, payload_json);
                 create table orchestration_v2_projection_subagents (subagent_id, thread_id, origin, status, completion_delivery_state, payload_json);
-                create table orchestration_v2_projection_runs (run_id, thread_id, ordinal, status);
+                create table orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, payload_json);
                 create table orchestration_v2_projection_turn_items (run_id, type);
-                create table orchestration_v2_projection_messages (message_id, thread_id, role, created_at, payload_json);
-                insert into orchestration_v2_projection_provider_threads values ('new', '{"nativeThreadRef":null}'), ('other', '{"nativeThreadRef":{"nativeId":"s2"}}'), ('t', '{"nativeThreadRef":{"nativeId":"\(nativeID)"}}');
+                create table orchestration_v2_projection_messages (message_id, thread_id, run_id, role, created_at, payload_json);
+                insert into orchestration_v2_projection_provider_threads values ('p0', 'new', '{"nativeThreadRef":null}'), ('p2', 'other', '{"nativeThreadRef":{"nativeId":"s2"}}'), ('p1', 't', '{"nativeThreadRef":{"nativeId":"\(nativeID)"}}');
+                insert into orchestration_v2_projection_threads values ('new', null, '{}'), ('other', 'p2', '{}'), ('t', 'p1', '{}');
                 """)
         }
 
@@ -40,16 +41,16 @@ struct T3DatabaseTests {
             try run("insert into orchestration_v2_projection_subagents values ('a', '\(thread)', '\(origin)', '\(status)', \(delivery.map { "'\($0)'" } ?? "null"), '{\"title\":\"Review\",\"prompt\":\"Review it\"}')")
         }
 
-        func addRun(_ ordinal: Int, _ status: String, isStopped: Bool = false) throws {
-            try run("insert into orchestration_v2_projection_runs values ('r\(ordinal)', 't', \(ordinal), '\(status)')")
+        func addRun(_ ordinal: Int, _ status: String, isStopped: Bool = false, isHeld: Bool = false) throws {
+            try run("insert into orchestration_v2_projection_runs values ('r\(ordinal)', 't', \(ordinal), '\(status)', '{\(isHeld ? "\"queueHeld\":true" : "")}')")
             try run("insert into orchestration_v2_projection_turn_items values ('r\(ordinal)', '\(isStopped ? "run_interrupt_request" : "user_message")')")
         }
 
-        func addMessage(_ text: String, createdBy: String, source: String, at time: Int, taskIDs: [String]? = nil) throws {
+        func addMessage(_ text: String, createdBy: String, source: String, at time: Int, run: Int? = nil, taskIDs: [String]? = nil) throws {
             var message: [String: Any] = ["text": text, "createdBy": createdBy, "creationSource": source]
             if let taskIDs { message["delegatedCompletion"] = ["taskIds": taskIDs] }
             let payload = String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
-            try run("insert into orchestration_v2_projection_messages values ('message:a%3A\(time)', 't', 'user', '\(time)', '\(payload.replacing("'", with: "''"))')")
+            try self.run("insert into orchestration_v2_projection_messages values ('message:a%3A\(time)', 't', \(run.map { "'r\($0)'" } ?? "null"), 'user', '\(time)', '\(payload.replacing("'", with: "''"))')")
         }
     }
 
@@ -60,24 +61,25 @@ struct T3DatabaseTests {
     }
 
     @Test func waitsForDelegatedTasksUntilTheirResultsAreDelivered() throws {
-        for (status, delivery, hasQueuedRun, isAwaited) in [
-            ("pending", nil, false, true),
-            ("running", nil, false, true),
-            ("running", "disposed", false, false),
-            ("completed", "pending", false, true),
-            ("failed", "pending", false, true),
-            // The turn that T3 Code has started with the result.
-            ("completed", "claimed", false, false),
-            ("completed", "claimed", true, true),
-            ("completed", "delivered", false, false),
+        for (status, delivery, broughtTasks, isAwaited) in [
+            ("pending", nil, nil, true),
+            ("running", nil, nil, true),
+            ("running", "disposed", nil, false),
+            ("completed", "pending", nil, true),
+            ("failed", "pending", nil, true),
+            // T3 Code is about to start a turn with the result.
+            ("completed", "claimed", nil, true),
+            ("completed", "claimed", ["b"], true),
+            ("completed", "claimed", ["b", "a"], false),
+            ("completed", "delivered", nil, false),
             // The agent has waited for it within its turn.
-            ("completed", nil, false, false),
-            ("interrupted", "disposed", false, false),
-        ] as [(String, String?, Bool, Bool)] {
+            ("completed", nil, nil, false),
+            ("interrupted", "disposed", nil, false),
+        ] as [(String, String?, [String]?, Bool)] {
             let fixture = try Fixture()
             try fixture.addTask(status, delivery: delivery)
             try fixture.addRun(1, "running")
-            if hasQueuedRun { try fixture.addRun(2, "queued") }
+            if let broughtTasks { try fixture.addMessage("Done", createdBy: "agent", source: "server", at: 1, run: 1, taskIDs: broughtTasks) }
             #expect(fixture.database.continuation(of: "s1") == (isAwaited ? .waiting(for: [Self.review]) : .running), "\(status) \(delivery ?? "")")
         }
 
@@ -100,7 +102,7 @@ struct T3DatabaseTests {
         ] {
             let fixture = try Fixture()
             try fixture.addRun(1, "completed")
-            try fixture.run(#"insert into orchestration_v2_projection_threads values ('t', '{"pullRequests":[{"number":7,"url":"https://example.com/7",\#(link)}]}'), ('other', '{}')"#)
+            try fixture.run(#"update orchestration_v2_projection_threads set payload_json = '{"pullRequests":[{"number":7,"url":"https://example.com/7",\#(link)}]}' where thread_id = 't'"#)
             let watch = BackgroundTask(id: "pull-request-watch:https://example.com/7", label: "Watching pull request #7")
             #expect(fixture.database.continuation(of: "s1") == (isAwaited ? .waiting(for: [watch]) : .nothing), "\(link)")
         }
@@ -112,14 +114,19 @@ struct T3DatabaseTests {
             ([("completed", true)], .stopped),
             ([("completed", true), ("completed", false)], .nothing),
             ([("completed", false), ("starting", false)], .running),
-            // The user's next message, held back after a stop.
-            ([("completed", true), ("queued", false)], .stopped),
-            ([], nil),
-        ] as [([(String, Bool)], T3Database.Continuation?)] {
+            ([("running", false), ("queued", false)], .waiting(for: [BackgroundTask(id: "queue", label: "Waiting for a queued message")])),
+            ([], .gone),
+        ] as [([(String, Bool)], T3Database.Continuation)] {
             let fixture = try Fixture()
             for (index, run) in runs.enumerated() { try fixture.addRun(index + 1, run.0, isStopped: run.1) }
             #expect(fixture.database.continuation(of: "s1") == expected, "\(runs)")
         }
+
+        // The user's next message, held back after a stop.
+        let fixture = try Fixture()
+        try fixture.addRun(1, "completed", isStopped: true)
+        try fixture.addRun(2, "queued", isHeld: true)
+        #expect(fixture.database.continuation(of: "s1") == .stopped)
         #expect(T3Database(home: URL(filePath: "/nonexistent")).continuation(of: "s1") == nil)
     }
 
@@ -144,6 +151,12 @@ struct T3DatabaseTests {
             #expect(event.prompt == text)
             #expect(event.isPromptFromT3 == isFromT3 && event.isTaskNotification == isFromT3, "\(prompt)")
         }
+        // Claude Code brings the result of its own subagent, which T3 Code has stored as well.
+        try fixture.addMessage("All tests pass", createdBy: "agent", source: "provider", at: 6)
+        let notification = event(.userPromptSubmit, "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<result>All tests pass</result>\n</task-notification>")
+        #expect(fixture.database.completing(notification) == notification)
+        // After a change of the agent, the new one gets the earlier messages first.
+        #expect(fixture.database.completing(event(.userPromptSubmit, "Earlier: Delegated task \"Ship it\" [completed]: it's merged\n\nShip it")).prompt == "Ship it")
         let elsewhere = event(.userPromptSubmit, "Note: x\n\nUser message:\nShip it", terminal: TerminalApp(identifier: "ghostty"))
         #expect(fixture.database.completing(elsewhere) == elsewhere)
     }
@@ -179,6 +192,30 @@ struct T3DatabaseTests {
             await store.updateT3Tasks(from: fixture.database)
             #expect(store.sessions.first?.state == state)
             #expect(alerts == alertCount)
+        }
+    }
+
+    @Test func waitingSessionsGoWithTheirThread() async throws {
+        for (change, isKept) in [
+            ("delete from orchestration_v2_projection_subagents; delete from orchestration_v2_projection_runs", false),
+            // The user has changed the agent.
+            ("update orchestration_v2_projection_threads set active_provider_thread_id = 'p3' where thread_id = 't'", false),
+            // An update of T3 Code.
+            ("alter table orchestration_v2_projection_subagents rename to tasks", true),
+        ] {
+            let fixture = try Fixture()
+            try fixture.addTask("running")
+            try fixture.addRun(1, "completed")
+            let store = AgentSessionStore()
+            var alerts = 0
+            store.onAlert = { _ in alerts += 1 }
+            store.apply(event(.userPromptSubmit, "Ship it"))
+            store.apply(fixture.database.completing(event(.stop)))
+
+            try fixture.run(change)
+            await store.updateT3Tasks(from: fixture.database)
+            #expect(store.sessions.map(\.state) == (isKept ? [.waiting] : []), "\(change)")
+            #expect(alerts == 0)
         }
     }
 

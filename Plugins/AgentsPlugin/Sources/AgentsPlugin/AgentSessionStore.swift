@@ -367,9 +367,13 @@ final class AgentSessionStore {
     /// No hook tells when the user stops what an agent waits for.
     func updateT3Tasks(from database: T3Database) async {
         for id in sessions.filter({ $0.state == .waiting && !$0.t3Tasks.isEmpty }).map(\.id) {
-            guard let continuation = await Task.detached(priority: .utility, operation: { database.continuation(of: id) }).value else { continue }
+            guard let continuation = await Task.detached(priority: .utility, operation: { database.continuation(of: id) }).value,
+                  let session = sessions.first(where: { $0.id == id }), session.state == .waiting, !session.t3Tasks.isEmpty else { continue }
+            if continuation == .gone {
+                remove(id)
+                continue
+            }
             update(id) {
-                guard $0.state == .waiting, !$0.t3Tasks.isEmpty else { return }
                 $0.updateT3Tasks(continuation)
                 if $0.state != .waiting { $0.updatedAt = now() }
             }

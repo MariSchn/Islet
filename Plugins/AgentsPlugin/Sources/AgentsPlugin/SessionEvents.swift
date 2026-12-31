@@ -115,7 +115,7 @@ extension AgentSession {
     mutating func updateT3Tasks(_ continuation: T3Database.Continuation) {
         switch continuation {
         case .waiting(let tasks): t3Tasks = tasks
-        case .running: break
+        case .running, .gone: break
         case .stopped: interrupt()
         case .nothing: t3Tasks = []
         }
