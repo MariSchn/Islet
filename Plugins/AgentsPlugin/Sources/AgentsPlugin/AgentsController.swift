@@ -193,6 +193,7 @@ final class AgentsController {
     }
 
     func showTerminal(for session: AgentSession) {
+        store.markRead(session.id)
         guard let tmux = session.tmux, !session.isRemote else {
             activateTerminal(for: session)
             return
@@ -348,6 +349,8 @@ final class AgentsController {
     func toggleExpanded(_ sessionID: String) {
         if expandedSessionIDs.remove(sessionID) == nil {
             expandedSessionIDs.insert(sessionID)
+        } else {
+            store.markRead(sessionID)
         }
     }
 }

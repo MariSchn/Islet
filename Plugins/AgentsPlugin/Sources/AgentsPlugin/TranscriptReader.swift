@@ -11,6 +11,15 @@ enum TranscriptReader {
         lastMatch(at: path, antigravityPrompt(in:))
     }
 
+    /// The agent's last message since the last prompt. `nil` for agents whose hooks report it.
+    static func lastAnswer(at path: String, of agent: AgentSession.Agent) -> String? {
+        switch agent {
+        case .cursor: lastMatch(at: path, cursorAnswer(in:)) ?? nil
+        case .antigravity: lastMatch(at: path, antigravityAnswer(in:)) ?? nil
+        case .claudeCode, .codex, .pi: nil
+        }
+    }
+
     static func antigravityParent(at path: String) -> String? {
         firstLine(at: path).flatMap(antigravityParent(in:))
     }
@@ -117,6 +126,23 @@ enum TranscriptReader {
         else { return nil }
         let trimmed = content[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The inner value is `nil` for a prompt.
+    private static func cursorAnswer(in line: Data) -> String?? {
+        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let role = entry["role"] as? String else { return nil }
+        if role == "user" { return .some(nil) }
+        let blocks = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
+        let text = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: "\n")
+        return text.isEmpty ? nil : text
+    }
+
+    /// The inner value is `nil` for a prompt.
+    private static func antigravityAnswer(in line: Data) -> String?? {
+        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let type = entry["type"] as? String else { return nil }
+        if type == "USER_INPUT" { return .some(nil) }
+        guard type == "PLANNER_RESPONSE", let content = entry["content"] as? String, !content.isEmpty else { return nil }
+        return content
     }
 
     static func prompt(in line: Data) -> String? {

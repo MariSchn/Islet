@@ -85,9 +85,11 @@ struct T3ConnectionTests {
         server.yield(.thread(try thread("b")))
         server.yield(.thread(try finished("a")))
         try await waitUntil { fixture.states == ["a": .done, "b": .working] }
+        fixture.store.markRead("a")
         server.yield(.thread(try finished("a", ["title": "Renamed"])))
         server.yield(.removedThread("b"))
         try await waitUntil { fixture.store.sessions.map(\.title) == ["Renamed"] }
+        #expect(fixture.store.sessions[0].isRead)
         #expect(fixture.alerts == ["b needs you", "a finished"])
 
         server.yield(.thread(try finished("a", ["settledOverride": "settled"])))
@@ -104,15 +106,16 @@ struct T3ConnectionTests {
         ])
         #expect(fixture.states == ["a": .done])
         #expect(announcer.announcement(for: fixture.store.sessions) == nil)
-        #expect(fixture.store.sessions.allSatisfy { $0.isSeen })
+        #expect(fixture.store.sessions.allSatisfy { $0.isSeen && $0.hasNewResult })
         fixture.store.isScreenVisible = false
+        fixture.store.markRead("a")
 
         // The Mac was asleep meanwhile.
         fixture.time += 3600
         let unnoticed = ["latestRunId": "r2", "latestRunStartedAt": "2026-12-30T12:00:00.000Z", "latestRunCompletedAt": "2026-12-30T12:10:00.000Z"]
         let server = try await fixture.connect([finished("a", unnoticed), finished("b", unnoticed), finished("c", unnoticed.merging(["status": "failed"]) { $1 }), thread("d")])
         #expect(fixture.states == ["a": .done, "b": .done, "c": .failed("The request failed"), "d": .working])
-        #expect(!fixture.store.sessions.contains { $0.isSeen })
+        #expect(!fixture.store.sessions.contains { $0.isSeen || $0.isRead })
         #expect(announcer.announcement(for: fixture.store.sessions) == nil)
         #expect(fixture.alerts.isEmpty)
 

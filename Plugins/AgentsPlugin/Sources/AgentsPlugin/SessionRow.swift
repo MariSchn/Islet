@@ -159,10 +159,14 @@ struct SessionRow: View {
         case .starting: return AnyShapeStyle(.tertiary)
         case .working, .waiting: return AnyShapeStyle(SessionColors.working)
         case .needsAttention: return AnyShapeStyle(.orange)
-        case .done: return AnyShapeStyle(.green)
+        case .done: return answer == nil ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary)
         case .interrupted: return AnyShapeStyle(.secondary)
         case .failed: return AnyShapeStyle(.red)
         }
+    }
+
+    private var answer: String? {
+        session.answer.map(MarkdownText.excerpt(of:)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private var detail: String {
@@ -172,7 +176,7 @@ struct SessionRow: View {
         case .working: return session.activity ?? "Working…"
         case .needsAttention(let reason): return reason
         case .waiting: return BackgroundTask.label(for: session.awaitedTasks)
-        case .done: return "Finished"
+        case .done: return answer ?? "Finished"
         case .interrupted: return "Interrupted"
         case .failed(let reason): return reason
         }

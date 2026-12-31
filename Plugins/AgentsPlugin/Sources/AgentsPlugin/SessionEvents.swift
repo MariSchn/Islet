@@ -55,8 +55,10 @@ extension AgentSession {
             }
             turn = .working
             activity = nil
+            answer = nil
             notice = nil
-            turnStartedAt = timestamp
+            // With the result of a task that it waits for, the turn goes on.
+            if !event.isTaskNotification || earlierTasks.allSatisfy(\.isFromEarlierTurn) { turnStartedAt = timestamp }
         case .preToolUse:
             closeRequests(answeredBefore: event)
             continueTurn(on: event)
@@ -87,6 +89,10 @@ extension AgentSession {
             continueTurn(on: event)
         case .stop:
             endTurn(as: event.isInterruption ? .interrupted : .ended)
+            let earlierAnswer = answer
+            answer = event.isInterruption ? nil : event.lastAssistantMessage
+            // A Stop hook of the user can make the agent go on without a prompt.
+            if answer != nil, answer != earlierAnswer { isRead = false }
         case .stopFailure:
             endTurn(as: .failed(event.failureDescription))
         case .sessionEnd, .other:
