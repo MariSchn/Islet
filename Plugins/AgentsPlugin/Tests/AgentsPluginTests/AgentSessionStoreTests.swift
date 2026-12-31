@@ -155,7 +155,7 @@ struct AgentSessionStoreTests {
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "c", toolName: "shell", toolInput: .object(["command": .array([.string("ls")])]), agent: .codex))
         #expect(store.sessions[0].pendingRequests.count == 2)
         #expect(store.sessions[0].pendingRequest?.isAnswerable == true)
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run ls"))
         store.apply(HookEvent(kind: .stopFailure, sessionID: "c", error: "rate_limit", agent: .codex))
         #expect(store.sessions[0].state.isFailed)
     }
@@ -177,7 +177,7 @@ struct AgentSessionStoreTests {
         let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "c", toolName: "Bash", toolInput: input, agent: .codex))
         #expect(reply == .empty)
         #expect(store.sessions[0].pendingRequests.isEmpty)
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run ls"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "c", toolName: "Bash", toolInput: input, agent: .codex))
         #expect(store.sessions[0].state == .working)
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: input))
@@ -272,7 +272,7 @@ struct AgentSessionStoreTests {
         store.apply(subagent)
         subagent.kind = .postToolUse
         store.apply(subagent)
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ make"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run make"))
         #expect(store.attentionSessions.count == 1)
         store.decide(try #require(store.sessions[0].pendingRequest?.id), .allow)
         _ = await reply.value
@@ -934,7 +934,7 @@ struct AgentSessionStoreTests {
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s", cwd: "/p", prompt: "x"))
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "s", toolName: "Bash", toolInput: .object(["command": .string("ls")])))
         store.apply(HookEvent(kind: .notification, sessionID: "s", notificationType: "idle_prompt"))
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run ls"))
     }
 
     @Test func sessionsStayLocalWhenTheMacIsRenamedByTheNetwork() {
@@ -995,7 +995,7 @@ struct AgentSessionStoreTests {
 
         store.apply(HookEvent(kind: .notification, sessionID: "a", message: "Claude needs your permission", notificationType: "permission_prompt"))
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "b", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")])))
-        #expect(store.sessions.first { $0.id == "b" }?.state == .needsAttention("Wants to $ rm -rf build"))
+        #expect(store.sessions.first { $0.id == "b" }?.state == .needsAttention("Wants to run rm -rf build"))
         #expect(store.pillStatus(for: DisplaySettings())?.text == "2 agents need you")
 
         store.dismiss("a")
@@ -1082,7 +1082,7 @@ struct AgentSessionStoreTests {
 
         store.apply(HookEvent(kind: .notification, sessionID: "a", message: "Claude needs your permission", notificationType: "permission_prompt"))
         #expect(store.sessions.first?.pendingRequest != nil)
-        #expect(store.sessions.first?.state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions.first?.state == .needsAttention("Wants to run ls"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Grep", toolInput: .object(["pattern": .string("x")])))
         #expect(store.sessions.first?.pendingRequest != nil)
 
@@ -1157,7 +1157,7 @@ struct AgentSessionStoreTests {
             try #require(ContinuousClock.now < deadline)
             await Task.yield()
         }
-        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer"))
     }
 
     @Test func aLostConnectionToARemoteAgentLeavesItsPromptOpen() async throws {
@@ -1167,7 +1167,7 @@ struct AgentSessionStoreTests {
         try await waitForPendingRequest(in: store)
         reply.cancel()
         #expect(await reply.value == .empty)
-        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "s1", toolName: "Bash", host: "devbox"))
         #expect(store.sessions[0].state == .working)
     }
@@ -1226,7 +1226,7 @@ struct AgentSessionStoreTests {
         apply(.permissionRequest, page: "a.com")
         apply(.preToolUse, page: "b.com", id: "c2")
         apply(.postToolUse, page: "b.com", id: "c2")
-        #expect(store.sessions[0].state == .needsAttention("Wants to Fetch a.com"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to fetch a.com"))
         store.closeRequests(answeredIn: "a", calls: ["c1"])
         #expect(store.sessions[0].state == .working)
     }
@@ -1309,14 +1309,14 @@ struct AgentSessionStoreTests {
         }
 
         store.apply(HookEvent(kind: .preToolUse, sessionID: "a", toolName: "Read", toolInput: .object(["file_path": .string("/x")]), agentType: "general-purpose", agentID: "general-1"))
-        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer"))
         #expect(store.pillStatus(for: DisplaySettings())?.priority == .attention)
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: make, agentType: "Explore", agentID: "explore-1"))
         #expect(store.sessions[0].state == .working)
 
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "ExitPlanMode", toolInput: .object(["plan": .string("# Plan")])))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read", toolInput: .object(["file_path": .string("/y")]), agentType: "general-purpose", agentID: "general-1"))
-        #expect(store.sessions[0].state == .needsAttention("Wants to ExitPlanMode"))
+        #expect(store.sessions[0].state == .needsAttention("Has a plan to approve"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "ExitPlanMode", toolInput: .object(["plan": .string("# Plan")])))
         #expect(store.sessions[0].state == .working)
 
@@ -1332,11 +1332,11 @@ struct AgentSessionStoreTests {
         let remove: JSONValue = .object(["command": .string("rm -rf build")])
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Clean up", permissionMode: "auto"))
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: remove, permissionMode: "auto", agentType: "Explore", agentID: "explore-1"))
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ rm -rf build"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run rm -rf build"))
         store.apply(HookEvent(kind: .notification, sessionID: "a", message: "Claude needs your permission to use Bash", notificationType: "permission_prompt"))
 
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Read", toolInput: .object(["file_path": .string("/x")]), agentType: "general-purpose", agentID: "general-1"))
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ rm -rf build"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run rm -rf build"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: remove, agentType: "Explore", agentID: "explore-1"))
         #expect(store.sessions[0].state == .working)
     }
@@ -1364,7 +1364,7 @@ struct AgentSessionStoreTests {
 
         #expect(await reply.value == .empty)
         #expect(store.sessions[0].pendingRequests.isEmpty)
-        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(store.sessions[0].state == .needsAttention("Waiting for your answer"))
     }
 
     @Test func dismissedRemoteSessionsAreForgottenOnceTheyGoQuiet() {
@@ -1417,7 +1417,7 @@ struct AgentSessionStoreTests {
         try await waitForPendingRequest(in: store, count: 2)
         let requests = try #require(store.sessions.first?.pendingRequests)
         #expect(requests.map(\.call.name) == ["Bash", "Edit"])
-        #expect(store.sessions.first?.state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions.first?.state == .needsAttention("Wants to run ls"))
 
         store.decide(UUID(), .allow)
         #expect(store.sessions.first?.pendingRequests.count == 2)
@@ -1425,7 +1425,7 @@ struct AgentSessionStoreTests {
         store.decide(requests[1].id, .deny)
         #expect(await secondReply.body.contains("deny"))
         #expect(store.sessions.first?.pendingRequest?.call.name == "Bash")
-        #expect(store.sessions.first?.state == .needsAttention("Wants to $ ls"))
+        #expect(store.sessions.first?.state == .needsAttention("Wants to run ls"))
 
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("ls")])))
         #expect(await firstReply == .empty)
@@ -1438,7 +1438,7 @@ struct AgentSessionStoreTests {
         let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "ExitPlanMode", toolInput: .object([:])))
         #expect(reply == .empty)
         #expect(store.sessions.first?.pendingRequests.isEmpty == true)
-        #expect(store.sessions.first?.state == .needsAttention("Wants to ExitPlanMode"))
+        #expect(store.sessions.first?.state == .needsAttention("Has a plan to approve"))
         let question = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "AskUserQuestion", toolInput: .object(["questions": .array([])])))
         #expect(question == .empty)
         #expect(store.sessions.first?.pendingRequests.isEmpty == true)
@@ -1450,7 +1450,7 @@ struct AgentSessionStoreTests {
         let reply = await store.handle(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")]), permissionMode: "auto"))
         #expect(reply == .empty)
         #expect(store.sessions.first?.pendingRequests.isEmpty == true)
-        #expect(store.sessions.first?.state == .needsAttention("Wants to $ rm -rf build"))
+        #expect(store.sessions.first?.state == .needsAttention("Wants to run rm -rf build"))
         store.apply(HookEvent(kind: .postToolUse, sessionID: "a", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")]), permissionMode: "auto"))
         #expect(store.sessions.first?.state == .working)
         let question = HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "AskUserQuestion", toolInput: .object(["questions": .array([.object(["question": .string("Which?"), "options": .array([.object(["label": .string("A")])])])])]), permissionMode: "auto")
@@ -1460,7 +1460,7 @@ struct AgentSessionStoreTests {
         store.decide(store.sessions.first!.pendingRequests[0].id, .answers(["Which?": "A"]))
         #expect(await answer != .empty)
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "a", toolName: "ExitPlanMode", toolInput: .object([:]), permissionMode: "auto"))
-        #expect(store.sessions.first?.state == .needsAttention("Wants to ExitPlanMode"))
+        #expect(store.sessions.first?.state == .needsAttention("Has a plan to approve"))
     }
 
     @Test(arguments: [true, false]) func requestsCodexReviewsItselfNeedNoAttention(answersInTerminal: Bool) async {

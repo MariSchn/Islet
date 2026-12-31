@@ -105,7 +105,7 @@ struct SessionPersistenceTests {
         restored.restore(snapshot, isRunning: { _ in true })
         let attention = try #require(restored.sessions.first { $0.id == "s" })
         #expect(attention.pendingRequests.isEmpty)
-        #expect(attention.state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(attention.state == .needsAttention("Waiting for your answer"))
         #expect(restored.sessions.first { $0.id == "w" }?.state == .interrupted)
         restored.apply(HookEvent(kind: .preToolUse, sessionID: "w", toolName: "Read", pid: 2))
         #expect(restored.sessions.first { $0.id == "w" }?.state == .working)
@@ -167,7 +167,7 @@ struct SessionPersistenceTests {
             try #require(ContinuousClock.now < deadline)
             await Task.yield()
         }
-        #expect(restored.sessions.first { $0.id == "open" }?.state == .needsAttention("Waiting for your answer in the terminal"))
+        #expect(restored.sessions.first { $0.id == "open" }?.state == .needsAttention("Waiting for your answer"))
     }
 
     @Test func corruptFileIsRenamedAndLoadsNothing() throws {

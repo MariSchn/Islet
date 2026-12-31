@@ -118,7 +118,7 @@ struct PendingRequest: Sendable, Equatable, Identifiable {
 /// A prompt that only the agent's own window can answer.
 struct TerminalRequest: Sendable, Equatable, Codable {
     var call: ToolCall
-    var reason = "Waiting for your answer in the terminal"
+    var reason = "Waiting for your answer"
 }
 
 enum PermissionDecision: Sendable, Equatable {
