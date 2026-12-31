@@ -63,7 +63,8 @@ struct SecondaryPillMetrics: Equatable {
 
 struct SecondaryPillStack: View, Animatable {
     static let split = Animation.spring(duration: 0.55, bounce: 0.4)
-    static let merge = Animation.spring(duration: 0.4, bounce: 0.15)
+    static let mergeDuration = 0.4
+    static let merge = Animation.spring(duration: mergeDuration, bounce: 0.15)
     static let fanOut = Animation.spring(duration: 0.4, bounce: 0.25)
     static let fold = Animation.spring(duration: 0.35, bounce: 0.1)
     static let neckEnd = 0.98
@@ -173,6 +174,7 @@ struct SecondaryPillRow: View {
     let metrics: SecondaryPillMetrics
     let pillEdge: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var shownPills = [SecondaryPill?](repeating: nil, count: NotchGeometry.maxSecondaryPills)
     @State private var splitCount = 0
     @State private var isAbsorbing = false
@@ -198,6 +200,18 @@ struct SecondaryPillRow: View {
         .offset(x: metrics.offset(fromPillEdge: pillEdge))
         .onChange(of: pills, initial: true) { _, pills in
             show(pills)
+        }
+        // The merge's own completion never comes if the circle split off in the same frame.
+        .task(id: isAbsorbing) {
+            guard isAbsorbing else { return }
+            try? await Task.sleep(for: .seconds(reducesMotion ? 0 : SecondaryPillStack.mergeDuration))
+            guard !Task.isCancelled else { return }
+            if let first = controller.visibleSecondaryPills.first {
+                shownPills[0] = first
+            }
+            withAnimation(SecondaryPillStack.split) {
+                isAbsorbing = false
+            }
         }
         .task(id: isHovered && splitCount > 1) {
             let fansOut = isHovered && splitCount > 1
@@ -241,8 +255,10 @@ struct SecondaryPillRow: View {
                 if isAbsorbing {
                     continue
                 }
-                if let shownID = shownPills[0]?.id, pill.id != shownID, controller.pillOwnerID == shownID {
-                    absorb()
+                if splitCount > 0, let shownID = shownPills[0]?.id, pill.id != shownID, controller.pillOwnerID == shownID {
+                    withAnimation(SecondaryPillStack.merge) {
+                        isAbsorbing = true
+                    }
                     continue
                 }
             }
@@ -251,19 +267,6 @@ struct SecondaryPillRow: View {
         if pills.count != splitCount {
             withAnimation(pills.count > splitCount ? SecondaryPillStack.split : SecondaryPillStack.merge) {
                 splitCount = pills.count
-            }
-        }
-    }
-
-    private func absorb() {
-        withAnimation(SecondaryPillStack.merge) {
-            isAbsorbing = true
-        } completion: {
-            if let first = controller.visibleSecondaryPills.first {
-                shownPills[0] = first
-            }
-            withAnimation(SecondaryPillStack.split) {
-                isAbsorbing = false
             }
         }
     }
