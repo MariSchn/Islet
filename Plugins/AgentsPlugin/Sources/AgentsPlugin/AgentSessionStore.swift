@@ -364,6 +364,18 @@ final class AgentSessionStore {
         }
     }
 
+    /// No hook tells when the user stops what an agent waits for.
+    func updateT3Tasks(from database: T3Database) async {
+        for id in sessions.filter({ $0.state == .waiting && !$0.t3Tasks.isEmpty }).map(\.id) {
+            guard let continuation = await Task.detached(priority: .utility, operation: { database.continuation(of: id) }).value else { continue }
+            update(id) {
+                guard $0.state == .waiting, !$0.t3Tasks.isEmpty else { return }
+                $0.updateT3Tasks(continuation)
+                if $0.state != .waiting { $0.updatedAt = now() }
+            }
+        }
+    }
+
     private func loadLastPrompt(from path: String, for sessionID: String) {
         let lastPrompt = lastPrompt
         Task {
@@ -486,14 +498,15 @@ final class AgentSessionStore {
         }
     }
 
-    /// T3 Code ends the agents of idle threads, so finished sessions there stay until the app quits or they expire.
+    /// T3 Code ends the agents of idle threads, so sessions there that are finished or wait for its tasks stay until the app quits or they expire.
     private func endSession(_ id: String) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         let session = sessions[index]
         let app = t3CodePID(for: session)
         let isResumable = app != nil || (session.isRemote && session.terminal?.isT3Code == true)
-        if isResumable, session.state.isFinished, session.updatedAt > now().addingTimeInterval(-Self.remoteExpiry) {
+        if isResumable, session.state.isFinished || !session.t3Tasks.isEmpty, session.updatedAt > now().addingTimeInterval(-Self.remoteExpiry) {
             sessions[index].pid = app
+            sessions[index].backgroundTasks = []
         } else {
             remove(id)
         }

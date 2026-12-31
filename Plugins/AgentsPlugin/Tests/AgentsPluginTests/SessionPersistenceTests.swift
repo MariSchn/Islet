@@ -53,6 +53,19 @@ struct SessionPersistenceTests {
         }
     }
 
+    @Test func restoredSessionsStillWaitForTasksInT3Code() throws {
+        let store = AgentSessionStore(localHost: { "mac" })
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "local", prompt: "go", pid: 100))
+        var stop = HookEvent(kind: .stop, sessionID: "local")
+        stop.t3Tasks = [BackgroundTask(id: "r", label: "Waiting for agent: Review")]
+        store.apply(stop)
+
+        let restored = AgentSessionStore(localHost: { "mac" })
+        restored.restore(try JSONDecoder().decode(SessionSnapshot.self, from: JSONEncoder().encode(store.snapshot())), isRunning: { _ in true })
+        #expect(restored.sessions.map(\.state) == [.waiting])
+        #expect(restored.sessions.map(\.t3Tasks) == [stop.t3Tasks])
+    }
+
     @Test func restoredDelegatedSessionsStayHidden() throws {
         let store = AgentSessionStore(localHost: { "mac" })
         var prompt = HookEvent(kind: .userPromptSubmit, sessionID: "local", prompt: "go", agent: .codex, pid: 100)

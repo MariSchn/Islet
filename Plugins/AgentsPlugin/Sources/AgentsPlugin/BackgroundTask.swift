@@ -21,7 +21,12 @@ struct BackgroundTask: Sendable, Equatable, Codable {
 
     init(id: String, kind: String, description: String?) {
         let description = description ?? "background task"
-        self.init(id: id, label: kind == "subagent" ? "Waiting for agent: \(description)" : "Waiting: \(description)")
+        let label = switch kind {
+        case "subagent": "Waiting for agent: \(description)"
+        case _ where id.hasPrefix("pull-request-watch:"): description
+        default: "Waiting: \(description)"
+        }
+        self.init(id: id, label: label)
     }
 
     /// An entry of the list that Claude Code sends at the end of a turn.

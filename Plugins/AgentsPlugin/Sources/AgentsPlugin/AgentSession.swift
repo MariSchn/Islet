@@ -70,6 +70,8 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     /// Why the agent waits for the user when the prompt itself is unknown.
     var notice: String?
     var backgroundTasks: [BackgroundTask] = []
+    /// The tasks after which T3 Code on this Mac wakes the agent. They go on when its process has ended.
+    var t3Tasks: [BackgroundTask] = []
     var activities: [ActivityEntry] = []
     var plan: String?
     var details = SessionDetails()
@@ -79,7 +81,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, agent, host, isRemote, isUnreachable, t3Server, t3Run, t3PromptedAt, isDelegated, terminal, tty, pid, tmux, transcriptPath, model, cwd, title, hasStatusLineTitle, hasStatusLineModel
-        case task, activity, answer, turn, isSeen, isRead, requestsInTerminal, notice, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
+        case task, activity, answer, turn, isSeen, isRead, requestsInTerminal, notice, backgroundTasks, t3Tasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
     }
 
     var state: State {
@@ -104,7 +106,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     }
 
     var awaitedTasks: [BackgroundTask] {
-        backgroundTasks.filter { !$0.isFromEarlierTurn }
+        backgroundTasks.filter { !$0.isFromEarlierTurn } + t3Tasks
     }
 
     var pendingRequest: PendingRequest? { pendingRequests.first }
@@ -291,6 +293,7 @@ extension AgentSession {
         isSeen = try container.decodeIfPresent(Bool.self, forKey: .isSeen) ?? false
         isRead = try container.decodeIfPresent(Bool.self, forKey: .isRead) ?? isSeen
         backgroundTasks = try container.decodeIfPresent([BackgroundTask].self, forKey: .backgroundTasks) ?? []
+        t3Tasks = try container.decodeIfPresent([BackgroundTask].self, forKey: .t3Tasks) ?? []
         activities = try container.decodeIfPresent([ActivityEntry].self, forKey: .activities) ?? []
         plan = try container.decodeIfPresent(String.self, forKey: .plan)
         details = try container.decodeIfPresent(SessionDetails.self, forKey: .details) ?? SessionDetails()

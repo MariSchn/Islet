@@ -57,6 +57,10 @@ struct HookEvent: Sendable, Equatable, Decodable {
     var isInterruption = false
     /// `nil` if the event doesn't tell.
     var isDelegated: Bool?
+    /// Whether T3 Code wrote the prompt itself, such as the result of a delegated task.
+    var isPromptFromT3 = false
+    /// The tasks after which T3 Code on this Mac wakes the agent, at the end of a turn.
+    var t3Tasks: [BackgroundTask] = []
 
     private enum CodingKeys: String, CodingKey {
         case kind = "hook_event_name"
@@ -207,7 +211,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
     }
 
     var isTaskNotification: Bool {
-        prompt?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<task-notification>") == true
+        isPromptFromT3 || prompt?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<task-notification>") == true
     }
 
     var activityDescription: String? {

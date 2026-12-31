@@ -723,6 +723,51 @@ struct AgentSessionStoreTests {
         #expect(alerts == [.finished(store.sessions[0])])
     }
 
+    @Test func agentsThatWaitForTasksInT3CodeArentDone() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var time = start
+        let store = AgentSessionStore(now: { time }, appPID: { _ in 1 }, lastPrompt: { _ in nil })
+        var alerts: [AgentSessionStore.Alert] = []
+        store.onAlert = { alerts.append($0) }
+        func apply(_ kind: HookEvent.Kind, _ prompt: String? = nil, isFromT3: Bool = false, tasks: [BackgroundTask] = []) {
+            time += 60
+            var event = HookEvent(kind: kind, sessionID: "a", prompt: prompt, terminal: .t3Code, pid: 10)
+            event.isPromptFromT3 = isFromT3
+            event.t3Tasks = tasks
+            event.runningTasks = tasks.isEmpty ? [] : [BackgroundTask(id: "b", label: "Waiting: build")]
+            store.apply(event)
+        }
+        let review = BackgroundTask(id: "r", label: "Waiting for agent: Review")
+        apply(.userPromptSubmit, "Ship it")
+        apply(.stop, tasks: [review])
+        #expect(store.sessions[0].state == .waiting)
+
+        // T3 Code ends the idle agent, and starts it again for the result.
+        apply(.sessionEnd)
+        store.removeExitedSessions { $0 == 1 }
+        #expect(store.sessions.map(\.state) == [.waiting])
+        #expect(store.sessions[0].line?.text == review.label)
+        apply(.sessionStart)
+        #expect(store.sessions[0].state == .waiting)
+        apply(.userPromptSubmit, "Delegated task \"Review\" [completed]", isFromT3: true)
+        #expect(store.sessions[0].state == .working)
+        // Another result that comes while the agent works.
+        apply(.userPromptSubmit, "Delegated task \"Test\" [completed]", isFromT3: true)
+        #expect(store.sessions[0].task == "Ship it")
+        #expect(store.sessions[0].turnStartedAt == start + 60)
+        #expect(alerts.isEmpty)
+        apply(.stop)
+        #expect(store.sessions[0].state == .done)
+        #expect(alerts == [.finished(store.sessions[0])])
+
+        // The user writes while the agent waits, and T3 Code quits before it is done.
+        apply(.stop, tasks: [review])
+        apply(.userPromptSubmit, "Fix the README, too")
+        #expect(store.sessions[0].turnStartedAt == time)
+        apply(.sessionEnd)
+        #expect(store.sessions.isEmpty)
+    }
+
     @Test func backgroundTasksEndWhenStoppedAndIgnoreSubagentsAndForegroundTools() {
         let store = AgentSessionStore()
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "go"))
