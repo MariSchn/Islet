@@ -12,6 +12,7 @@ final class AgentsController {
     private(set) var statusLineStates: [AgentSession.Agent: StatusLineInstaller.State] = [:]
     private(set) var serverError: String?
     private(set) var remoteToken: String
+    private(set) var t3Connections: [T3Connection]
     private(set) var expandedSessionIDs: Set<String> = []
     private(set) var mutedSessionIDs: Set<String> = []
     /// By request. The screen, and with it an answer that isn't sent yet, goes away when the notch closes.
@@ -41,8 +42,12 @@ final class AgentsController {
         set { store.answersCodexPermissionsInTerminal = newValue }
     }
     var dailyCost: Double { usage.dailyCost }
+    /// Why sessions are missing until the user does something.
+    var connectionError: String? {
+        serverError ?? t3Connections.lazy.compactMap(\.status.refusal).first
+    }
     /// Shown above the sessions, in place of the usage.
-    var listError: String? { store.sessions.isEmpty ? nil : serverError }
+    var listError: String? { store.sessions.isEmpty ? nil : connectionError }
 
     func shouldAnnounce(_ announcement: PillAnnouncement) -> Bool {
         alerts.announcesInNotch && (announcement.priority == .attention || display.pillShowsFinished)
@@ -84,6 +89,7 @@ final class AgentsController {
     private let server: HookServer
     private let alerter: SessionAlerter
     private let persistence: SessionPersistence?
+    private let logger: Logger
     private let saveDelay: Duration
     private var saveTask: Task<Void, Never>?
     private var hasRestored = false
@@ -91,11 +97,13 @@ final class AgentsController {
     @ObservationIgnored private var contextAlert = ContextAlert()
     @ObservationIgnored private var reviewAlert = ReviewAlert()
 
-    init(token: String, remoteToken: String = HookServer.makeToken(), home: URL, port: UInt16 = HookServer.defaultPort, alerts: AlertSettings = AlertSettings(), display: DisplaySettings = DisplaySettings(), showsUsage: Bool = false, usage: UsageMonitor? = nil, storageDirectory: URL? = nil, saveDelay: Duration = .seconds(1), logger: Logger = Logger()) {
+    init(token: String, remoteToken: String = HookServer.makeToken(), home: URL, port: UInt16 = HookServer.defaultPort, alerts: AlertSettings = AlertSettings(), display: DisplaySettings = DisplaySettings(), showsUsage: Bool = false, usage: UsageMonitor? = nil, storageDirectory: URL? = nil, t3Servers: [T3Server] = [], saveDelay: Duration = .seconds(1), logger: Logger = Logger()) {
         persistence = storageDirectory.map { SessionPersistence(directory: $0, logger: logger) }
+        self.logger = logger
         self.saveDelay = saveDelay
         let store = AgentSessionStore()
         self.store = store
+        t3Connections = t3Servers.map { T3Connection(server: $0, store: store, logger: logger) }
         self.usage = usage ?? UsageMonitor(isEnabled: showsUsage, check: { await UsageCheck.run(for: $0, home: home) })
         self.home = home
         self.port = port
@@ -163,6 +171,23 @@ final class AgentsController {
         await server.setRemoteAccess(token: token, installScript: Self.remoteInstallScript(port: port, token: token))
     }
 
+    func connect(to server: T3Server) {
+        let connection = T3Connection(server: server, store: store, logger: logger)
+        if let index = t3Connections.firstIndex(where: { $0.id == connection.id }) {
+            t3Connections[index].stop()
+            t3Connections[index] = connection
+        } else {
+            t3Connections.append(connection)
+        }
+        connection.start()
+    }
+
+    func disconnect(_ connection: T3Connection) {
+        connection.stop()
+        t3Connections.removeAll { $0 === connection }
+        store.removeT3Sessions(of: connection.id)
+    }
+
     func terminal(for session: AgentSession) -> InstalledTerminal? {
         session.terminal.flatMap(InstalledTerminal.lookup)
     }
@@ -218,6 +243,7 @@ final class AgentsController {
         questions.start()
         questions.track(store.sessions)
         processes.start()
+        t3Connections.forEach { $0.start() }
         usage.startReadingCache(at: home.appending(path: ".claude.json"))
         refreshUsage()
     }
@@ -280,6 +306,7 @@ final class AgentsController {
         transcripts.stop()
         questions.stop()
         processes.stop()
+        t3Connections.forEach { $0.stop() }
         usage.stopReadingCache()
     }
 

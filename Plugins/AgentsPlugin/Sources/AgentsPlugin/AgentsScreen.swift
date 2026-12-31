@@ -40,7 +40,7 @@ struct AgentsScreen: View {
                 Image(systemName: "terminal")
                     .font(.system(size: 24))
                     .foregroundStyle(.secondary)
-                if let error = controller.serverError {
+                if let error = controller.connectionError {
                     Text(error)
                         .font(.callout)
                         .foregroundStyle(.orange)
@@ -51,6 +51,9 @@ struct AgentsScreen: View {
                     Text("Sessions started after installing the hooks appear here once you send a prompt.")
                         .font(.callout)
                         .foregroundStyle(.tertiary)
+                } else if !controller.t3Connections.isEmpty {
+                    Text("No agent sessions")
+                        .foregroundStyle(.secondary)
                 } else {
                     Text("Agent hooks are not installed")
                         .foregroundStyle(.secondary)

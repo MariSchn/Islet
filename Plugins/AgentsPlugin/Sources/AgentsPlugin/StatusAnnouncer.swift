@@ -8,7 +8,11 @@ struct StatusAnnouncer {
     private var categories: [String: Category] = [:]
 
     mutating func announcement(for sessions: [AgentSession], muted: Set<String> = []) -> PillAnnouncement? {
-        let changed = sessions.filter { categories[$0.id] != Self.category(of: $0.state) && !muted.contains($0.id) }
+        let changed = sessions.filter { session in
+            // A T3 Code server also lists what ended while Islet wasn't connected.
+            if session.t3Server != nil, session.state.isFinished, categories[session.id] == nil { return false }
+            return categories[session.id] != Self.category(of: session.state) && !muted.contains(session.id)
+        }
         categories = Dictionary(sessions.map { ($0.id, Self.category(of: $0.state)) }, uniquingKeysWith: { first, _ in first })
         let announcements = changed.compactMap(Self.announcement(for:))
         return announcements.first { $0.priority == .attention } ?? announcements.first

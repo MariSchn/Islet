@@ -6,6 +6,7 @@ struct AgentsSettings: View {
     @Bindable var controller: AgentsController
     @State private var error: String?
     @State private var confirmsRemoteReset = false
+    @State private var t3Line = ""
 
     private var claudeStatusLine: StatusLineInstaller.State {
         controller.statusLineStates[.claudeCode] ?? .notInstalled
@@ -134,6 +135,73 @@ struct AgentsSettings: View {
         } message: {
             Text("Remote machines stop reporting to Islet until you run a new install command on them.")
         }
+
+        Section {
+            ForEach(controller.t3Connections) { connection in
+                T3ConnectionRow(connection: connection) { controller.disconnect(connection) }
+            }
+            CopyableCommand(title: "Command for the other machine", info: "Run it where T3 Code runs, for example in T3 Code's own terminal. T3 Connect has to be on there. It prints the machine's address and name, and a new key that can only read and is valid for a year.") { T3Server.command }
+            LabeledContent("Output of the command") {
+                HStack {
+                    SecureField("Output", text: $t3Line, prompt: Text("Paste it here"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(connectToT3)
+                    Button("Connect", action: connectToT3)
+                        .disabled(t3Line.isEmpty || t3LineError != nil)
+                }
+            }
+            if let t3LineError {
+                Label(t3LineError, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+        } header: {
+            SettingLabel("T3 Code on Other Machines", info: "Islet shows when the sessions there work, need you or finish. It doesn't need an SSH connection for that, and you answer them in T3 Code.")
+        }
+    }
+
+    private var t3LineError: String? {
+        guard !t3Line.isEmpty else { return nil }
+        guard let server = T3Server(line: t3Line) else { return "This isn't what the command prints." }
+        // The key would go over the network unencrypted, or the address only works on the machine itself.
+        return server.address.scheme == "https" ? nil : "T3 Connect is off on that machine, so Islet can't reach it. Turn it on and run the command again."
+    }
+
+    private func connectToT3() {
+        guard t3LineError == nil, let server = T3Server(line: t3Line) else { return }
+        controller.connect(to: server)
+        t3Line = ""
+    }
+}
+
+private struct T3ConnectionRow: View {
+    let connection: T3Connection
+    let disconnect: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            Button("Disconnect", action: disconnect)
+        } label: {
+            HStack(spacing: 8) {
+                ConnectionDot(isConnected: connection.status == .connected)
+                Text(connection.host)
+            }
+        }
+        if let error = connection.status.error {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+    }
+}
+
+private struct ConnectionDot: View {
+    let isConnected: Bool
+
+    var body: some View {
+        Circle()
+            .fill(isConnected ? Color.green : Color.secondary.opacity(0.4))
+            .frame(width: 8, height: 8)
+            .accessibilityLabel(isConnected ? "Connected" : "Not connected")
     }
 }
 
@@ -155,10 +223,7 @@ private struct AgentRow: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(isInstalled ? Color.green : Color.secondary.opacity(0.4))
-                    .frame(width: 8, height: 8)
-                    .accessibilityLabel(isInstalled ? "Connected" : "Not connected")
+                ConnectionDot(isConnected: isInstalled)
                 SettingLabel(agent.displayName, info: agent.profile.settingsNote)
             }
         }

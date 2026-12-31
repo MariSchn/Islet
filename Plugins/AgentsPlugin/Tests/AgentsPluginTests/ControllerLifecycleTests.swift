@@ -1,4 +1,5 @@
 import Foundation
+import IsletCore
 import Testing
 @testable import AgentsPlugin
 
@@ -91,6 +92,34 @@ struct ControllerLifecycleTests {
         #expect(controller.listError == error)
         await controller.stop()
         await other.stop()
+    }
+
+    @Test func aRejectedT3KeyIsReportedAboveTheSessionsUntilItIsReplaced() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let port = HookServerTests().freePort()
+        let http = LocalHTTPServer(port: port)
+        try await http.start { $0.path == "/.well-known/t3/environment" ? .json(200, #"{"label":"node1"}"#) : .json(401) }
+        let expired = try #require(T3Server(line: "http://127.0.0.1:\(port)/mcp node1 expired"))
+        let controller = AgentsController(token: "t", home: directory, port: 0, alerts: .silent, t3Servers: [expired])
+        await controller.start()
+        controller.store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "Build"))
+        try await waitUntil { controller.listError?.contains("node1") == true }
+
+        let renewed = try #require(T3Server(line: "http://127.0.0.1:\(port)/mcp node1 renewed"))
+        controller.connect(to: renewed)
+        #expect(controller.t3Connections.map(\.server) == [renewed])
+        #expect(controller.listError == nil)
+        try await waitUntil { controller.listError != nil }
+
+        let connection = controller.t3Connections[0]
+        controller.store.updateT3Session(try #require(T3Thread.make().session(on: "node1", of: connection.id, in: nil)))
+        controller.disconnect(connection)
+        #expect(controller.t3Connections.isEmpty)
+        #expect(connection.status == .connecting)
+        #expect(controller.store.sessions.map(\.id) == ["a"])
+        await controller.stop()
+        await http.stop()
     }
 
     @Test func costsReportedOnlyThroughTheStatusLineAreNotCountedAgainAfterARelaunch() async throws {
