@@ -4,25 +4,28 @@ import Testing
 
 @MainActor
 struct SessionOrderTests {
-    private func session(_ id: String, _ turn: AgentSession.Turn, notice: String? = nil, unreachable: Bool = false) -> AgentSession {
-        var session = AgentSession(id: id, agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: turn, notice: notice, startedAt: .now, turnStartedAt: .now, updatedAt: .now)
+    private func session(_ id: String, _ turn: AgentSession.Turn, notice: String? = nil, unreachable: Bool = false, read: Bool = false, age: TimeInterval = 0) -> AgentSession {
+        var session = AgentSession(id: id, agent: .claudeCode, host: nil, cwd: nil, task: nil, activity: nil, turn: turn, notice: notice, startedAt: .now, turnStartedAt: .now, updatedAt: .now.addingTimeInterval(-age))
         session.isUnreachable = unreachable
+        session.isRead = read
         return session
     }
 
-    @Test func groupsByUrgencyAndKeepsTheOrderWithinAGroup() {
+    @Test func groupsByUrgencyAndSortsResultsByTheirAge() {
         let sessions = [
-            session("done1", .ended),
-            session("work1", .working),
-            session("int", .interrupted),
-            session("fail", .failed("x")),
+            session("read1", .ended, read: true, age: 30),
+            session("work1", .working, age: 9),
+            session("int", .interrupted, age: 20),
+            session("fail", .failed("x"), age: 60),
             session("start", .starting),
+            session("new1", .ended, age: 90),
             session("work2", .working),
             session("gone", .working, unreachable: true),
-            session("ask", .working, notice: "y"),
-            session("done2", .ended),
+            session("ask", .working, notice: "y", age: 100),
+            session("new2", .ended, age: 40),
+            session("read2", .ended, read: true, age: 10),
         ]
-        #expect(SessionOrder.sorted(sessions).map(\.id) == ["fail", "ask", "work1", "work2", "start", "done1", "done2", "int", "gone"])
+        #expect(SessionOrder.sorted(sessions).map(\.id) == ["ask", "new2", "fail", "new1", "work1", "work2", "start", "gone", "read2", "int", "read1"])
     }
 
     @Test func aSessionNeedingAttentionMovesUpAndReturnsAfterTheDecision() async throws {

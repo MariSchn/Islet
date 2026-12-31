@@ -46,6 +46,7 @@ export default function (pi) {
   let queue = Promise.resolve();
   let input;
   let failure;
+  let answer;
   let isAsking = false;
   const calls = new Map();
 
@@ -93,10 +94,11 @@ export default function (pi) {
   });
   pi.on("turn_end", (event, ctx) => {
     failure = event.message.stopReason === "error" ? event.message.errorMessage ?? "" : undefined;
+    answer = event.message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
     sendStatus(ctx);
   });
   pi.on("agent_settled", (event, ctx) => {
-    if (failure === undefined || event.aborted) send(ctx, "Stop", { interrupted: event.aborted });
+    if (failure === undefined || event.aborted) send(ctx, "Stop", { interrupted: event.aborted, last_assistant_message: answer });
     else send(ctx, "StopFailure", { last_assistant_message: failure });
   });
 

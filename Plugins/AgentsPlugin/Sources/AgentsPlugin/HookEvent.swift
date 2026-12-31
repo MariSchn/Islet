@@ -132,7 +132,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         agentType = try container.decodeIfPresent(String.self, forKey: .agentType)
         agentID = try? container.decodeIfPresent(String.self, forKey: .agentID)
         error = try? container.decodeIfPresent(String.self, forKey: .error)
-        lastAssistantMessage = try? container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
+        lastAssistantMessage = (try? container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)).flatMap { $0.isEmpty ? nil : $0 }
         reason = try? container.decodeIfPresent(String.self, forKey: .reason)
         permissionSuggestions = try? container.decode([JSONValue].self, forKey: .permissionSuggestions)
         runningTasks = (try? container.decode([JSONValue].self, forKey: .runningTasks))?.compactMap(BackgroundTask.init(listed:))

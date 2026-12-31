@@ -49,24 +49,27 @@ struct PiExtensionTests {
           handlers.ui_prompt_end({}, ctx);
           handlers.tool_execution_end({ toolCallId: "1", isError: true }, ctx);
           handlers.agent_settled({ aborted: true }, ctx);
-          handlers.turn_end({ message: { stopReason: "error", errorMessage: "Overloaded" } }, ctx);
+          handlers.turn_end({ message: { stopReason: "error", errorMessage: "Overloaded", content: [] } }, ctx);
+          handlers.agent_settled({ aborted: false }, ctx);
+          handlers.turn_end({ message: { stopReason: "stop", content: [{ type: "thinking", thinking: "Hm" }, { type: "text", text: "Hello Sam" }] } }, ctx);
           handlers.agent_settled({ aborted: false }, ctx);
           return handlers.session_shutdown({ reason: "quit" }, ctx);
         }
         await run({ ...session, hasUI: false });
         await run(session);
         """)
-        #expect(events.map(\.kind) == [.userPromptSubmit, .preToolUse, .notification, .elicitationResult, .postToolUseFailure, .stop, .stopFailure, .sessionEnd])
+        #expect(events.map(\.kind) == [.userPromptSubmit, .preToolUse, .notification, .elicitationResult, .postToolUseFailure, .stop, .stopFailure, .stop, .sessionEnd])
         #expect(events.allSatisfy { $0.agent == .pi && $0.sessionID == "s" && $0.cwd == "/tmp/islet" && $0.pid == pid && $0.terminal == TerminalApp(identifier: "com.mitchellh.ghostty") })
         let host = await AgentSessionStore.localHostName
         #expect(events.allSatisfy { $0.host == host })
-        try #require(events.count == 8)
+        try #require(events.count == 9)
         #expect(events[0].prompt == "/greet Sam")
         #expect(events[1].activityDescription == "Edit a.txt")
         #expect(events[2].message == "Allow this edit? a.txt")
         #expect(events[4].activityDescription == "Edit a.txt")
         #expect(events[5].isInterruption)
         #expect(events[6].failureDescription == "Overloaded")
+        #expect(events[7].lastAssistantMessage == "Hello Sam")
         #expect(updates.first == StatusLineUpdate(sessionID: "s", sessionName: "Greeting", details: SessionDetails(contextPercentage: 12, model: "Opus", effort: "high", branch: "main", costUSD: 0.75), agent: .pi))
     }
 

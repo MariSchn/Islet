@@ -6,6 +6,7 @@ struct MarkdownText: View {
         case bullet(String)
         case numbered(String, number: String)
         case code(String)
+        case table([[String]])
         case paragraph(String)
     }
 
@@ -41,6 +42,15 @@ struct MarkdownText: View {
                         .padding(4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.08)))
+                case .table(let rows):
+                    Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { index, cells in
+                            GridRow {
+                                ForEach(Array(cells.enumerated()), id: \.offset) { inline($1) }
+                            }
+                            .fontWeight(index == 0 ? .semibold : nil)
+                        }
+                    }
                 case .paragraph(let text):
                     inline(text)
                 }
@@ -61,6 +71,23 @@ struct MarkdownText: View {
                 link.value = nil
             }
         }
+    }
+
+    /// The first sentences without their formatting, for a preview. Leaves out what needs its layout to be read.
+    static func excerpt(of markdown: String) -> String {
+        // The space keeps the "…" of a cut text off the full stop.
+        parse(String(markdown.prefix(1000))).compactMap { block in
+            switch block {
+            case .paragraph(let text): plain(text)
+            case .bullet(let text): "• " + plain(text)
+            case .numbered(let text, let number): "\(number). " + plain(text)
+            case .heading, .code, .table: nil
+            }
+        }.joined(separator: " \n")
+    }
+
+    private static func plain(_ text: String) -> String {
+        String(attributed(text).characters)
     }
 
     static func parse(_ markdown: String) -> [Block] {
@@ -94,6 +121,16 @@ struct MarkdownText: View {
             }
             if trimmed.isEmpty {
                 flushParagraph()
+            } else if trimmed.hasPrefix("|") {
+                flushParagraph()
+                var cells = trimmed.dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                if cells.last?.isEmpty == true { cells.removeLast() }
+                guard case .table(let rows) = blocks.last else {
+                    blocks.append(.table([cells]))
+                    continue
+                }
+                // The second line only separates the header.
+                if !cells.allSatisfy({ $0.allSatisfy { "-:".contains($0) } }) { blocks[blocks.count - 1] = .table(rows + [cells]) }
             } else if trimmed.hasPrefix("#") {
                 flushParagraph()
                 let level = trimmed.prefix { $0 == "#" }.count

@@ -62,8 +62,12 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     var hasStatusLineModel = false
     var task: String?
     var activity: String?
+    /// The agent's last message of a turn that is over, as Markdown. Not all agents report it.
+    var answer: String?
     var turn: Turn
     var isSeen = false
+    /// Whether the user has opened the last result.
+    var isRead = false
     var pendingRequests: [PendingRequest] = []
     var requestsInTerminal: [TerminalRequest] = []
     /// Why the agent waits for the user when the prompt itself is unknown.
@@ -78,7 +82,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, agent, host, isRemote, isUnreachable, t3Server, t3Run, t3PromptedAt, terminal, tty, pid, tmux, transcriptPath, model, cwd, title, hasStatusLineTitle, hasStatusLineModel
-        case task, activity, turn, isSeen, requestsInTerminal, notice, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
+        case task, activity, answer, turn, isSeen, isRead, requestsInTerminal, notice, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
     }
 
     var state: State {
@@ -92,6 +96,8 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         case .failed(let reason): return .failed(reason)
         }
     }
+
+    var hasNewResult: Bool { state == .done && !isRead }
 
     var awaitedTasks: [BackgroundTask] {
         backgroundTasks.filter { !$0.isFromEarlierTurn }
@@ -251,6 +257,7 @@ extension AgentSession {
         hasStatusLineModel = try container.decodeIfPresent(Bool.self, forKey: .hasStatusLineModel) ?? false
         task = try container.decodeIfPresent(String.self, forKey: .task)
         activity = try container.decodeIfPresent(String.self, forKey: .activity)
+        answer = try container.decodeIfPresent(String.self, forKey: .answer)
         requestsInTerminal = try container.decodeIfPresent([TerminalRequest].self, forKey: .requestsInTerminal) ?? []
         notice = try container.decodeIfPresent(String.self, forKey: .notice)
         if let turn = try container.decodeIfPresent(Turn.self, forKey: .turn) {
@@ -266,6 +273,7 @@ extension AgentSession {
             }
         }
         isSeen = try container.decodeIfPresent(Bool.self, forKey: .isSeen) ?? false
+        isRead = try container.decodeIfPresent(Bool.self, forKey: .isRead) ?? isSeen
         backgroundTasks = try container.decodeIfPresent([BackgroundTask].self, forKey: .backgroundTasks) ?? []
         activities = try container.decodeIfPresent([ActivityEntry].self, forKey: .activities) ?? []
         plan = try container.decodeIfPresent(String.self, forKey: .plan)

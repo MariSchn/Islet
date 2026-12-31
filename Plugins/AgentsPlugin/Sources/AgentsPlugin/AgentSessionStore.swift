@@ -151,6 +151,9 @@ final class AgentSessionStore {
         if event.kind == .stop, event.runningTasks == nil {
             endFinishedTasks(in: path, of: session)
         }
+        if session.state == .done, session.answer == nil {
+            loadAnswer(from: path, of: session)
+        }
     }
 
     /// Every change of a visible session ends up here, so what follows from its new state happens no matter what caused it.
@@ -158,6 +161,7 @@ final class AgentSessionStore {
         var session = session
         if session.state == .done, previous?.state != .done {
             session.isSeen = isScreenVisible
+            session.isRead = false
         }
         if let index = sessions.firstIndex(where: { $0.id == session.id }) {
             sessions[index] = session
@@ -241,7 +245,9 @@ final class AgentSessionStore {
         let previous = sessions.first { $0.id == session.id }
         guard previous != nil || belongsInList(session) else { return }
         var session = session
-        session.isSeen = isScreenVisible || previous?.isSeen == true && previous?.t3Run == session.t3Run
+        let isSameRun = previous?.t3Run == session.t3Run
+        session.isSeen = isScreenVisible || previous?.isSeen == true && isSameRun
+        session.isRead = previous?.isRead == true && isSameRun
         // New sessions that are already over don't alert. They ended while Islet wasn't connected.
         if session != previous { show(session, replacing: previous ?? (session.state.isFinished ? session : nil)) }
     }
@@ -283,6 +289,12 @@ final class AgentSessionStore {
         guard let session = sessions.first(where: { $0.id == id }) else { return }
         dismissed[id] = Dismissal(pid: session.pid, isRemote: session.isRemote, updatedAt: now(), t3Server: session.t3Server, t3PromptedAt: session.t3PromptedAt)
         remove(id)
+    }
+
+    func markRead(_ id: String) {
+        update(id) {
+            if $0.hasNewResult { $0.isRead = true }
+        }
     }
 
     func decide(_ requestID: UUID, _ decision: PermissionDecision) {
@@ -355,6 +367,15 @@ final class AgentSessionStore {
                 sessions[index].task = AgentSession.summarize(prompt)
             } else if hiddenSessions[sessionID]?.task == nil {
                 hiddenSessions[sessionID]?.task = AgentSession.summarize(prompt)
+            }
+        }
+    }
+
+    private func loadAnswer(from path: String, of session: AgentSession) {
+        Task {
+            let answer = await Task.detached(priority: .utility) { TranscriptReader.lastAnswer(at: path, of: session.agent) }.value
+            update(session.id) {
+                if $0.state == .done, $0.updatedAt == session.updatedAt { $0.answer = answer }
             }
         }
     }
