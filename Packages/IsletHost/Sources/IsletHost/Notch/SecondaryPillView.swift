@@ -204,7 +204,7 @@ struct SecondaryPillRow: View {
         // The merge's own completion never comes if the circle split off in the same frame.
         .task(id: isAbsorbing) {
             guard isAbsorbing else { return }
-            try? await Task.sleep(for: .seconds(reducesMotion ? 0 : SecondaryPillStack.mergeDuration))
+            try? await Task.sleep(for: .seconds(SecondaryPillStack.mergeDuration))
             guard !Task.isCancelled else { return }
             if let first = controller.visibleSecondaryPills.first {
                 shownPills[0] = first
@@ -255,7 +255,7 @@ struct SecondaryPillRow: View {
                 if isAbsorbing {
                     continue
                 }
-                if splitCount > 0, let shownID = shownPills[0]?.id, pill.id != shownID, controller.pillOwnerID == shownID {
+                if splitCount > 0, !reducesMotion, let shownID = shownPills[0]?.id, pill.id != shownID, controller.pillOwnerID == shownID {
                     withAnimation(SecondaryPillStack.merge) {
                         isAbsorbing = true
                     }
