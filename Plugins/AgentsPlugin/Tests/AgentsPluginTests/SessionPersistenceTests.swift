@@ -53,6 +53,20 @@ struct SessionPersistenceTests {
         }
     }
 
+    @Test func restoredDelegatedSessionsStayHidden() throws {
+        let store = AgentSessionStore(localHost: { "mac" })
+        var prompt = HookEvent(kind: .userPromptSubmit, sessionID: "local", prompt: "go", agent: .codex, pid: 100)
+        prompt.isDelegated = true
+        store.apply(prompt)
+        let data = try JSONEncoder().encode(store.snapshot())
+
+        let restored = AgentSessionStore(localHost: { "mac" })
+        restored.restore(try JSONDecoder().decode(SessionSnapshot.self, from: data), isRunning: { _ in true })
+        // Codex's tool events don't tell.
+        restored.apply(HookEvent(kind: .preToolUse, sessionID: "local", toolName: "Bash", agent: .codex))
+        #expect(restored.sessions.isEmpty)
+    }
+
     @Test func restoreDropsExitedLocalSessionsAndKeepsRemoteOnes() {
         let store = populatedStore()
         let restored = AgentSessionStore(localHost: { "mac" })

@@ -25,6 +25,9 @@ model=""
 effort=""
 tokens=""
 permission_mode=""
+# Whether another agent delegated the task in T3 Code. Agents that the user starts in its terminal aren't its own.
+delegated=0
+[ "$TERM_PROGRAM" = t3code ] || case "$T3CODE_THREAD_ID" in thread:delegated-task:*) delegated=1 ;; esac
 case "$agent" in
   claude-code)
     case "$name" in
@@ -47,10 +50,16 @@ case "$agent" in
       [ -z "$tokens" ] || tokens=$(($tokens))
     fi ;;
   codex)
+    # T3 Code doesn't tell Codex its thread, but marks its rollout.
+    [ "$delegated" = 1 ] || delegated=""
     case "$name" in
       SessionStart|UserPromptSubmit|Stop)
         title=$(grep -F "\"id\":\"$(value session_id)\"" "${0%/*}/session_index.jsonl" 2>/dev/null | tail -n 1 | sed -nE 's/.*"thread_name":"(([^"\\]|\\.)*)".*/\1/p' | sed 's/\\"/"/g; s/\\\\/\\/g')
-        branch=$(head -n 1 "$(value transcript_path)" 2>/dev/null | sed -nE 's/.*"git":\{[^}]*"branch":"([^"]*)".*/\1/p') ;;
+        meta=$(head -n 1 "$(value transcript_path)" 2>/dev/null)
+        branch=$(printf '%s' "$meta" | sed -nE 's/.*"git":\{[^}]*"branch":"([^"]*)".*/\1/p')
+        # Codex's own helpers, such as its reviewer, report as the session that they work for.
+        case "$CODEX_INTERNAL_ORIGINATOR_OVERRIDE$meta" in *'"source":{"subagent":'*) ;; "T3 Code"*'"thread_source":"subagent"'*) delegated=1 ;; esac
+        delegated="${delegated:-0}" ;;
       PermissionRequest)
         # Codex asks its hooks before its automatic reviewer decides, and only the rollout tells who reviews.
         case "$(grep '"type":"turn_context"' "$(value transcript_path)" 2>/dev/null | tail -n 1)" in
@@ -144,6 +153,7 @@ printf '%s' "$payload" | curl -q --noproxy '*' -sf --connect-timeout 1 -m "$time
   -H "X-Islet-Effort: $effort" \
   -H "X-Islet-Context-Tokens: $tokens" \
   -H "X-Islet-Permission-Mode: $permission_mode" \
+  -H "X-Islet-Delegated: $delegated" \
   --data-binary @- 2>/dev/null 3<<'ISLET_CONFIG' &
 header = "Authorization: Bearer @TOKEN@"
 ISLET_CONFIG

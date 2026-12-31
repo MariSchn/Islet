@@ -55,6 +55,8 @@ struct HookEvent: Sendable, Equatable, Decodable {
     var contextWindowSize: Double?
     var branch: String?
     var isInterruption = false
+    /// `nil` if the event doesn't tell.
+    var isDelegated: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case kind = "hook_event_name"
@@ -142,7 +144,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         isInterruption = (try? container.decode(Bool.self, forKey: .isInterruption)) ?? false
     }
 
-    static func decode(_ data: Data, agent: String? = nil, eventName: String? = nil, host: String? = nil, isRemote: Bool = false, terminal: String? = nil, tty: String? = nil, pid: String? = nil, tmux: String? = nil, tmuxPane: String? = nil, title: String? = nil, branch: String? = nil, model: String? = nil, effort: String? = nil, contextTokens: String? = nil, permissionMode: String? = nil, lastPrompt: (String) -> String? = TranscriptReader.lastAntigravityPrompt(at:), parent: (String) -> String? = TranscriptReader.antigravityParent(at:), cursorParent: (String) -> String? = { _ in nil }) throws -> HookEvent {
+    static func decode(_ data: Data, agent: String? = nil, eventName: String? = nil, host: String? = nil, isRemote: Bool = false, terminal: String? = nil, tty: String? = nil, pid: String? = nil, tmux: String? = nil, tmuxPane: String? = nil, title: String? = nil, branch: String? = nil, model: String? = nil, effort: String? = nil, contextTokens: String? = nil, permissionMode: String? = nil, isDelegated: Bool? = nil, lastPrompt: (String) -> String? = TranscriptReader.lastAntigravityPrompt(at:), parent: (String) -> String? = TranscriptReader.antigravityParent(at:), cursorParent: (String) -> String? = { _ in nil }) throws -> HookEvent {
         let agent = agent.flatMap(AgentSession.Agent.init(rawValue:)) ?? .claudeCode
         var event = switch agent {
         case .antigravity: try JSONDecoder().decode(AntigravityPayload.self, from: data).event(named: eventName ?? "", lastPrompt: isRemote ? { _ in nil } : lastPrompt, parent: isRemote ? { _ in nil } : parent)
@@ -152,6 +154,7 @@ struct HookEvent: Sendable, Equatable, Decodable {
         event.agent = agent
         event.host = isRemote ? host.flatMap { $0.isEmpty ? nil : $0 } ?? "remote" : host
         event.isFromRemoteHost = isRemote
+        event.isDelegated = isDelegated
         event.terminal = terminal.flatMap { Self.isSafeIdentifier($0) ? TerminalApp(identifier: $0) : nil }
         event.tty = tty.flatMap { $0.hasPrefix("/dev/") && Self.isSafeIdentifier($0) ? $0 : nil }
         event.pid = pid.flatMap { Int32($0) }.flatMap { $0 > 1 ? $0 : nil }

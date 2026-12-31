@@ -11,6 +11,7 @@ extension AgentSession {
             isRemote = event.isFromRemoteHost || eventHost.caseInsensitiveCompare(localHost) != .orderedSame
         }
         isUnreachable = false
+        isDelegated = event.isDelegated ?? isDelegated
         terminal = event.terminal ?? terminal
         tty = event.tty ?? tty
         pid = event.pid ?? pid

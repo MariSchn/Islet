@@ -30,11 +30,14 @@ struct HookServerTests {
         request.setValue("ghostty", forHTTPHeaderField: "X-Islet-Terminal")
         request.setValue("/dev/ttys004", forHTTPHeaderField: "X-Islet-TTY")
         request.setValue("islet-main", forHTTPHeaderField: "X-Islet-Title")
+        request.setValue("1", forHTTPHeaderField: "X-Islet-Delegated")
         request.httpBody = Data(#"{"session_id":"s","hook_event_name":"Stop","transcript_path":"/tmp/rollout.jsonl"}"#.utf8)
         let (body, response) = try await URLSession.shared.data(for: request)
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
         #expect(body == Data("{}".utf8))
-        #expect(await received.events == [HookEvent(kind: .stop, sessionID: "s", transcriptPath: "/tmp/rollout.jsonl", agent: .codex, host: "devbox", terminal: TerminalApp(identifier: "com.mitchellh.ghostty"), tty: "/dev/ttys004", title: "islet-main")])
+        var event = HookEvent(kind: .stop, sessionID: "s", transcriptPath: "/tmp/rollout.jsonl", agent: .codex, host: "devbox", terminal: TerminalApp(identifier: "com.mitchellh.ghostty"), tty: "/dev/ttys004", title: "islet-main")
+        event.isDelegated = true
+        #expect(await received.events == [event])
 
         request.setValue("Bearer wrong", forHTTPHeaderField: "Authorization")
         let (_, unauthorized) = try await URLSession.shared.data(for: request)
