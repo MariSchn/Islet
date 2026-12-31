@@ -524,6 +524,38 @@ struct HookInstallerTests {
         }
     }
 
+    @Test func scriptReportsWhetherAnotherAgentDelegatedTheTask() throws {
+        let delegated = ["T3CODE_THREAD_ID": "thread:delegated-task:command%3A1"]
+        func rollout(_ source: String, _ threadSource: String) -> String {
+            #"{"type":"session_meta","payload":{"id":"a","source":\#(source),"thread_source":"\#(threadSource)","git":{"branch":"main"}}}"#
+        }
+        let t3Codex = ["CODEX_INTERNAL_ORIGINATOR_OVERRIDE": "T3 Code"]
+        for (agent, event, transcript, environment, expected) in [
+            (.claudeCode, "PreToolUse", "", delegated, "1"),
+            (.claudeCode, "PreToolUse", "", ["T3CODE_THREAD_ID": "5e1d"], "0"),
+            // The user's own session in T3 Code's terminal.
+            (.claudeCode, "UserPromptSubmit", "", delegated.merging(["TERM_PROGRAM": "t3code"]) { $1 }, "0"),
+            (.codex, "UserPromptSubmit", rollout(#""vscode""#, "subagent"), t3Codex, "1"),
+            (.codex, "PreToolUse", rollout(#""vscode""#, "subagent"), t3Codex, ""),
+            (.codex, "UserPromptSubmit", rollout(#""vscode""#, "user"), t3Codex, "0"),
+            (.codex, "UserPromptSubmit", rollout(#"{"subagent":"review"}"#, "subagent"), t3Codex, "0"),
+            // The user goes on with a delegated task in another app.
+            (.codex, "UserPromptSubmit", rollout(#""vscode""#, "subagent"), [:], "0"),
+        ] as [(AgentSession.Agent, String, String, [String: String], String)] {
+            let installer = try makeInstaller(agent: agent)
+            try installer.install()
+            let file = installer.directory.appending(path: "transcript.jsonl")
+            try "\(transcript)\n".write(to: file, atomically: true, encoding: .utf8)
+            let capture = installer.directory.appending(path: "curl-call")
+            let fakeCurl = installer.directory.appending(path: "curl")
+            try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(capture.path)'\n".write(to: fakeCurl, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+            _ = try runScript(installer, event: event, transcript: file, environment: environment)
+            let call = try String(contentsOf: capture, encoding: .utf8).components(separatedBy: "\n")
+            #expect(call.contains("X-Islet-Delegated: \(expected)"), "\(agent) \(event) \(transcript) \(environment)")
+        }
+    }
+
     @Test func killingTheScriptAbortsTheRequest() throws {
         let installer = try makeInstaller()
         try installer.install()

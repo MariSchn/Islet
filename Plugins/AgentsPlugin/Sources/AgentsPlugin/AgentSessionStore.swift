@@ -159,6 +159,13 @@ final class AgentSessionStore {
     /// Every change of a visible session ends up here, so what follows from its new state happens no matter what caused it.
     private func show(_ session: AgentSession, replacing previous: AgentSession?) {
         var session = session
+        guard session.isListed else {
+            remove(session.id)
+            // Its questions are answered elsewhere, also when it is listed again.
+            session.leaveRequestsToTerminal()
+            hiddenSessions[session.id] = session
+            return
+        }
         if session.state == .done, previous?.state != .done {
             session.isSeen = isScreenVisible
             session.isRead = false

@@ -279,6 +279,48 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].state == .working)
     }
 
+    @Test func delegatedSessionsAreOnlyListedWhileTheyNeedAPermission() async throws {
+        let store = AgentSessionStore()
+        var alerts: [AgentSessionStore.Alert] = []
+        store.onAlert = { alerts.append($0) }
+        func event(_ kind: HookEvent.Kind, _ tool: String? = nil, _ input: JSONValue? = nil) -> HookEvent {
+            var event = HookEvent(kind: kind, sessionID: "s1", toolName: tool, toolInput: input)
+            event.isDelegated = true
+            return event
+        }
+        let command = JSONValue.object(["command": .string("make")])
+        let question = JSONValue.object(["questions": .array([.object(["question": .string("Which?"), "options": .array([.string("A")])])])])
+        store.apply(event(.userPromptSubmit))
+        store.apply(event(.preToolUse, "Bash", command))
+        #expect(store.sessions.isEmpty)
+
+        let reply = Task { await store.handle(event(.permissionRequest, "Bash", command)) }
+        try await waitUntil { store.sessions.first?.pendingRequest != nil }
+        #expect(alerts == [.needsAttention(store.sessions[0])])
+        store.decide(try #require(store.sessions[0].pendingRequest?.id), .allow)
+        #expect(await reply.value != .empty)
+        #expect(store.sessions.isEmpty)
+
+        // The agent that started it answers its questions, so Islet doesn't offer to.
+        #expect(await store.handle(event(.permissionRequest, "AskUserQuestion", question)) == .empty)
+        #expect(store.sessions.isEmpty)
+        store.apply(event(.permissionRequest, "Bash", command))
+        #expect(store.sessions[0].pendingRequests.map(\.call.name) == ["Bash"])
+        store.apply(event(.postToolUse, "Bash", command))
+        #expect(store.sessions.isEmpty)
+
+        store.apply(event(.stop))
+        #expect(store.sessions.isEmpty)
+        #expect(alerts.count == 2)
+
+        // The user goes on with it in another app.
+        var prompt = event(.userPromptSubmit)
+        prompt.isDelegated = false
+        store.apply(prompt)
+        store.apply(HookEvent(kind: .stop, sessionID: "s1"))
+        #expect(store.sessions.map(\.state) == [.done])
+    }
+
     @Test func openToolCallsCompleteWhenDeniedAnsweredOrStopped() async throws {
         let store = AgentSessionStore()
         let command = JSONValue.object(["command": .string("make")])

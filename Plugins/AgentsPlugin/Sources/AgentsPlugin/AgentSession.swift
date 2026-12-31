@@ -45,6 +45,8 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     var t3Run: String?
     /// When the user last wrote there. Background tasks and other agents start turns, too.
     var t3PromptedAt: Date?
+    /// Whether another agent started it. That agent gets its result and answers its questions.
+    var isDelegated = false
     var terminal: TerminalApp?
     var tty: String?
     var pid: Int32?
@@ -76,7 +78,7 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
     var updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
-        case id, agent, host, isRemote, isUnreachable, t3Server, t3Run, t3PromptedAt, terminal, tty, pid, tmux, transcriptPath, model, cwd, title, hasStatusLineTitle, hasStatusLineModel
+        case id, agent, host, isRemote, isUnreachable, t3Server, t3Run, t3PromptedAt, isDelegated, terminal, tty, pid, tmux, transcriptPath, model, cwd, title, hasStatusLineTitle, hasStatusLineModel
         case task, activity, answer, turn, isSeen, isRead, requestsInTerminal, notice, backgroundTasks, activities, plan, details, startedAt, turnStartedAt, updatedAt
     }
 
@@ -91,6 +93,8 @@ struct AgentSession: Identifiable, Sendable, Equatable, Codable {
         case .failed(let reason): return .failed(reason)
         }
     }
+
+    var isListed: Bool { !isDelegated || notice != nil || askingCalls.contains { !$0.isQuestion } }
 
     var hasNewResult: Bool { state == .done && !isRead }
 
@@ -256,6 +260,7 @@ extension AgentSession {
         t3Server = try container.decodeIfPresent(String.self, forKey: .t3Server)
         t3Run = try container.decodeIfPresent(String.self, forKey: .t3Run)
         t3PromptedAt = try container.decodeIfPresent(Date.self, forKey: .t3PromptedAt)
+        isDelegated = try container.decodeIfPresent(Bool.self, forKey: .isDelegated) ?? false
         terminal = try container.decodeIfPresent(TerminalApp.self, forKey: .terminal)
         tty = try container.decodeIfPresent(String.self, forKey: .tty)
         pid = try container.decodeIfPresent(Int32.self, forKey: .pid)

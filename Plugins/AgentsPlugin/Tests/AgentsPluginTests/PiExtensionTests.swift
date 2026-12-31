@@ -101,6 +101,12 @@ struct PiExtensionTests {
         #expect(events.map(\.terminal) == [TerminalApp(identifier: terminal)])
     }
 
+    @Test(.enabled(if: node != nil, "Running the extension needs Node.js"), arguments: [("ghostty", true), ("t3code", false)])
+    func extensionReportsTasksThatAnotherAgentDelegated(program: String, isDelegated: Bool) async throws {
+        let (events, _, _) = try await run("await handlers.session_shutdown({ reason: \"quit\" }, session);", environment: ["T3CODE_THREAD_ID": "thread:delegated-task:command%3A1", "TERM_PROGRAM": program])
+        #expect(events.map(\.isDelegated) == [isDelegated])
+    }
+
     @Test(.enabled(if: node != nil, "Running the extension needs Node.js"))
     func extensionIgnoresTheHiddenSessionsOfT3Code() async throws {
         _ = try await run("""

@@ -12,6 +12,7 @@ const headers = {
   "Authorization": "Bearer @TOKEN@",
   "Content-Type": "application/json",
   "X-Islet-Agent": "pi",
+  "X-Islet-Delegated": isStartedByT3Code && process.env.T3CODE_THREAD_ID.startsWith("thread:delegated-task:") ? "1" : "0",
   "X-Islet-Host": hostname().split(".")[0],
   "X-Islet-PID": `${process.pid}`,
   "X-Islet-Terminal": terminal === "vscode" && /[Cc]ursor/.test(process.env.VSCODE_GIT_ASKPASS_MAIN) ? "cursor" : terminal,
