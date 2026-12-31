@@ -157,7 +157,7 @@ struct AgentSessionStoreTests {
         #expect(store.sessions[0].pendingRequest?.isAnswerable == true)
         #expect(store.sessions[0].state == .needsAttention("Wants to run ls"))
         store.apply(HookEvent(kind: .stopFailure, sessionID: "c", error: "rate_limit", agent: .codex))
-        #expect(store.sessions[0].state.isFailed)
+        #expect(store.sessions[0].status == .failed)
     }
 
     @Test func aQuestionFromCodexIsShownAsItIs() {
@@ -218,7 +218,7 @@ struct AgentSessionStoreTests {
         store.apply(HookEvent(kind: .permissionRequest, sessionID: "s1", toolName: "ExitPlanMode", toolInput: .object(["plan": .string("# Do it\n- step")])))
         #expect(store.sessions[0].plan == "# Do it\n- step")
         store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "s1", prompt: "go"))
-        #expect(store.sessions[0].plan == "# Do it\n- step")
+        #expect(store.sessions[0].plan == nil)
     }
 
     @Test func failedTurnsNeedAttentionUntilTheNextPrompt() async {

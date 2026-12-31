@@ -6,74 +6,20 @@ import SwiftUI
 public final class AgentsPlugin: IsletPlugin {
     public static let manifest = PluginManifest(id: "islet.agents", displayName: "Agents", systemImage: "terminal", summary: "Follow your coding agents and answer them from the notch.", tint: .purple)
     static let contentWidth: CGFloat = 520
-    static let emptyContentHeight: CGFloat = 130
-    static let rowHeight: CGFloat = 68
-    static let rowSpacing: CGFloat = 6
-    static let rowPadding: CGFloat = 16
-    static let errorHeight: CGFloat = 30
     static let contentPadding: CGFloat = 12
-    static let maxVisibleRows = 4
-    static let requestPadding: CGFloat = 8
-    static let requestDetailHeight: CGFloat = 30
-    static let questionDetailHeight: CGFloat = 46
-    static let requestButtonHeight: CGFloat = 24
-    static let requestSpacing: CGFloat = 6
-    static let activityEntryHeight: CGFloat = 18
-    static let activityHeaderHeight: CGFloat = 16
-    static let planHeight: CGFloat = 140
-    static let maxContentHeight = 2 * contentPadding + CGFloat(maxVisibleRows) * rowHeight + CGFloat(maxVisibleRows - 1) * rowSpacing
+    static let emptyContentHeight: CGFloat = 130
+    static let errorHeight: CGFloat = 30
+    static let errorSpacing: CGFloat = 6
+    static let maxListHeight: CGFloat = 420
 
-    static func contentSize(for sessions: [AgentSession], expanded: Set<String>, showsError: Bool, historyLength: Int) -> CGSize {
+    static func contentSize(for controller: AgentsController) -> CGSize {
+        let sessions = controller.listedSessions
         guard !sessions.isEmpty else { return CGSize(width: contentWidth, height: emptyContentHeight) }
-        let error = showsError ? errorHeight + rowSpacing : 0
-        let rows = sessions.map { rowHeight(for: $0, expanded: expanded.contains($0.id), historyLength: historyLength) }.reduce(0, +) + CGFloat(sessions.count - 1) * rowSpacing
-        return CGSize(width: contentWidth, height: min(2 * contentPadding + error + rows, maxContentHeight + error))
-    }
-
-    static func rowHeight(for session: AgentSession, expanded: Bool, historyLength: Int) -> CGFloat {
-        rowHeight + (session.pendingRequest.map(requestHeight(for:)) ?? 0) + (expanded ? detailHeight(for: session, historyLength: historyLength) : 0)
-    }
-
-    static func visibleActivities(of session: AgentSession, historyLength: Int) -> ArraySlice<ActivityEntry> {
-        session.activities.suffix(historyLength)
-    }
-
-    static func detailHeight(for session: AgentSession, historyLength: Int) -> CGFloat {
-        var height = 2 * requestPadding
-        if session.details.costUSD != nil {
-            height += activityHeaderHeight + activityEntryHeight
-        }
-        if session.plan != nil {
-            height += activityHeaderHeight + planHeight + requestSpacing
-        }
-        height += activityHeaderHeight + CGFloat(max(visibleActivities(of: session, historyLength: historyLength).count, 1)) * activityEntryHeight
-        return height
-    }
-
-    static func requestHeight(for request: PendingRequest) -> CGFloat {
-        switch request.kind {
-        case .permission:
-            return 2 * requestPadding + requestDetailHeight + requestSpacing + requestButtonHeight
-        case .question(let questions):
-            let options = questions.map { CGFloat($0.options.count + 1) * requestButtonHeight + CGFloat($0.options.count) * requestSpacing + ($0.multiSelect ? requestSpacing + requestButtonHeight : 0) }
-            return 2 * requestPadding + questionDetailHeight(for: questions) + requestSpacing + (options.max() ?? 0)
-        }
-    }
-
-    static func questionDetailHeight(for questions: [PendingRequest.Question]) -> CGFloat {
-        guard !questions.contains(where: { $0.header != nil }) else { return questionDetailHeight }
-        let font = NSFont.systemFont(ofSize: 12)
-        let lineHeight = lineHeight(of: font)
-        let width = contentWidth - 2 * contentPadding - 2 * rowPadding - (questions.count > 1 ? 22 : 0)
-        let isMultiline = questions.contains { question in
-            NSAttributedString(string: question.text, attributes: [.font: font])
-                .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height > lineHeight
-        }
-        return isMultiline ? 2 * lineHeight : lineHeight
-    }
-
-    static func lineHeight(of font: NSFont) -> CGFloat {
-        ceil(font.ascender - font.descender + font.leading)
+        let error = controller.listError == nil ? 0 : errorHeight + errorSpacing
+        // The measured views read these, too, but SwiftUI keeps that to itself.
+        _ = (controller.openedSessionID, controller.begunAnswers, controller.display.historyLength)
+        let list = NSHostingView(rootView: SessionList(sessions: sessions, controller: controller).frame(width: contentWidth - 2 * contentPadding)).fittingSize.height
+        return CGSize(width: contentWidth, height: 2 * contentPadding + error + min(list, maxListHeight))
     }
 
     private static let tokenKey = "hookToken"
@@ -139,7 +85,7 @@ public final class AgentsPlugin: IsletPlugin {
         }
         context.derive(\.pillStatus) { controller.store.pillStatus(for: controller.display) }
         context.derive(\.contentSize) {
-            Self.contentSize(for: controller.store.orderedSessions, expanded: controller.expandedSessionIDs, showsError: controller.listError != nil, historyLength: controller.display.historyLength)
+            Self.contentSize(for: controller)
         }
         context.observe({ controller.store.sessions }) { [unowned context] _ in
             if let announcement = controller.sessionsDidChange() {
@@ -147,8 +93,7 @@ public final class AgentsPlugin: IsletPlugin {
             }
         }
         context.observe({ [unowned context] in context.isScreenVisible }) { isVisible in
-            controller.store.isScreenVisible = isVisible
-            if isVisible { controller.refreshUsage() }
+            controller.screenVisibilityChanged(to: isVisible)
         }
     }
 

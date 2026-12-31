@@ -55,18 +55,20 @@ The host proposes the free room between the notch and the settings button: `(exp
 
 ## Computing the size from state
 
-When the height depends on your content (rows, expanded sections), derive it from the same constants the views use and keep both in one place. `AgentsPlugin` does this with a static function:
-
-```swift
-static func contentSize(for sessions: [AgentSession], expanded: Set<String>, showsError: Bool, historyLength: Int) -> CGSize
-```
-
-The plugin passes it to `context.derive(\.contentSize)`, so it is recomputed whenever the sessions, the expanded rows or the display settings change, and the views use the same `rowHeight`, `rowSpacing` and padding constants. A static function like this is easy to cover with unit tests (see [Testing](testing.md)).
-
-The other built-in plugins follow the same pattern:
+When the height depends on your content (rows, expanded sections), derive it from the same constants the views use and keep both in one place, in a static function that you pass to `context.derive(\.contentSize)`. It is then recomputed whenever the state it reads changes, and easy to cover with unit tests (see [Testing](testing.md)):
 
 - `ShelfPlugin.contentSize(forItemCount:showsAirDrop:)` keeps a fixed height and grows the width with the number of files, between a minimum and a maximum after which the list scrolls. The plugin derives it from `store.items.count` and the setting for the AirDrop card.
 - `MediaPlugin` keeps a fixed size while playing, so pausing or changing tracks doesn't move the notch, and grows the height by one row per playlist while the playlist browser is open.
+
+When the height depends on texts that wrap, measure the view instead of repeating its layout. `AgentsPlugin` measures its list of sessions, which is a view of its own without the scroll view around it:
+
+```swift
+_ = (controller.openedSessionID, controller.begunAnswers, controller.display.historyLength)
+let list = NSHostingView(rootView: SessionList(sessions: sessions, controller: controller).frame(width: width))
+return CGSize(width: contentWidth, height: 2 * contentPadding + min(list.fittingSize.height, maxListHeight))
+```
+
+`derive` doesn't notice what the measured view reads. The closure therefore has to read every property that changes the height, as in the first line. Measuring takes a few milliseconds.
 
 Use `@Environment(\.notchAnimation)` for animations inside your screen that go with a size change (see [API reference](api-reference.md#environment-notchanimation)).
 

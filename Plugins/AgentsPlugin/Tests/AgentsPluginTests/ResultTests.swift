@@ -79,17 +79,17 @@ struct ResultTests {
         for id in ["a", "b", "c"] {
             store.apply(HookEvent(kind: .userPromptSubmit, sessionID: id, prompt: "go"))
         }
-        controller.toggleExpanded("a")
-        controller.toggleExpanded("a")
+        controller.toggleOpened("a")
+        controller.toggleOpened("a")
         for id in ["a", "b", "c"] {
             store.apply(HookEvent(kind: .stop, sessionID: id))
         }
         store.isScreenVisible = true
         #expect(store.sessions.allSatisfy { $0.hasNewResult })
 
-        controller.toggleExpanded("a")
+        controller.toggleOpened("a")
         #expect(store.sessions.allSatisfy { $0.hasNewResult })
-        controller.toggleExpanded("a")
+        controller.toggleOpened("a")
         controller.showTerminal(forSession: "b")
         #expect(store.sessions.filter { $0.hasNewResult }.map(\.id) == ["c"])
 
@@ -119,6 +119,30 @@ struct ResultTests {
             saved["isRead"] = nil
             #expect(try JSONDecoder().decode(AgentSession.self, from: JSONSerialization.data(withJSONObject: saved)).isRead == isSeen)
         }
+    }
+
+    @Test func openedResultsAreReadOnceTheNotchHasBeenClosedForAWhile() async {
+        let controller = AgentsController(token: "t", home: URL(filePath: "/nonexistent"), port: 0, alerts: .silent)
+        let store = controller.store
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "go"))
+        store.apply(HookEvent(kind: .stop, sessionID: "a"))
+        controller.toggleOpened("a")
+
+        controller.screenVisibilityChanged(to: false, closeDelay: .zero)
+        let closing = controller.closeTask
+        controller.screenVisibilityChanged(to: true)
+        await closing?.value
+        #expect(controller.openedSessionID == "a" && store.sessions[0].hasNewResult)
+
+        controller.screenVisibilityChanged(to: false, closeDelay: .zero)
+        store.apply(HookEvent(kind: .userPromptSubmit, sessionID: "a", prompt: "go on"))
+        await controller.closeTask?.value
+        #expect(controller.openedSessionID == "a")
+
+        store.apply(HookEvent(kind: .stop, sessionID: "a"))
+        controller.screenVisibilityChanged(to: false, closeDelay: .zero)
+        await controller.closeTask?.value
+        #expect(controller.openedSessionID == nil && !store.sessions[0].hasNewResult)
     }
 
     @Test func theTimeOfATurnIncludesTheTasksThatItWaitsFor() {

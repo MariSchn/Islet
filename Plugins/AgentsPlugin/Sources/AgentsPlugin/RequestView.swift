@@ -1,208 +1,264 @@
 import SwiftUI
 
+/// What the agent asks. If only its own window can answer, there is a button to go there.
 struct RequestView: View {
-    private static let detailFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-
-    let request: PendingRequest
-    @Binding var begunAnswers: QuestionAnswers?
-    let showTerminal: () -> Void
-    let decide: (PermissionDecision) -> Void
-    @State private var hiddenLines = 0
+    let session: AgentSession
+    let controller: AgentsController
 
     var body: some View {
-        switch request.kind {
-        case .permission(_, let detail):
-            VStack(alignment: .leading, spacing: AgentsPlugin.requestSpacing) {
-                ScrollView {
-                    Text(detail ?? request.call.name)
-                        .font(Font(Self.detailFont))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .onScrollGeometryChange(for: Int.self) { geometry in
-                    Int(((geometry.contentSize.height - geometry.visibleRect.maxY) / AgentsPlugin.lineHeight(of: Self.detailFont)).rounded())
-                } action: { hiddenLines = $1 }
-                .frame(height: AgentsPlugin.requestDetailHeight)
-                .help(detail ?? request.call.name)
-                HStack(spacing: AgentsPlugin.requestSpacing) {
-                    RequestButton("Allow", systemImage: "checkmark", tint: .green) { decide(.allow) }
+        if let request = session.pendingRequest {
+            switch request.kind {
+            case .permission(_, let detail):
+                PermissionView(detail: detail ?? request.call.name) {
+                    Button("Allow") { controller.decide(request.id, .allow) }
+                        .buttonStyle(CardButtonStyle(isPrimary: true))
                     if request.alwaysAllowRule != nil {
-                        RequestButton("Always allow", systemImage: "checkmark.circle", tint: .green) { decide(.allowAlways) }
+                        Button("Always allow") { controller.decide(request.id, .allowAlways) }
+                            .buttonStyle(CardButtonStyle())
                             .help(request.alwaysAllowDescription ?? "")
                     }
-                    RequestButton("Deny", systemImage: "xmark", tint: .red) { decide(.deny) }
-                    if hiddenLines > 0 {
-                        Spacer(minLength: 0)
-                        Label(hiddenLines == 1 ? "1 more line" : "\(hiddenLines) more lines", systemImage: "arrow.down")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
+                    Button("Deny") { controller.decide(request.id, .deny) }
+                        .buttonStyle(CardButtonStyle())
+                }
+                .id(request.id)
+            case .question(let questions):
+                QuestionView(request: request, questions: questions, controller: controller, open: request.isAnswerable ? nil : openButton)
+                    .id(request.id)
+            }
+        } else if let detail = session.detailInApp {
+            PermissionView(detail: detail) { openButton }
+        } else if let plan = session.openPlan {
+            VStack(alignment: .trailing, spacing: 8) {
+                PlanBox(plan: plan)
+                openButton
+            }
+        }
+    }
+
+    private var openButton: OpenButton? {
+        controller.terminal(for: session).map { app in
+            OpenButton(app: app, isPrimary: true) { controller.showTerminal(for: session) }
+        }
+    }
+}
+
+private struct PermissionView<Buttons: View>: View {
+    let detail: String
+    @ViewBuilder let buttons: Buttons
+    /// Nobody should allow what they can't see.
+    @State private var hiddenLines = 0
+
+    private static var font: NSFont { .monospacedSystemFont(ofSize: 11, weight: .regular) }
+    private static var lineHeight: CGFloat { ceil(font.ascender) + ceil(-font.descender) }
+    private static var maxLines: CGFloat { 5 }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if !detail.contains(where: \.isNewline) {
+                HStack(spacing: 6) {
+                    text
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 28)
+                        .background(box)
+                    buttons
                 }
             }
-            .padding(.vertical, AgentsPlugin.requestPadding)
-        case .question(let questions):
-            QuestionView(questions: questions, begunAnswers: $begunAnswers, answerInTerminal: request.isAnswerable ? nil : showTerminal) { decide(.answers($0)) }
-                .padding(.vertical, AgentsPlugin.requestPadding)
+            VStack(spacing: 8) {
+                ScrollBox(maxHeight: Self.maxLines * Self.lineHeight + 14) {
+                    text
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } onScroll: {
+                    hiddenLines = Int(($0 / Self.lineHeight).rounded())
+                }
+                .background(box)
+                HStack(spacing: 6) {
+                    Text(hiddenLines == 1 ? "1 more line" : "\(hiddenLines) more lines")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .opacity(hiddenLines > 0 ? 1 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    buttons
+                }
+            }
         }
+    }
+
+    private var text: some View {
+        Text(detail)
+            .font(Font(Self.font))
+            .foregroundStyle(.white.opacity(0.85))
+            .textSelection(.enabled)
+            .padding(.horizontal, 10)
+    }
+
+    private var box: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(.black.opacity(0.4))
     }
 }
 
 private struct QuestionView: View {
-    let answerInTerminal: (() -> Void)?
-    let submit: ([String: String]) -> Void
-    @Binding private var begunAnswers: QuestionAnswers?
-    @State private var state: QuestionAnswers
-    @FocusState private var fieldFocused: Bool
+    let request: PendingRequest
+    let questions: [PendingRequest.Question]
+    let controller: AgentsController
+    let open: OpenButton?
+    @FocusState private var isTyping: Bool
 
-    init(questions: [PendingRequest.Question], begunAnswers: Binding<QuestionAnswers?>, answerInTerminal: (() -> Void)? = nil, submit: @escaping ([String: String]) -> Void) {
-        self.answerInTerminal = answerInTerminal
-        self.submit = submit
-        _begunAnswers = begunAnswers
-        _state = State(initialValue: begunAnswers.wrappedValue ?? QuestionAnswers(questions: questions))
+    private var answers: QuestionAnswers {
+        get { controller.begunAnswers[request.id] ?? QuestionAnswers(questions: questions) }
+        nonmutating set { controller.begunAnswers[request.id] = newValue }
     }
-
-    private var question: PendingRequest.Question { state.question }
-    private var detailHeight: CGFloat { AgentsPlugin.questionDetailHeight(for: state.questions) }
+    private var question: PendingRequest.Question { answers.question }
     private var text: Binding<String> {
         // A field that is going away reports its text once more.
-        Binding { state.typed ?? "" } set: { if state.typed != nil { state.typed = $0 } }
+        Binding { answers.typed ?? "" } set: { if answers.typed != nil { answers.typed = $0 } }
     }
     private var canSubmitText: Bool { !text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var confirmTitle: String { state.isLast ? "Submit" : "Next" }
+    private var needsConfirmation: Bool { request.isAnswerable && question.multiSelect }
+    private var confirmTitle: String { answers.isLast ? "Submit" : "Next" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AgentsPlugin.requestSpacing) {
-            HStack(alignment: .top, spacing: 6) {
-                if state.canGoBack {
-                    Button {
-                        state.back()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16, height: 16)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Previous question")
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    if let header = question.header {
-                        Text(state.questions.count > 1 ? "\(header) · \(state.index + 1) of \(state.questions.count)" : header)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .textCase(.uppercase)
-                    }
-                    Text(question.text)
-                        .font(.system(size: 12))
-                        .lineLimit(2)
-                        .help(question.text)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: detailHeight, maxHeight: detailHeight, alignment: .topLeading)
-            if state.typed != nil {
-                TextField("Your answer", text: text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11))
-                    .padding(.horizontal, 10)
-                    .frame(height: AgentsPlugin.requestButtonHeight)
-                    .background(Capsule().fill(Color.primary.opacity(0.1)))
-                    .focused($fieldFocused)
-                    .onAppear { fieldFocused = true }
-                    .onSubmit(submitText)
-                HStack(spacing: AgentsPlugin.requestSpacing) {
-                    RequestButton(confirmTitle, systemImage: "checkmark", tint: .green, action: submitText)
-                        .disabled(!canSubmitText)
-                        .opacity(canSubmitText ? 1 : 0.4)
-                    RequestButton("Cancel", systemImage: "xmark", tint: .red) { state.typed = nil }
-                }
-            } else {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(question.text)
+                .font(.system(size: 13, weight: .medium))
+                .padding(.top, -2)
+            VStack(spacing: 0) {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { offset, option in
-                    RequestButton(
-                        option.label,
-                        subtitle: option.description,
-                        systemImage: question.multiSelect ? (state.selection.contains(offset) ? "checkmark.square.fill" : "square") : "arrow.turn.down.right",
-                        tint: .accentColor,
-                        fullWidth: true
-                    ) { choose(offset) }
-                    .disabled(answerInTerminal != nil)
-                    .opacity(answerInTerminal == nil ? 1 : 0.6)
-                }
-                if let answerInTerminal {
-                    RequestButton("Answer in terminal", systemImage: "terminal", tint: .accentColor, fullWidth: true, action: answerInTerminal)
-                } else {
-                    RequestButton("Other…", systemImage: "pencil", tint: .accentColor, fullWidth: true) {
-                        state.typed = ""
-                    }
-                }
-                if question.multiSelect {
-                    RequestButton(confirmTitle, systemImage: "checkmark", tint: .green) {
-                        state.submitSelection()
+                    ChoiceRow(title: option.label, detail: option.description, isSelected: question.multiSelect ? answers.selection.contains(offset) : nil) {
+                        answers.choose(offset)
                         finishStep()
                     }
-                    .disabled(state.selection.isEmpty)
-                    .opacity(state.selection.isEmpty ? 0.4 : 1)
+                    .overlay(alignment: .top) {
+                        if offset > 0 { divider }
+                    }
+                }
+                .allowsHitTesting(request.isAnswerable)
+                if request.isAnswerable {
+                    Group {
+                        if answers.typed == nil {
+                            ChoiceRow(title: "Other…", detail: "Type your own answer", isSelected: nil) { answers.typed = "" }
+                        } else {
+                            textField
+                        }
+                    }
+                    .overlay(alignment: .top) { divider }
+                }
+            }
+            .background(.white.opacity(0.1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if open != nil || answers.canGoBack || needsConfirmation {
+                HStack(spacing: 6) {
+                    if answers.canGoBack {
+                        Button {
+                            answers.back()
+                        } label: {
+                            Image(systemName: "chevron.left")
+                        }
+                        .buttonStyle(CardButtonStyle(isCircle: true))
+                        .help("Previous question")
+                        .accessibilityLabel("Previous question")
+                    }
+                    Spacer(minLength: 0)
+                    if let open {
+                        open
+                    } else if needsConfirmation, answers.typed == nil {
+                        Button(confirmTitle, action: submitSelection)
+                            .buttonStyle(CardButtonStyle(isPrimary: true))
+                            .disabled(answers.selection.isEmpty)
+                    }
                 }
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: state) { begunAnswers = state }
     }
 
-    private func choose(_ offset: Int) {
-        state.choose(offset)
-        finishStep()
+    private var divider: some View {
+        Rectangle()
+            .fill(.white.opacity(0.12))
+            .frame(height: 0.5)
+    }
+
+    private var textField: some View {
+        HStack(spacing: 6) {
+            TextField("Your answer", text: text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .focused($isTyping)
+                .onAppear { isTyping = true }
+                .onSubmit(submitText)
+                .onExitCommand { answers.typed = nil }
+            Button {
+                answers.typed = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(CardButtonStyle(isCircle: true))
+            .help("Cancel")
+            .accessibilityLabel("Cancel")
+            Button(confirmTitle, action: submitText)
+                .buttonStyle(CardButtonStyle(isPrimary: true))
+                .disabled(!canSubmitText)
+        }
+        .padding(.leading, 11)
+        .padding(.trailing, 9)
+        .frame(height: ChoiceRow.height)
     }
 
     private func submitText() {
         guard canSubmitText else { return }
-        state.submitOther(text.wrappedValue)
+        answers.submitOther(text.wrappedValue)
+        finishStep()
+    }
+
+    private func submitSelection() {
+        answers.submitSelection()
         finishStep()
     }
 
     private func finishStep() {
-        if state.isComplete { submit(state.answers) }
+        if answers.isComplete { controller.decide(request.id, .answers(answers.answers)) }
     }
 }
 
-private struct RequestButton: View {
-    let title: String
-    let subtitle: String?
-    let systemImage: String
-    let tint: Color
-    let fullWidth: Bool
-    let action: () -> Void
+private struct ChoiceRow: View {
+    /// With one line for each text.
+    static let height: CGFloat = 45
 
-    init(_ title: String, subtitle: String? = nil, systemImage: String, tint: Color, fullWidth: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.subtitle = subtitle
-        self.systemImage = systemImage
-        self.tint = tint
-        self.fullWidth = fullWidth
-        self.action = action
-    }
+    let title: String
+    let detail: String?
+    /// `nil` if choosing it is the answer.
+    let isSelected: Bool?
+    let choose: () -> Void
+    @State private var isHovering = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Label(title, systemImage: systemImage)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        Button(action: choose) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let isSelected {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(isSelected ? .white : .white.opacity(0.35))
                 }
             }
-                .padding(.horizontal, 10)
-                .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
-                .frame(height: AgentsPlugin.requestButtonHeight)
-                .background(Capsule().fill(tint.opacity(0.18)))
-                .foregroundStyle(tint)
+            .padding(.horizontal, 11)
+            .padding(.top, 7)
+            .padding(.bottom, 8)
+            .background(.white.opacity(isHovering ? 0.1 : 0))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(subtitle ?? "")
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 }
