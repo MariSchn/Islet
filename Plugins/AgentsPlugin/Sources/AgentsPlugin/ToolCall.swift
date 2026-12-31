@@ -49,10 +49,26 @@ extension ToolCall {
         }
     }
 
-    /// Codex describes a command with a question, such as "Do you want to push the branch?".
+    /// Why the user is needed, as a sentence that starts with the agent.
     var attentionReason: String {
-        if isQuestion { return "Has a question" }
-        return description.contains("?") ? description : "Wants to \(description)"
+        let description = description
+        switch name {
+        case _ where isQuestion: return "Has a question"
+        case "ExitPlanMode": return "Has a plan to approve"
+        case "Task", "Agent": return "Wants to start an agent"
+        case _ where isBareCommand: return "Wants to run \(description.dropFirst(2))"
+        // Codex describes a command with a question, such as "Do you want to push the branch?".
+        case _ where command != nil && description.contains("?"): return description
+        case _ where description == name: return "Wants to use \(name)"
+        default:
+            let isAcronym = description.dropFirst().first?.isUppercase == true
+            return "Wants to \(isAcronym ? description : description.prefix(1).lowercased() + description.dropFirst())"
+        }
+    }
+
+    /// A command without a description.
+    var isBareCommand: Bool {
+        description.hasPrefix("$ ")
     }
 
     var command: String? {

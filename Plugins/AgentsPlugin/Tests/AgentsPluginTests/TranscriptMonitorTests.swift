@@ -133,7 +133,7 @@ struct TranscriptMonitorTests {
 
         try Data((Self.progress + "\n" + Self.askingHook + "\n").utf8).write(to: url)
         monitor.poll()
-        #expect(store.sessions[0].state == .needsAttention("Wants to $ touch one"))
+        #expect(store.sessions[0].state == .needsAttention("Wants to run touch one"))
 
         try Data((Self.progress + "\n" + Self.askingHook + "\n" + answer + "\n").utf8).write(to: url)
         monitor.poll()

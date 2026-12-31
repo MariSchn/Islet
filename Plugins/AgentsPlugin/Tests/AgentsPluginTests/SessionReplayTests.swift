@@ -23,12 +23,12 @@ struct SessionReplayTests {
         {"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"description":"Builder","run_in_background":true},"tool_use_id":"main_0","tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1"}}
         {"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"},"tool_use_id":"a1_0"}
         {"hook_event_name":"PermissionRequest","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"}}
-        """#) == .needsAttention("Wants to Build one"))
+        """#) == .needsAttention("Wants to build one"))
         #expect(try replay(#"""
         {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Look around"},"tool_use_id":"main_1"}
         {"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Look around"},"tool_use_id":"main_1","tool_response":{}}
         {"hook_event_name":"Stop","background_tasks":[{"id":"a1","type":"subagent","status":"running","description":"Builder","agent_type":"general-purpose"}]}
-        """#) == .needsAttention("Wants to Build one"))
+        """#) == .needsAttention("Wants to build one"))
         #expect(try replay(#"""
         {"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"},"tool_use_id":"a1_0","tool_response":{}}
         """#) == .waiting)
@@ -47,11 +47,11 @@ struct SessionReplayTests {
         {"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"},"tool_use_id":"a1_0"}
         {"hook_event_name":"PermissionRequest","agent_id":"a2","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch two","description":"Build two"}}
         {"hook_event_name":"PermissionRequest","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"}}
-        """#) == .needsAttention("Wants to Build two"))
+        """#) == .needsAttention("Wants to build two"))
         #expect(try replay(#"""
         {"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"touch one","description":"Build one"},"tool_use_id":"a1_0","tool_response":{}}
         {"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"description":"First"},"tool_use_id":"main_0","tool_response":{"status":"completed","agentId":"a1"}}
-        """#) == .needsAttention("Wants to Build two"))
+        """#) == .needsAttention("Wants to build two"))
         #expect(try replay(#"""
         {"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"description":"Second"},"tool_use_id":"main_1","tool_response":{"status":"completed","agentId":"a2"}}
         """#) == .working)
@@ -111,6 +111,6 @@ struct SessionReplayTests {
         #expect(try replay(#"""
         {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch red","description":"Build red"},"tool_use_id":"main_1"}
         {"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"touch red","description":"Build red"}}
-        """#) == .needsAttention("Wants to Build red"))
+        """#) == .needsAttention("Wants to build red"))
     }
 }

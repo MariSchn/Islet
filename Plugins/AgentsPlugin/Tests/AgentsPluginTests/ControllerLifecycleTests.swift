@@ -37,7 +37,7 @@ struct ControllerLifecycleTests {
         _ = await hook.value
         try await Task.sleep(for: .milliseconds(100))
 
-        let waiting = AgentSession.State.needsAttention("Waiting for your answer in the terminal")
+        let waiting = AgentSession.State.needsAttention("Waiting for your answer")
         #expect(controller.store.sessions.first?.pendingRequests.isEmpty == true)
         #expect(controller.store.sessions.first?.state == waiting)
         #expect(SessionPersistence(directory: directory).load()?.sessions.first?.state == waiting)
